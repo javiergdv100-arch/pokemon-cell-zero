@@ -1,7 +1,5 @@
 # Pokémon Cell Zero
 
-![Portada de Pokémon Cell Zero](docs/portada.png)
-
 Juego de Pokémon fan-made en **2.5D**: pixel art + low poly + mundo 3D.
 Aquí vamos subiendo todo lo que creamos para el juego: modelos, materiales, sprites y, más adelante, el código del juego.
 
