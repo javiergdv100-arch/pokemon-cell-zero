@@ -13,7 +13,8 @@ Aquí vamos subiendo todo lo que creamos para el juego: modelos, materiales, spr
 
 **`docs/ordenador.html`** es un ordenador retro falso hecho con HTML/CSS/JS (sin dependencias): enciende la pantalla y cambia entre **modelos 3D, sprites animados, entrenadores, escenarios y objetos** del proyecto.
 
-- **En línea (GitHub Pages):** https://javiergdv100-arch.github.io/pokemon-cell-zero/ordenador.html
+- **En línea (GitHub Pages):** https://javiergdv100-arch.github.io/pokemon-cell-zero/
+  → https://javiergdv100-arch.github.io/pokemon-cell-zero/ordenador.html
 - **En local:** abre `docs/ordenador.html` en el navegador (doble clic; funciona sin conexión).
 - **Controles:** teclas <kbd>1</kbd>–<kbd>5</kbd> cambian de categoría · <kbd>←</kbd> <kbd>→</kbd> o <kbd>Espacio</kbd> pasan diapositiva · <kbd>Enter</kbd> pone uno al azar · también puedes **clicar las teclas del ordenador** (`RUN`, `STOP`, flechas, `◄ ►`…) · el piloto **PWR** enciende y apaga la pantalla.
 
