@@ -216,6 +216,20 @@ int RoundRatio(long long num, long long den) {
     return static_cast<int>((num * 2 + den) / (2 * den));
 }
 
+// Autogolpe de confusion (Showdown getConfusionDamage): 40 BP fisico, Atk/Def propias con etapas y randomizer;
+// sin STAB, tipo, critico ni quemadura.
+int CalcConfusionDamage(const CcData& data, const BattlePokemon& p, int roll) {
+    int A = BoostedStat(data, p, StatAtk);
+    int D = BoostedStat(data, p, StatDef);
+    if (A < 1) A = 1;
+    if (D < 1) D = 1;
+    long long base = ((2LL * p.level / 5 + 2) * 40 * A) / D;
+    base = base / 50 + 2;
+    int dmg = static_cast<int>(base);
+    dmg = dmg * (100 - roll) / 100;
+    return dmg < 1 ? 1 : dmg;
+}
+
 } // namespace
 
 Battle::Battle(const CcData& d, std::vector<BattlePokemon> team1, std::vector<BattlePokemon> team2, IBattleRng& r)
@@ -500,14 +514,9 @@ void Battle::ResolveAction(int side, int idx) {
             att.confused = false;
             att.confusionTime = 0; // se le pasa y actua
         } else if (rng.Random(100) < 33) {
-            // Se golpea a si mismo: 40 BP fisico sin tipo (???), sin STAB ni critico, con quemadura.
-            MoveData confuse;
-            confuse.id = "confusion";
-            confuse.type = "???";
-            confuse.category = "Physical";
-            confuse.basePower = 40;
+            // Se golpea a si mismo (Showdown getConfusionDamage): 40 BP fisico, sin STAB, tipo, critico ni quemadura.
             const int roll = rng.Random(16);
-            const int cdamg = CalcDamage(data, att, att, confuse, false, roll);
+            const int cdamg = CalcConfusionDamage(data, att, roll);
             att.hp -= cdamg;
             if (att.hp < 0) att.hp = 0;
             Event cd;
@@ -650,15 +659,18 @@ void Battle::ResolveAction(int side, int idx) {
         d.moveId = mv.id;
         d.value = dmg;
         Emit(d);
-        // Un movimiento de tipo Fuego descongela al objetivo congelado al acertar.
-        if (mv.type == "fire" && def.status == Status::Freeze) def.status = Status::None;
-        // Secundario: la tirada se hace SIEMPRE que el secundario tenga algun efecto (tambien si el objetivo cae).
-        const bool hasSecondary = mv.secondary.HasEffect();
+        // Self de nivel superior (Close Combat, Overheat, Diamond Storm...): Showdown tira Random(100)
+        // siempre que exista self.boosts; con self.chance solo se aplica si la tirada < chance.
+        if (!mv.selfBoosts.empty()) {
+            const int selfRoll = rng.Random(100);
+            if (mv.selfChance < 0 || selfRoll < mv.selfChance) ApplyBoosts(side, mv.selfBoosts, mv.id, side);
+        }
+        // Secundario: la tirada se hace SIEMPRE que exista el bloque secondary (aunque este vacio, como en Diamond Storm),
+        // tambien si el objetivo cae con el golpe.
         int secondaryRoll = -1;
-        if (hasSecondary) secondaryRoll = rng.Random(100);
-        const bool triggered = hasSecondary && secondaryRoll < mv.secondary.chance;
-        // Efectos al usuario: self.boosts siempre; secundario.self si se dispara.
-        if (!mv.selfBoosts.empty()) ApplyBoosts(side, mv.selfBoosts, mv.id, side);
+        if (mv.secondary.HasRoll()) secondaryRoll = rng.Random(100);
+        const bool triggered = mv.secondary.HasEffect() && secondaryRoll < mv.secondary.chance;
+        // Efectos del secundario al usuario (secondary.self: Flame Charge, Charge Beam...) si se dispara.
         if (triggered && !mv.secondary.selfBoosts.empty()) ApplyBoosts(side, mv.secondary.selfBoosts, mv.id, side);
         if (def.hp == 0) {
             def.fainted = true;
@@ -679,6 +691,8 @@ void Battle::ResolveAction(int side, int idx) {
             }
             if (!mv.secondary.boosts.empty()) ApplyBoosts(foe, mv.secondary.boosts, mv.id, side);
         }
+        // Descongelar al objetivo DESPUES del secundario (Showdown onDamagingHit): tipo Fuego o thawsTarget (Scald...).
+        if (def.hp > 0 && (mv.type == "fire" || mv.thawsTarget) && def.status == Status::Freeze) def.status = Status::None;
         if (winner >= 0) return;
         // Drenaje (Gen 5+: round(dano real * num / den)) y retroceso (clamp(round(...), 1)).
         if (mv.drainNum > 0) {

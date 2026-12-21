@@ -1,8 +1,9 @@
 #pragma once
 
-// Motor de combate CellZeroCore (M1a + M1b): estadisticas Gen 9, tipos, dano, turnos
-// individuales con equipos, cambios, reemplazos, empates de velocidad y criticos con ratio.
-// Sin habilidades/objetos/clima/trampas/sueno/congelacion (M1c+).
+// Motor de combate CellZeroCore (M1a + M1b + M1c): estadisticas Gen 9, tipos, dano, turnos
+// individuales con equipos, cambios, reemplazos, empates de velocidad, criticos con ratio,
+// estados (brn/par/psn/tox/slp/frz), confusion/flinch y efectos de movimiento basicos.
+// Sin habilidades/objetos/clima/trampas/Mega/Tera/Z/Dinamax (M1d+).
 
 #include "CcData.h"
 

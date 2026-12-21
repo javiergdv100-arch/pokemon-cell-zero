@@ -229,6 +229,43 @@ const SCENARIOS = {
     p1: [{ species: "Mew", level: 50, moves: ["dragonrage"] }],
     p2: [{ species: "Snorlax", level: 50, moves: ["splash"] }],
   }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0] }]],
+  // Confusion con quemadura: el autogolpe NO se reduce por quemadura (23), luego residual 14 -> 198
+  confusion_burn: [{
+    p1: [{ species: "Mew", level: 50, moves: ["willowisp", "confuseray", "splash"] }],
+    p2: [{ species: "Snorlax", level: 50, moves: ["splash"] }],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0] },
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0, 0, 0, 15] },
+  ]],
+  // Diamond Storm: self.chance 50 (+2 Def) y secondary vacio {}: comprobar tiradas consumidas y si sube Def
+  diamondstorm_self_yes: [{
+    p1: [{ species: "Mew", level: 50, moves: ["diamondstorm"] }],
+    p2: [{ species: "Snorlax", level: 50, moves: ["splash"] }],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15, 0, 0] }]],
+  diamondstorm_self_no: [{
+    p1: [{ species: "Mew", level: 50, moves: ["diamondstorm"] }],
+    p2: [{ species: "Snorlax", level: 50, moves: ["splash"] }],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15, 0, 99] }]],
+  closecombat_calls: [{
+    p1: [{ species: "Mew", level: 50, moves: ["closecombat"] }],
+    p2: [{ species: "Snorlax", level: 50, moves: ["splash"] }],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15, 0] }]],
+  // thawsTarget: Snorlax congelado (T1 Ice Beam, frz raw 3) recibe Scald (T2) y se descongela
+  scald_thaw: [{
+    p1: [{ species: "Mew", level: 50, moves: ["icebeam", "scald"] }],
+    p2: [{ species: "Snorlax", level: 50, moves: ["splash"] }],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15, 0, 3] },
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0, 23, 15, 99] },
+  ]],
+  // Fuego a congelado: Flamethrower con secundario brn raw 0 -> el brn falla mientras esta congelado y luego se descongela
+  flamethrower_frozen: [{
+    p1: [{ species: "Mew", level: 50, moves: ["icebeam", "flamethrower"] }],
+    p2: [{ species: "Snorlax", level: 50, moves: ["splash"] }],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15, 0, 3] },
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0, 23, 15, 0] },
+  ]],
 };
 
 if (require.main === module) {

@@ -65,7 +65,7 @@ en el otro monitor, usar el script o moverla cuando ya esté colocada.
 daño y combates individuales con equipos y cambios; RNG inyectable y eventos).
 
 ```powershell
-# Compilar y pasar los tests (36 tests, 271 comprobaciones; usa MSVC via vcvars64)
+# Compilar y pasar los tests (39 tests, 291 comprobaciones; usa MSVC via vcvars64)
 .\game\tools\core_tests\build.ps1
 
 # Sonda de paridad con Showdown real (RNG guionizado): saca los números dorados
@@ -89,10 +89,13 @@ node game\tools\parity\probe.cjs
   sueño (`slp`: `Random(2,5)` turnos, se descuenta al intentar moverse y al llegar a 0 despierta y
   ataca), congelación (`frz`: 20 % `Random(5) < 1` de descongelarse; movimientos con `defrost` y
   golpes de tipo Fuego descongelan; Hielo inmune), confusión (volátil: `Random(2,6)`; `Random(100) < 33`
-  de golpearse con 40 BP físico sin tipo/STAB/crítico con quemadura), flinch (volátil de un turno),
-  orden antes de moverse slp/frz 10 → flinch 8 → confusión 3 → parálisis 1; secundarios con
-  `volatileStatus`/`boosts` al objetivo/`self.boosts` al usuario y `self.boosts` del movimiento
-  (Close Combat, Overheat…); drenaje (`round(daño_real × num/den)`, evento `Drain`), retroceso
+  de golpearse con 40 BP físico sin tipo, STAB, crítico ni quemadura (como `getConfusionDamage` de
+  Showdown)), flinch (volátil de un turno), orden antes de moverse slp/frz 10 → flinch 8 → confusión 3 →
+  parálisis 1; secundarios con `volatileStatus`/`boosts` al objetivo y `self.boosts` al usuario;
+  `self.boosts` del movimiento (Close Combat, Overheat…) tira `Random(100)` siempre y respeta
+  `self.chance` (Diamond Storm); un bloque `secondary: {}` vacío también consume su `Random(100)`;
+  descongelar al objetivo por tipo Fuego o `thawsTarget` (Scald…) ocurre después del secundario;
+  drenaje (`round(daño_real × num/den)`, evento `Drain`), retroceso
   (`clamp(round(daño_real × num/den), 1)`, evento `Recoil`) y curación (`heal`: falla con PS lleno,
   `round(maxHP × num/den)`, evento `Heal`); daño fijo (`damage: "level"` o número, sin crítico ni
   tirada de daño). Los movimientos de estado ignoran la inmunidad de tipo salvo `ignoreImmunity: false`
@@ -105,10 +108,11 @@ node game\tools\parity\probe.cjs
 - **Aún fuera (M1d+):** habilidades, objetos, clima/terreno/trampas, Mega/Tera/Z/Dinamax, crítico que
   ignora boosts, STAB Tera, dobles, y el envoltorio Unreal (módulo `CellZeroCore` + tests de
   automatización). En v0 aún no se calculan: multi-golpe, potencia variable (Grass Knot, Low Kick…),
-  `secondaries[]` (solo se usa `secondary`), efectos `self` con probabilidad fuera de `secondary.self`,
-  movimientos volátiles distintos de confusión/flinch (Protección, Sustituto, Trampa…), ni el reinicio
-  de etapa de tóxico al salir está validado contra Showdown; el daño de confusión no se ha contrastado
-  con Showdown en un caso con quemadura.
+  `secondaries[]` (solo se usa `secondary`), boosts de precisión/evasión (se ignoran), movimientos
+  volátiles distintos de confusión/flinch (Protección, Sustituto, Trampa…), condiciones `onTry`
+  específicas (p. ej. Dream Eater pide rival dormido), ni el reinicio de etapa de tóxico al salir está
+  validado contra Showdown; drenaje y retroceso no se aplican si el golpe decide el combate (regla del
+  plan M1c; Showdown sí los aplica).
 - `game/tools/core_tests/.gitignore` ignora `bin/`; `game/tools/parity/.gitignore` ignora `.cache/`
   (la sonda instala `pokemon-showdown@0.11.11` ahí si no se le pasa `SD_CACHE`).
 

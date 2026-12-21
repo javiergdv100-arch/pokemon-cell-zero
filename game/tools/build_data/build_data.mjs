@@ -257,6 +257,7 @@ async function main() {
     if (m.isZ) o.isZ = true;
     if (m.isMax) o.isMax = true;
     if (m.willCrit !== undefined) o.willCrit = m.willCrit;
+    if (m.thawsTarget !== undefined) o.thawsTarget = m.thawsTarget;
     if (m.isNonstandard) o.isNonstandard = m.isNonstandard;
     moves.push(o);
   }

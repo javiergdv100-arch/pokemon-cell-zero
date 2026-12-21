@@ -136,7 +136,9 @@ CcData LoadCcData(const std::string& dataDir) {
             if (const Json* sb = self->Find("boosts"); sb && sb->IsObject()) {
                 for (const auto& kv : sb->obj) m.selfBoosts[ToLower(kv.first)] = static_cast<int>(kv.second.AsNumber());
             }
+            if (const Json* sc = self->Find("chance"); sc && sc->IsNumber()) m.selfChance = static_cast<int>(sc->num);
         }
+        if (const Json* tt = o.Find("thawsTarget")) m.thawsTarget = tt->AsBool() || tt->AsInt() != 0;
         if (const Json* heal = o.Find("heal"); heal && heal->IsArray() && heal->AsArray().size() == 2) {
             m.healNum = heal->AsArray()[0].AsInt();
             m.healDen = heal->AsArray()[1].AsInt();
@@ -170,6 +172,7 @@ CcData LoadCcData(const std::string& dataDir) {
         }
         if (const Json* sec = o.Find("secondary")) {
             if (sec->IsObject()) {
+                m.secondary.present = true;
                 m.secondary.chance = OptInt(*sec, "chance");
                 m.secondary.status = ToLower(OptString(*sec, "status"));
                 m.secondary.volatileStatus = ToLower(OptString(*sec, "volatileStatus"));

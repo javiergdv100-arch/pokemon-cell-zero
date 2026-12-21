@@ -883,7 +883,31 @@ TEST(confusion_selfhit) {
     b.Step();
     CHECK(!b.Get(1).confused);
     CHECK(b.Get(1).hp == 212);
-    CHECK(b.FindEvent(EventType::MoveUsed) != nullptr);
+    bool snorlaxMoved = false;
+    for (const Event& e : b.Events()) {
+        if (e.type == EventType::MoveUsed && e.side == 1) snorlaxMoved = true;
+    }
+    CHECK(snorlaxMoved);
+    CHECK(rng.Empty());
+}
+
+TEST(confusion_selfhit_burn) {
+    CcData& d = D();
+    // Sonda confusion_burn: T1 Will-O-Wisp quema (221/235); T2 Confuse Ray y autogolpe de 23 (NO lo reduce la quemadura) + residual 14 -> 184.
+    ScriptedRng rng({0, 0, 0, 0, 15});
+    Battle b(d, std::vector<BattlePokemon>{Mon("mew", 50, {"willowisp", "confuseray", "splash"})},
+             std::vector<BattlePokemon>{Mon("snorlax", 50, {"splash"})}, rng);
+    b.Start();
+    b.ChooseMove(0, 0);
+    b.ChooseMove(1, 0);
+    b.Step();
+    CHECK(b.Get(1).status == Status::Burn);
+    CHECK(b.Get(1).hp == 221);
+    b.ChooseMove(0, 1);
+    b.ChooseMove(1, 0);
+    b.Step();
+    CHECK(b.Get(1).status == Status::Burn);
+    CHECK(b.Get(1).hp == 184);
     CHECK(rng.Empty());
 }
 
@@ -937,9 +961,9 @@ TEST(secondary_boosts_and_self) {
         CHECK(b.Get(1).boosts[StatSpe] == 0);
         CHECK(rng.Empty());
     }
-    // Close Combat: self.boosts (Def -1, SpD -1) siempre que acierta
+    // Close Combat: self.boosts (Def -1, SpD -1) siempre que acierta; Showdown tira Random(100) por el self drop
     {
-        ScriptedRng rng({0, 23, 15});
+        ScriptedRng rng({0, 23, 15, 0});
         Battle b(d, std::vector<BattlePokemon>{Mon("mew", 50, {"closecombat"})},
                  std::vector<BattlePokemon>{Mon("snorlax", 50, {"splash"})}, rng);
         b.Start();
@@ -948,6 +972,74 @@ TEST(secondary_boosts_and_self) {
         b.Step();
         CHECK(b.Get(0).boosts[StatDef] == -1);
         CHECK(b.Get(0).boosts[StatSpd] == -1);
+        CHECK(rng.Empty());
+    }
+}
+
+TEST(self_chance_diamondstorm) {
+    CcData& d = D();
+    // Sonda diamondstorm: tiradas [acc, crit, dmg, self (raw), secondary vacio (raw)]. self.chance 50 -> +2 Def si raw < 50.
+    {
+        ScriptedRng rng({0, 23, 15, 0, 0});
+        Battle b(d, std::vector<BattlePokemon>{Mon("mew", 50, {"diamondstorm"})},
+                 std::vector<BattlePokemon>{Mon("snorlax", 50, {"splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).hp == 181);
+        CHECK(b.Get(0).boosts[StatDef] == 2);
+        CHECK(rng.Empty());
+    }
+    {
+        ScriptedRng rng({0, 23, 15, 99, 0});
+        Battle b(d, std::vector<BattlePokemon>{Mon("mew", 50, {"diamondstorm"})},
+                 std::vector<BattlePokemon>{Mon("snorlax", 50, {"splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).hp == 181);
+        CHECK(b.Get(0).boosts[StatDef] == 0);
+        CHECK(rng.Empty());
+    }
+}
+
+TEST(thaw_target_moves) {
+    CcData& d = D();
+    // Sonda scald_thaw: T1 Ice Beam congela (203, frz; raw 3 no descongela); T2 Scald (thawsTarget) hace 28 -> 175 y descongela.
+    {
+        ScriptedRng rng({0, 23, 15, 0, 3, 0, 23, 15, 99});
+        Battle b(d, std::vector<BattlePokemon>{Mon("mew", 50, {"icebeam", "scald"})},
+                 std::vector<BattlePokemon>{Mon("snorlax", 50, {"splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).status == Status::Freeze);
+        CHECK(b.Get(1).hp == 203);
+        b.ChooseMove(0, 1);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).hp == 175);
+        CHECK(b.Get(1).status == Status::None);
+        CHECK(rng.Empty());
+    }
+    // Sonda flamethrower_frozen: el secundario brn se resuelve con el objetivo aun congelado (falla) y despues se descongela -> 171 y sin quemadura.
+    {
+        ScriptedRng rng({0, 23, 15, 0, 3, 0, 23, 15, 0});
+        Battle b(d, std::vector<BattlePokemon>{Mon("mew", 50, {"icebeam", "flamethrower"})},
+                 std::vector<BattlePokemon>{Mon("snorlax", 50, {"splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).status == Status::Freeze);
+        b.ChooseMove(0, 1);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).hp == 171);
+        CHECK(b.Get(1).status == Status::None);
         CHECK(rng.Empty());
     }
 }

@@ -29,6 +29,8 @@ struct SecondaryData {
     std::string volatileStatus; // "flinch","confusion",...
     std::map<std::string, int> boosts;     // etapas al objetivo
     std::map<std::string, int> selfBoosts; // etapas al usuario
+    bool present = false; // existe el bloque secondary en los datos (aunque este vacio: se tira random(100) igual)
+    bool HasRoll() const { return present; }
     bool HasEffect() const {
         return chance > 0 &&
                (!status.empty() || !volatileStatus.empty() || !boosts.empty() || !selfBoosts.empty());
@@ -50,6 +52,8 @@ struct MoveData {
     std::string volatileStatus; // volatil primario que aplica (p. ej. "confusion") o ""
     std::map<std::string, int> boosts; // atk/def/spa/spd/spe/accuracy/evasion -> etapas
     std::map<std::string, int> selfBoosts; // move.self.boosts (al usuario tras golpear; p. ej. Close Combat, Overheat)
+    int selfChance = -1;               // move.self.chance: -1 = sin campo (se tira Random(100) y se aplica siempre)
+    bool thawsTarget = false;          // thawsTarget (Scald, Scorching Sands...): descongela al objetivo al golpear
     int healNum = 0, healDen = 1;      // heal [num, den] (Recover...) o 0 si no cura
     int fixedDamage = -1;              // -1 no; -2 = nivel del usuario (Seismic Toss); >=0 valor fijo (Dragon Rage)
     int drainNum = 0, drainDen = 1;    // drain [num, den] (drenaje: cura al usuario)
