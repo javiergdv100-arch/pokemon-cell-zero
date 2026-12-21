@@ -19,28 +19,25 @@ struct SpeciesData {
     StatBlock baseStats;
     std::map<std::string, std::string> abilities; // "0","1","H","S" -> nombre EN
     double weightkg = 0.0;
+    int weighthg = 0; // peso en hectogramos (Showdown getWeight sin habilidades/objetos)
     int gen = 0;
     std::string forme, baseSpecies, isNonstandard;
 };
 
 struct SecondaryData {
-    int chance = 0;
+    int chance = 100; // sin chance en los datos = 100 (Showdown: siempre)
     std::string status;         // "par","brn","psn","tox","slp","frz" o ""
     std::string volatileStatus; // "flinch","confusion",...
     std::map<std::string, int> boosts;     // etapas al objetivo
-    std::map<std::string, int> selfBoosts; // etapas al usuario
+    std::map<std::string, int> selfBoosts; // etapas al usuario (secondary.self.boosts)
     bool present = false; // existe el bloque secondary en los datos (aunque este vacio: se tira random(100) igual)
-    bool HasRoll() const { return present; }
-    bool HasEffect() const {
-        return chance > 0 &&
-               (!status.empty() || !volatileStatus.empty() || !boosts.empty() || !selfBoosts.empty());
-    }
 };
 
 struct MoveData {
     std::string id, nameEn, nameEs, type, category; // type minuscula; category: "Physical"/"Special"/"Status"
     int num = 0;
     int basePower = 0;
+    int multihitMin = 1, multihitMax = 1; // 1 = un golpe; 2..n fijo; [2,5] aleatorio (muestra de 20 de Showdown)
     bool hasAccuracy = false; // false = accuracy true (siempre acierta)
     int accuracy = 0;
     int pp = 0;
@@ -53,13 +50,15 @@ struct MoveData {
     std::map<std::string, int> boosts; // atk/def/spa/spd/spe/accuracy/evasion -> etapas
     std::map<std::string, int> selfBoosts; // move.self.boosts (al usuario tras golpear; p. ej. Close Combat, Overheat)
     int selfChance = -1;               // move.self.chance: -1 = sin campo (se tira Random(100) y se aplica siempre)
+    std::map<std::string, int> selfBoostBoosts; // move.selfBoost.boosts (Scale Shot, Clanging Scales...): tras acertar, sin tirada
     bool thawsTarget = false;          // thawsTarget (Scald, Scorching Sands...): descongela al objetivo al golpear
     int healNum = 0, healDen = 1;      // heal [num, den] (Recover...) o 0 si no cura
     int fixedDamage = -1;              // -1 no; -2 = nivel del usuario (Seismic Toss); >=0 valor fijo (Dragon Rage)
     int drainNum = 0, drainDen = 1;    // drain [num, den] (drenaje: cura al usuario)
     int recoilNum = 0, recoilDen = 1;  // recoil [num, den] (retroceso: dana al usuario)
     bool defrost = false;              // flags.defrost (Scald, Flame Wheel...): puede usarse congelado y lo cura
-    SecondaryData secondary;
+    SecondaryData secondary;           // bloque secondary (respaldo; Showdown usa secondaries[])
+    std::vector<SecondaryData> secondaries; // secondaries[] (Fire Fang, Triple Arrows...): una tirada Random(100) por entrada
     std::string shortDescEn;
     std::string isNonstandard;
     bool isZ = false, isMax = false;

@@ -91,6 +91,8 @@ CcData LoadCcData(const std::string& dataDir) {
             for (const auto& kv : ab->obj) s.abilities[kv.first] = kv.second.AsString();
         }
         if (const Json* w = o.Find("weightkg")) s.weightkg = w->AsNumber();
+        if (const Json* wh = o.Find("weighthg")) s.weighthg = static_cast<int>(wh->num);
+        else s.weighthg = static_cast<int>(s.weightkg * 10.0 + 0.5);
         s.gen = OptInt(o, "gen");
         s.forme = OptString(o, "forme");
         s.baseSpecies = OptString(o, "baseSpecies");
@@ -107,6 +109,16 @@ CcData LoadCcData(const std::string& dataDir) {
         m.type = ToLower(OptString(o, "type"));
         m.category = OptString(o, "category");
         m.basePower = OptInt(o, "basePower");
+        if (const Json* mh = o.Find("multihit")) {
+            if (mh->IsNumber()) {
+                m.multihitMin = m.multihitMax = static_cast<int>(mh->num);
+            } else if (mh->IsArray() && mh->AsArray().size() == 2) {
+                m.multihitMin = mh->AsArray()[0].AsInt();
+                m.multihitMax = mh->AsArray()[1].AsInt();
+            }
+            if (m.multihitMin < 1) m.multihitMin = 1;
+            if (m.multihitMax < m.multihitMin) m.multihitMax = m.multihitMin;
+        }
         if (const Json* acc = o.Find("accuracy")) {
             if (acc->IsNumber()) {
                 m.hasAccuracy = true;
@@ -137,6 +149,11 @@ CcData LoadCcData(const std::string& dataDir) {
                 for (const auto& kv : sb->obj) m.selfBoosts[ToLower(kv.first)] = static_cast<int>(kv.second.AsNumber());
             }
             if (const Json* sc = self->Find("chance"); sc && sc->IsNumber()) m.selfChance = static_cast<int>(sc->num);
+        }
+        if (const Json* sb = o.Find("selfBoost")) {
+            if (const Json* b = sb->Find("boosts"); b && b->IsObject()) {
+                for (const auto& kv : b->obj) m.selfBoostBoosts[ToLower(kv.first)] = static_cast<int>(kv.second.AsNumber());
+            }
         }
         if (const Json* tt = o.Find("thawsTarget")) m.thawsTarget = tt->AsBool() || tt->AsInt() != 0;
         if (const Json* heal = o.Find("heal"); heal && heal->IsArray() && heal->AsArray().size() == 2) {
@@ -170,21 +187,32 @@ CcData LoadCcData(const std::string& dataDir) {
         if (const Json* fl = o.Find("flags"); fl && fl->IsObject()) {
             if (const Json* df = fl->Find("defrost")) m.defrost = df->AsBool() || df->AsInt() != 0;
         }
+        auto parseSecondary = [](const Json& sec, SecondaryData& out) {
+            out.chance = OptInt(sec, "chance", 100); // sin chance en los datos = siempre (Showdown)
+            out.status = ToLower(OptString(sec, "status"));
+            out.volatileStatus = ToLower(OptString(sec, "volatileStatus"));
+            if (const Json* sb = sec.Find("boosts"); sb && sb->IsObject()) {
+                for (const auto& kv : sb->obj) out.boosts[ToLower(kv.first)] = static_cast<int>(kv.second.AsNumber());
+            }
+            if (const Json* sself = sec.Find("self"); sself && sself->IsObject()) {
+                if (const Json* sbo = sself->Find("boosts"); sbo && sbo->IsObject()) {
+                    for (const auto& kv : sbo->obj) out.selfBoosts[ToLower(kv.first)] = static_cast<int>(kv.second.AsNumber());
+                }
+            }
+        };
         if (const Json* sec = o.Find("secondary")) {
             if (sec->IsObject()) {
                 m.secondary.present = true;
-                m.secondary.chance = OptInt(*sec, "chance");
-                m.secondary.status = ToLower(OptString(*sec, "status"));
-                m.secondary.volatileStatus = ToLower(OptString(*sec, "volatileStatus"));
-                if (const Json* sb = sec->Find("boosts"); sb && sb->IsObject()) {
-                    for (const auto& kv : sb->obj) m.secondary.boosts[ToLower(kv.first)] = static_cast<int>(kv.second.AsNumber());
-                }
-                if (const Json* sself = sec->Find("self"); sself && sself->IsObject()) {
-                    if (const Json* sbo = sself->Find("boosts"); sbo && sbo->IsObject()) {
-                        for (const auto& kv : sbo->obj) {
-                            m.secondary.selfBoosts[ToLower(kv.first)] = static_cast<int>(kv.second.AsNumber());
-                        }
-                    }
+                parseSecondary(*sec, m.secondary);
+            }
+        }
+        if (const Json* secs = o.Find("secondaries")) {
+            if (secs->IsArray()) {
+                for (const Json& sj : secs->AsArray()) {
+                    if (!sj.IsObject()) continue;
+                    SecondaryData s;
+                    parseSecondary(sj, s);
+                    m.secondaries.push_back(s);
                 }
             }
         }
