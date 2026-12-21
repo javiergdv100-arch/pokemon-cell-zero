@@ -58,6 +58,46 @@ en el otro monitor, usar el script o moverla cuando ya esté colocada.
 - `../../game/tools/launch_test_arena.ps1` — lanzador de la arena (opcionalmente en el monitor 2 o
   con captura).
 
+## Datos del juego (v0, `game/CellZero/Data/`)
+
+Generados por `game/tools/build_data/build_data.mjs` desde `pokemon-showdown@0.11.11` (mecánicas,
+Dex `gen9`) y los CSV de PokeAPI (nombres oficiales ES). Regenerar y validar:
+
+```powershell
+node game/tools/build_data/build_data.mjs
+node game/tools/build_data/check_data.mjs
+```
+
+- 19 tipos (tabla de daño ya convertida a multiplicadores), **1.416 especies** (sin CAP/Custom),
+  **951 movimientos**, **317 habilidades**, **25 naturalezas**, **581 objetos**, **1.152 learnsets**.
+- Nombres EN + ES en todo; `meta.json` lleva `esFallbacks`: 0 especies base sin ES, 47 formas
+  compuestas (base + forma), 33 movimientos G-Max sin nombre ES en PokeAPI (se quedan en EN),
+  4 habilidades y 18 objetos sin ES en PokeAPI.
+- La caché (`.cache/` con la npm de Showdown y los CSV) está ignorada por git.
+
+## Medidas M0 (21/12/2026, este PC: RTX 4070 Laptop, 16 GB RAM, 16 hilos)
+
+**MCP en `CellZero`** (editor abierto con `-nosplash -unattended`, luego cerrado):
+- Puerto MCP 8000 escuchando a los **8 s** de lanzar.
+- `list_toolsets` → **162 líneas** de toolsets disponibles (EditorActor, UMG, FileSystem, ConsoleSubsystem,
+  SceneCapture, AutomationTest, Perf, SlateInspector, Blueprint, Shell…), solo con `ModelContextProtocol`
+  en el `.uproject` (no hace falta `AllToolsets`).
+- `describe_toolsets(["Engine.ConsoleSubsystem"])` → 5 herramientas reales (Get/SetCVarValue, SearchCVars,
+  SearchConsoleCommands, RunConsoleCommand).
+- Editor en reposo (mapa Entry): **Working Set 3.441 MB / Privado 3.813 MB**, CPU 39,5 s; al cerrarlo
+  la RAM libre del sistema pasó de 2,6 GB a 6,1 GB.
+
+**Arena `-game` (sin cocinar; modo desarrollo, no es el juego final):**
+- **DX12 (SM6)**: funciona; ventana en ~8 s; captura `-arenashot` en 68,7 s de reloj en frío (incluye
+  compilación de shaders en el worktree); en régimen Working Set ~2,6 GB / Privado ~3,1 GB.
+- **Vulkan (`-vulkan`)**: el motor avisa que este proyecto no tiene datos Vulkan SM6
+  («User requested RHI 'Vulkan' but that is not supported by this project's data. Defaulting to
+  Feature Level 'SM5'»), carga `VulkanRHI` (Async Compute y Wave Ops OK en la RTX 4070) pero se queda
+  colgado tras «Running DelayedAutoRegister Phase ShaderTypesReady» más de 4 minutos sin abrir ventana
+  ni sacar captura (se mató a los 240 s).
+- **Decisión: DX12 SM6 por defecto** (la ruta que funciona y la principal de Unreal en Windows). Vulkan
+  no aporta y además pierde SM6; se puede revisar más adelante si interesa.
+
 ## Notas de esta máquina
 
 - Faltaba el Windows SDK; se instaló `Microsoft.WindowsSDK.10.0.26100` con winget.

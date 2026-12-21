@@ -1,0 +1,177 @@
+[
+ {
+  "id": "adamant",
+  "nameEn": "Adamant",
+  "nameEs": "Firme",
+  "plus": "atk",
+  "minus": "spa"
+ },
+ {
+  "id": "bashful",
+  "nameEn": "Bashful",
+  "nameEs": "Tímida",
+  "plus": "",
+  "minus": ""
+ },
+ {
+  "id": "bold",
+  "nameEn": "Bold",
+  "nameEs": "Osada",
+  "plus": "def",
+  "minus": "atk"
+ },
+ {
+  "id": "brave",
+  "nameEn": "Brave",
+  "nameEs": "Audaz",
+  "plus": "atk",
+  "minus": "spe"
+ },
+ {
+  "id": "calm",
+  "nameEn": "Calm",
+  "nameEs": "Serena",
+  "plus": "spd",
+  "minus": "atk"
+ },
+ {
+  "id": "careful",
+  "nameEn": "Careful",
+  "nameEs": "Cauta",
+  "plus": "spd",
+  "minus": "spa"
+ },
+ {
+  "id": "docile",
+  "nameEn": "Docile",
+  "nameEs": "Dócil",
+  "plus": "",
+  "minus": ""
+ },
+ {
+  "id": "gentle",
+  "nameEn": "Gentle",
+  "nameEs": "Amable",
+  "plus": "spd",
+  "minus": "def"
+ },
+ {
+  "id": "hardy",
+  "nameEn": "Hardy",
+  "nameEs": "Fuerte",
+  "plus": "",
+  "minus": ""
+ },
+ {
+  "id": "hasty",
+  "nameEn": "Hasty",
+  "nameEs": "Activa",
+  "plus": "spe",
+  "minus": "def"
+ },
+ {
+  "id": "impish",
+  "nameEn": "Impish",
+  "nameEs": "Agitada",
+  "plus": "def",
+  "minus": "spa"
+ },
+ {
+  "id": "jolly",
+  "nameEn": "Jolly",
+  "nameEs": "Alegre",
+  "plus": "spe",
+  "minus": "spa"
+ },
+ {
+  "id": "lax",
+  "nameEn": "Lax",
+  "nameEs": "Floja",
+  "plus": "def",
+  "minus": "spd"
+ },
+ {
+  "id": "lonely",
+  "nameEn": "Lonely",
+  "nameEs": "Huraña",
+  "plus": "atk",
+  "minus": "def"
+ },
+ {
+  "id": "mild",
+  "nameEn": "Mild",
+  "nameEs": "Afable",
+  "plus": "spa",
+  "minus": "def"
+ },
+ {
+  "id": "modest",
+  "nameEn": "Modest",
+  "nameEs": "Modesta",
+  "plus": "spa",
+  "minus": "atk"
+ },
+ {
+  "id": "naive",
+  "nameEn": "Naive",
+  "nameEs": "Ingenua",
+  "plus": "spe",
+  "minus": "spd"
+ },
+ {
+  "id": "naughty",
+  "nameEn": "Naughty",
+  "nameEs": "Pícara",
+  "plus": "atk",
+  "minus": "spd"
+ },
+ {
+  "id": "quiet",
+  "nameEn": "Quiet",
+  "nameEs": "Mansa",
+  "plus": "spa",
+  "minus": "spe"
+ },
+ {
+  "id": "quirky",
+  "nameEn": "Quirky",
+  "nameEs": "Rara",
+  "plus": "",
+  "minus": ""
+ },
+ {
+  "id": "rash",
+  "nameEn": "Rash",
+  "nameEs": "Alocada",
+  "plus": "spa",
+  "minus": "spd"
+ },
+ {
+  "id": "relaxed",
+  "nameEn": "Relaxed",
+  "nameEs": "Plácida",
+  "plus": "def",
+  "minus": "spe"
+ },
+ {
+  "id": "sassy",
+  "nameEn": "Sassy",
+  "nameEs": "Grosera",
+  "plus": "spd",
+  "minus": "spe"
+ },
+ {
+  "id": "serious",
+  "nameEn": "Serious",
+  "nameEs": "Seria",
+  "plus": "",
+  "minus": ""
+ },
+ {
+  "id": "timid",
+  "nameEn": "Timid",
+  "nameEs": "Miedosa",
+  "plus": "spe",
+  "minus": "atk"
+ }
+]

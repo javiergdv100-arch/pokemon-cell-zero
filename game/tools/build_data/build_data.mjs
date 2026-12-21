@@ -1,0 +1,360 @@
+// Genera los datos v0 de Cell Zero en game/CellZero/Data:
+//   - Mecanicas y contenido desde pokemon-showdown@0.11.11 (Dex gen9, MIT)
+//   - Nombres oficiales ES desde los CSV de PokeAPI (cacheados en .cache/pokeapi)
+// Uso: node game/tools/build_data/build_data.mjs
+import fs from "node:fs";
+import path from "node:path";
+import { execFileSync } from "node:child_process";
+import { createRequire } from "node:module";
+import { fileURLToPath } from "node:url";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const CACHE = path.join(__dirname, ".cache");
+const SD_DIR = path.join(CACHE, "sd");
+const PK_DIR = path.join(CACHE, "pokeapi");
+const OUT = path.resolve(__dirname, "..", "..", "CellZero", "Data");
+const SD_VERSION = "0.11.11";
+const LANG_ES = "7";
+
+const POKEAPI_FILES = [
+  "pokemon_species_names.csv",
+  "pokemon_forms.csv",
+  "pokemon_form_names.csv",
+  "move_names.csv",
+  "ability_names.csv",
+  "item_names.csv",
+  "type_names.csv",
+  "nature_names.csv",
+];
+
+function ensureShowdown() {
+  const pkg = path.join(SD_DIR, "node_modules", "pokemon-showdown", "package.json");
+  if (!fs.existsSync(pkg)) {
+    fs.mkdirSync(SD_DIR, { recursive: true });
+    console.log(`Instalando pokemon-showdown@${SD_VERSION} en .cache/sd ...`);
+    execFileSync("npm", ["install", `pokemon-showdown@${SD_VERSION}`, "--no-save", "--ignore-scripts", "--no-audit", "--no-fund"], {
+      cwd: SD_DIR,
+      stdio: "inherit",
+      shell: true,
+    });
+  }
+  const require = createRequire(path.join(SD_DIR, "package.json"));
+  return require("pokemon-showdown");
+}
+
+async function ensurePokeapi() {
+  fs.mkdirSync(PK_DIR, { recursive: true });
+  for (const f of POKEAPI_FILES) {
+    const p = path.join(PK_DIR, f);
+    if (fs.existsSync(p) && fs.statSync(p).size > 0) continue;
+    console.log("Descargando PokeAPI", f);
+    const res = await fetch("https://raw.githubusercontent.com/PokeAPI/pokeapi/master/data/v2/csv/" + f);
+    if (!res.ok) throw new Error(`PokeAPI ${f}: HTTP ${res.status}`);
+    fs.writeFileSync(p, Buffer.from(await res.arrayBuffer()));
+  }
+}
+
+// Parser CSV minimo (comillas dobles, comas y saltos de linea dentro de comillas).
+function parseCsv(text) {
+  const rows = [];
+  let row = [];
+  let cur = "";
+  let inQ = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (inQ) {
+      if (c === '"') {
+        if (text[i + 1] === '"') { cur += '"'; i++; } else inQ = false;
+      } else cur += c;
+    } else if (c === '"') inQ = true;
+    else if (c === ",") { row.push(cur); cur = ""; }
+    else if (c === "\n") { row.push(cur); rows.push(row); row = []; cur = ""; }
+    else if (c !== "\r") cur += c;
+  }
+  if (cur.length || row.length) { row.push(cur); rows.push(row); }
+  return rows;
+}
+
+function readCsvObjects(file) {
+  const rows = parseCsv(fs.readFileSync(path.join(PK_DIR, file), "utf8"));
+  const head = rows[0];
+  const out = [];
+  for (let i = 1; i < rows.length; i++) {
+    if (!rows[i] || rows[i].length < 2) continue;
+    const o = {};
+    for (let j = 0; j < head.length; j++) o[head[j]] = rows[i][j] ?? "";
+    out.push(o);
+  }
+  return out;
+}
+
+const norm = (s) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
+
+function loadPokeapiNames() {
+  const names = {
+    speciesEs: new Map(), // species_id -> ES
+    speciesEn: new Map(),
+    formByNorm: new Map(), // identifier sin guiones -> pokemon_form_id
+    formEs: new Map(), // pokemon_form_id -> form_name ES
+    formEsPokemon: new Map(), // pokemon_form_id -> pokemon_name ES
+    moveEs: new Map(), // move_id -> ES
+    abilityEs: new Map(), // ability_id -> ES
+    itemEs: new Map(), // item_id -> ES
+    itemIdByEnName: new Map(), // nombre EN en minusculas -> item_id
+    typeEs: new Map(), // type_id -> ES
+    typeIdByEnName: new Map(),
+    natureEs: new Map(), // nature_id -> ES
+    natureIdByEnName: new Map(),
+  };
+
+  for (const r of readCsvObjects("pokemon_species_names.csv")) {
+    if (r.local_language_id === LANG_ES && r.name) names.speciesEs.set(Number(r.pokemon_species_id), r.name);
+    if (r.local_language_id === "9" && r.name) names.speciesEn.set(Number(r.pokemon_species_id), r.name);
+  }
+  for (const r of readCsvObjects("pokemon_forms.csv")) {
+    names.formByNorm.set(norm(r.identifier), Number(r.id));
+  }
+  for (const r of readCsvObjects("pokemon_form_names.csv")) {
+    if (r.local_language_id !== LANG_ES) continue;
+    const id = Number(r.pokemon_form_id);
+    if (r.form_name) names.formEs.set(id, r.form_name);
+    if (r.pokemon_name) names.formEsPokemon.set(id, r.pokemon_name);
+  }
+  for (const r of readCsvObjects("move_names.csv")) {
+    if (r.local_language_id === LANG_ES && r.name) names.moveEs.set(Number(r.move_id), r.name);
+  }
+  for (const r of readCsvObjects("ability_names.csv")) {
+    if (r.local_language_id === LANG_ES && r.name) names.abilityEs.set(Number(r.ability_id), r.name);
+  }
+  for (const r of readCsvObjects("item_names.csv")) {
+    const id = Number(r.item_id);
+    if (r.local_language_id === LANG_ES && r.name) names.itemEs.set(id, r.name);
+    if (r.local_language_id === "9" && r.name) {
+      const k = r.name.toLowerCase();
+      if (!names.itemIdByEnName.has(k)) names.itemIdByEnName.set(k, id);
+    }
+  }
+  for (const r of readCsvObjects("type_names.csv")) {
+    const id = Number(r.type_id);
+    if (r.local_language_id === LANG_ES && r.name) names.typeEs.set(id, r.name);
+    if (r.local_language_id === "9" && r.name) names.typeIdByEnName.set(r.name, id);
+  }
+  for (const r of readCsvObjects("nature_names.csv")) {
+    const id = Number(r.nature_id);
+    if (r.local_language_id === LANG_ES && r.name) names.natureEs.set(id, r.name);
+    if (r.local_language_id === "9" && r.name) names.natureIdByEnName.set(r.name, id);
+  }
+  return names;
+}
+
+// Convierte damageTaken de Showdown (0 normal, 1 debil, 2 resiste, 3 inmune) a multiplicador.
+const DMG_MULT = { 0: 1, 1: 2, 2: 0.5, 3: 0 };
+
+function cleanObj(o) {
+  return o === undefined || o === null ? undefined : JSON.parse(JSON.stringify(o));
+}
+
+function formNameEs(spec, baseEs, names) {
+  if (!spec.forme) return baseEs;
+  const fid = names.formByNorm.get(norm(spec.id));
+  if (fid !== undefined) {
+    const full = names.formEsPokemon.get(fid);
+    if (full && (full.startsWith(baseEs) || full.includes(baseEs))) return full;
+    const fn = names.formEs.get(fid);
+    if (fn) {
+      if (fn.startsWith(baseEs) || fn.startsWith("Mega-") || fn.startsWith("Mega ")) return fn;
+      return `${baseEs} (${fn})`;
+    }
+  }
+  return `${baseEs} (${spec.forme})`;
+}
+
+async function main() {
+  await ensurePokeapi();
+  const { Dex } = ensureShowdown();
+  const dex = Dex.mod("gen9");
+  const names = loadPokeapiNames();
+
+  fs.mkdirSync(OUT, { recursive: true });
+
+  // ---- tipos ----
+  const allTypes = dex.types.all();
+  const typeIdSet = new Set(allTypes.map((t) => t.id));
+  const types = allTypes.map((t) => {
+    const damageTaken = {};
+    for (const [atk, code] of Object.entries(t.damageTaken || {})) {
+      const key = atk.toLowerCase();
+      if (!typeIdSet.has(key)) continue; // ignora claves de mecanicas (par, brn, prankster, sandstorm...)
+      damageTaken[key] = DMG_MULT[code] ?? 1;
+    }
+    const pid = names.typeIdByEnName.get(t.name);
+    return {
+      id: t.id,
+      nameEn: t.name,
+      nameEs: (pid !== undefined && names.typeEs.get(pid)) || t.name,
+      damageTaken,
+    };
+  });
+
+  // ---- especies ----
+  const includedSpecies = new Set();
+  const species = [];
+  const fallbacks = { speciesBase: 0, speciesForms: 0, moves: 0, abilities: 0, items: 0 };
+  for (const s of dex.species.all()) {
+    if (s.isNonstandard === "CAP" || s.isNonstandard === "Custom") continue;
+    const baseEn = s.baseSpecies || s.name;
+    const num = s.num;
+    const baseEs = (num > 0 && names.speciesEs.get(num)) || (num > 0 && names.speciesEn.get(num)) || baseEn;
+    if (!s.forme && !(num > 0 && names.speciesEs.has(num))) fallbacks.speciesBase++;
+    const nameEs = s.forme ? formNameEs(s, baseEs, names) : baseEs;
+    if (s.forme && !names.formByNorm.has(norm(s.id))) fallbacks.speciesForms++;
+    includedSpecies.add(s.id);
+    const o = {
+      id: s.id,
+      num,
+      nameEn: s.name,
+      nameEs,
+      types: s.types,
+      baseStats: s.baseStats,
+      abilities: s.abilities,
+      weightkg: s.weightkg,
+      gen: s.gen,
+    };
+    if (s.forme) o.forme = s.forme;
+    if (s.baseSpecies && s.baseSpecies !== s.name) o.baseSpecies = s.baseSpecies;
+    if (s.isNonstandard) o.isNonstandard = s.isNonstandard;
+    species.push(o);
+  }
+
+  // ---- movimientos ----
+  // Ojo: dex.moves.all() expande Poder Oculto en 17 variantes que comparten id "hiddenpower";
+  // se recorre la tabla cruda para conservar ids unicos (hiddenpower, hiddenpowerbug, ...).
+  const moves = [];
+  for (const key of Object.keys(dex.data.Moves)) {
+    const m = dex.moves.get(key);
+    if (!m.exists || m.isNonstandard === "CAP") continue;
+    if (!names.moveEs.has(m.num)) fallbacks.moves++;
+    const o = {
+      id: key,
+      num: m.num,
+      nameEn: m.name,
+      nameEs: names.moveEs.get(m.num) || m.name,
+      type: m.type,
+      category: m.category,
+      basePower: m.basePower,
+      accuracy: m.accuracy,
+      pp: m.pp,
+      priority: m.priority,
+      shortDescEn: m.shortDesc || "",
+    };
+    for (const k of ["flags", "secondary", "secondaries", "boosts", "status", "volatileStatus", "drain", "recoil", "multihit", "zMove"]) {
+      const v = cleanObj(m[k]);
+      if (v !== undefined) o[k] = v;
+    }
+    if (m.isZ) o.isZ = true;
+    if (m.isMax) o.isMax = true;
+    if (m.isNonstandard) o.isNonstandard = m.isNonstandard;
+    moves.push(o);
+  }
+
+  // ---- habilidades ----
+  const abilities = [];
+  for (const a of dex.abilities.all()) {
+    if (a.isNonstandard === "CAP") continue;
+    if (!names.abilityEs.has(a.num)) fallbacks.abilities++;
+    const o = {
+      id: a.id,
+      num: a.num,
+      nameEn: a.name,
+      nameEs: names.abilityEs.get(a.num) || a.name,
+      rating: a.rating,
+      shortDescEn: a.shortDesc || "",
+    };
+    if (a.isNonstandard) o.isNonstandard = a.isNonstandard;
+    abilities.push(o);
+  }
+
+  // ---- naturalezas ----
+  const natures = dex.natures.all().map((n) => {
+    const pid = names.natureIdByEnName.get(n.name);
+    return {
+      id: n.id,
+      nameEn: n.name,
+      nameEs: (pid !== undefined && names.natureEs.get(pid)) || n.name,
+      plus: n.plus || "",
+      minus: n.minus || "",
+    };
+  });
+
+  // ---- objetos ----
+  const items = [];
+  for (const it of dex.items.all()) {
+    if (it.isNonstandard === "CAP") continue;
+    const iid = names.itemIdByEnName.get(it.name.toLowerCase());
+    if (iid === undefined) fallbacks.items++;
+    const o = {
+      id: it.id,
+      num: it.num,
+      nameEn: it.name,
+      nameEs: (iid !== undefined && names.itemEs.get(iid)) || it.name,
+      shortDescEn: it.shortDesc || "",
+    };
+    if (it.megaStone) o.megaStone = cleanObj(it.megaStone);
+    if (Array.isArray(it.itemUser)) o.itemUser = [...it.itemUser];
+    if (it.zMove !== undefined) o.zMove = it.zMove;
+    if (typeof it.zMoveType === "string") o.zMoveType = it.zMoveType;
+    if (typeof it.zMoveFrom === "string") o.zMoveFrom = it.zMoveFrom;
+    if (it.isNonstandard) o.isNonstandard = it.isNonstandard;
+    items.push(o);
+  }
+
+  // ---- learnsets ----
+  const learnsets = {};
+  let learnCount = 0;
+  const rawLearnsets = dex.data.Learnsets || {};
+  for (const sid of Object.keys(rawLearnsets)) {
+    if (!includedSpecies.has(sid)) continue;
+    const ls = rawLearnsets[sid] && rawLearnsets[sid].learnset;
+    if (!ls) continue;
+    learnsets[sid] = Object.keys(ls).sort();
+    learnCount++;
+  }
+
+  const meta = {
+    showdownVersion: SD_VERSION,
+    generatedAt: new Date().toISOString(),
+    counts: {
+      types: types.length,
+      species: species.length,
+      moves: moves.length,
+      abilities: abilities.length,
+      natures: natures.length,
+      items: items.length,
+      learnsets: learnCount,
+    },
+    sources: {
+      showdown: `npm pokemon-showdown@${SD_VERSION} (Dex.mod('gen9'), MIT)`,
+      names: "PokeAPI data/v2/csv (es = language id 7; en = 9)",
+    },
+    excluded: ["CAP", "Custom"],
+    // Elementos sin nombre ES oficial en PokeAPI (caen a EN / composicion base+forma).
+    esFallbacks: fallbacks,
+  };
+
+  const write = (name, data, pretty) => {
+    const p = path.join(OUT, name);
+    fs.writeFileSync(p, JSON.stringify(data, null, pretty ? 1 : 0));
+    console.log(`${name}: ${(fs.statSync(p).size / 1024).toFixed(0)} KB`);
+  };
+  write("meta.json", meta, true);
+  write("types.json", types, false);
+  write("species.json", species, false);
+  write("moves.json", moves, false);
+  write("abilities.json", abilities, false);
+  write("natures.json", natures, true);
+  write("items.json", items, false);
+  write("learnsets.json", learnsets, false);
+  console.log("Datos generados en", OUT);
+}
+
+main().catch((e) => { console.error(e); process.exit(1); });
