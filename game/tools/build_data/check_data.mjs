@@ -83,6 +83,11 @@ ok(M.tackle?.ignoreImmunity === false, `tackle ignoreImmunity = ${M.tackle?.igno
 ok(M.thousandarrows?.ignoreImmunity?.Ground === true, `thousandarrows ignoreImmunity = ${JSON.stringify(M.thousandarrows?.ignoreImmunity)}`);
 ok(M.howl?.target === "allies", `howl target = ${M.howl?.target}`);
 ok(M.coaching?.target === "adjacentAlly", `coaching target = ${M.coaching?.target}`);
+ok(M.tackle?.critRatio === 1, `tackle critRatio = ${M.tackle?.critRatio}`);
+ok(M.stoneedge?.critRatio === 2, `stoneedge critRatio = ${M.stoneedge?.critRatio}`);
+ok(M.frostbreath?.willCrit === true, `frostbreath willCrit = ${M.frostbreath?.willCrit}`);
+ok(M.tackle?.willCrit === undefined, `tackle willCrit deberia estar ausente, es ${M.tackle?.willCrit}`);
+ok(moves.every((m) => typeof m.critRatio === "number"), "hay movimientos sin critRatio numerico");
 ok(moves.every((m) => m.nameEn && m.nameEs), "hay movimientos sin nameEn/nameEs");
 ok(dupCount(moves.map((m) => m.id)) === 0, `moves: hay ${dupCount(moves.map((m) => m.id))} ids duplicados`);
 const hpVariants = moves.filter((m) => m.id.startsWith("hiddenpower"));
