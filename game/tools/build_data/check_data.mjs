@@ -34,6 +34,13 @@ ok(T.water?.damageTaken?.electric === 2, `water<-electric = ${T.water?.damageTak
 ok(T.water?.damageTaken?.fire === 0.5, `water<-fire = ${T.water?.damageTaken?.fire}`);
 ok(T.normal?.damageTaken?.ghost === 0, `normal<-ghost = ${T.normal?.damageTaken?.ghost}`);
 ok(T.fire?.damageTaken?.water === 2, `fire<-water = ${T.fire?.damageTaken?.water}`);
+for (const t of types) {
+  const keys = Object.keys(t.damageTaken || {});
+  const bad = keys.filter((k) => !(k in T));
+  ok(bad.length === 0, `${t.id}.damageTaken tiene claves que no son tipos: ${bad.join(",")}`);
+  ok(keys.length === 19, `${t.id}.damageTaken tiene ${keys.length} claves (se esperaban 19 tipos)`);
+}
+const dupCount = (arr) => arr.length - new Set(arr).size;
 
 // --- especies ---
 ok(species.length >= 1400, `species: se esperaban >=1400, hay ${species.length}`);
@@ -53,6 +60,7 @@ ok(!!cm, "falta charizardmegax");
 if (cm) ok(typeof cm.nameEs === "string" && cm.nameEs.length > 0 && /Charizard/.test(cm.nameEs), `charizardmegax nameEs = ${cm.nameEs}`);
 ok(!species.some((s) => s.isNonstandard === "CAP" || s.isNonstandard === "Custom"), "hay especies CAP/Custom que se deben excluir");
 ok(species.every((s) => s.nameEn && s.nameEs), "hay especies sin nameEn/nameEs");
+ok(dupCount(species.map((s) => s.id)) === 0, `species: hay ${dupCount(species.map((s) => s.id))} ids duplicados`);
 
 // --- movimientos ---
 ok(moves.length >= 900, `moves: se esperaban >=900, hay ${moves.length}`);
@@ -65,12 +73,17 @@ if (scr) {
 }
 ok(!!M.terablast, "falta terablast");
 ok(moves.every((m) => m.nameEn && m.nameEs), "hay movimientos sin nameEn/nameEs");
+ok(dupCount(moves.map((m) => m.id)) === 0, `moves: hay ${dupCount(moves.map((m) => m.id))} ids duplicados`);
+const hpVariants = moves.filter((m) => m.id.startsWith("hiddenpower"));
+ok(hpVariants.length === 17, `variantes de hidden power = ${hpVariants.length} (se esperaban 17)`);
+ok(M.hiddenpower?.type === "Normal" && M.hiddenpowerice?.type === "Ice" && M.hiddenpowerice?.nameEn === "Hidden Power Ice", `hidden power variantes mal: ${JSON.stringify({ base: M.hiddenpower?.type, ice: M.hiddenpowerice && [M.hiddenpowerice.nameEn, M.hiddenpowerice.type] })}`);
 
 // --- habilidades ---
 ok(abilities.length >= 300, `abilities: se esperaban >=300, hay ${abilities.length}`);
 const A = Object.fromEntries(abilities.map((a) => [a.id, a]));
 ok(A.static?.nameEs === "Electricidad Estática", `static nameEs = ${A.static?.nameEs}`);
 ok(A.static?.num === 9, `static num = ${A.static?.num}`);
+ok(dupCount(abilities.map((a) => a.id)) === 0, `abilities: hay ${dupCount(abilities.map((a) => a.id))} ids duplicados`);
 
 // --- naturalezas ---
 ok(natures.length === 25, `natures: se esperaban 25, hay ${natures.length}`);
@@ -83,6 +96,10 @@ ok(items.length >= 500, `items: se esperaban >=500, hay ${items.length}`);
 const I = Object.fromEntries(items.map((i) => [i.id, i]));
 ok(I.leftovers?.nameEs === "Restos", `leftovers nameEs = ${I.leftovers?.nameEs}`);
 ok(!!I.charizarditex, "falta charizarditex");
+ok(dupCount(items.map((i) => i.id)) === 0, `items: hay ${dupCount(items.map((i) => i.id))} ids duplicados`);
+ok(I.charizarditex?.megaStone?.Charizard === "Charizard-Mega-X", `charizarditex megaStone = ${JSON.stringify(I.charizarditex?.megaStone)}`);
+ok(I.normaliumz?.zMoveType === "Normal", `normaliumz zMoveType = ${JSON.stringify(I.normaliumz?.zMoveType)}`);
+ok(I.snorliumz?.zMove === "Pulverizing Pancake" && I.snorliumz?.zMoveFrom === "Giga Impact", `snorliumz = ${JSON.stringify({ zMove: I.snorliumz?.zMove, zMoveFrom: I.snorliumz?.zMoveFrom })}`);
 
 // --- learnsets ---
 const lsKeys = Object.keys(learnsets);

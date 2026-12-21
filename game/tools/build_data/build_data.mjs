@@ -178,10 +178,14 @@ async function main() {
   fs.mkdirSync(OUT, { recursive: true });
 
   // ---- tipos ----
-  const types = dex.types.all().map((t) => {
+  const allTypes = dex.types.all();
+  const typeIdSet = new Set(allTypes.map((t) => t.id));
+  const types = allTypes.map((t) => {
     const damageTaken = {};
     for (const [atk, code] of Object.entries(t.damageTaken || {})) {
-      damageTaken[atk.toLowerCase()] = DMG_MULT[code] ?? 1;
+      const key = atk.toLowerCase();
+      if (!typeIdSet.has(key)) continue; // ignora claves de mecanicas (par, brn, prankster, sandstorm...)
+      damageTaken[key] = DMG_MULT[code] ?? 1;
     }
     const pid = names.typeIdByEnName.get(t.name);
     return {
@@ -223,12 +227,15 @@ async function main() {
   }
 
   // ---- movimientos ----
+  // Ojo: dex.moves.all() expande Poder Oculto en 17 variantes que comparten id "hiddenpower";
+  // se recorre la tabla cruda para conservar ids unicos (hiddenpower, hiddenpowerbug, ...).
   const moves = [];
-  for (const m of dex.moves.all()) {
-    if (m.isNonstandard === "CAP") continue;
+  for (const key of Object.keys(dex.data.Moves)) {
+    const m = dex.moves.get(key);
+    if (!m.exists || m.isNonstandard === "CAP") continue;
     if (!names.moveEs.has(m.num)) fallbacks.moves++;
     const o = {
-      id: m.id,
+      id: key,
       num: m.num,
       nameEn: m.name,
       nameEs: names.moveEs.get(m.num) || m.name,
@@ -292,12 +299,11 @@ async function main() {
       nameEs: (iid !== undefined && names.itemEs.get(iid)) || it.name,
       shortDescEn: it.shortDesc || "",
     };
-    if (typeof it.megaStone === "string") o.megaStone = it.megaStone;
-    if (typeof it.megaEvolves === "string") o.megaEvolves = it.megaEvolves;
-    if (it.zMove !== undefined) {
-      const z = cleanObj(it.zMove);
-      if (z !== undefined) o.zMove = z;
-    }
+    if (it.megaStone) o.megaStone = cleanObj(it.megaStone);
+    if (Array.isArray(it.itemUser)) o.itemUser = [...it.itemUser];
+    if (it.zMove !== undefined) o.zMove = it.zMove;
+    if (typeof it.zMoveType === "string") o.zMoveType = it.zMoveType;
+    if (typeof it.zMoveFrom === "string") o.zMoveFrom = it.zMoveFrom;
     if (it.isNonstandard) o.isNonstandard = it.isNonstandard;
     items.push(o);
   }
