@@ -159,6 +159,76 @@ const SCENARIOS = {
     p1: [{ species: "Mew", level: 50, moves: ["stoneedge"] }],
     p2: [{ species: "Snorlax", level: 50, moves: ["splash"] }],
   }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 1, 15] }]],
+  // M1c: sueno (Spore: acc random(100), time random(2,5)=2+raw%3; Snorlax pierde 1 turno y al siguiente se cura y ataca)
+  sleep_spore: [{
+    p1: [{ species: "Mew", level: 50, moves: ["spore", "splash"] }],
+    p2: [{ species: "Snorlax", level: 50, moves: ["splash"] }],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 0] },
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [] },
+  ]],
+  // Congelacion: Ice Beam congela (secundario 10% raw 0); Snorlax no se descongela (raw 3); T2 thaw (raw 0) y ataca
+  freeze_thaw: [{
+    p1: [{ species: "Mew", level: 50, moves: ["icebeam", "splash"] }],
+    p2: [{ species: "Snorlax", level: 50, moves: ["splash"] }],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15, 0, 3] },
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0] },
+  ]],
+  // Confusion: Confuse Ray (acc, time=random(2,6)=2+raw%4); Snorlax se golpea a si mismo (raw 0 < 33; dano random(16) raw 15); T2 se le pasa
+  confusion_selfhit: [{
+    p1: [{ species: "Mew", level: 50, moves: ["confuseray", "splash"] }],
+    p2: [{ species: "Snorlax", level: 50, moves: ["splash"] }],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 0, 0, 15] },
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [] },
+  ]],
+  // Flinch: Air Slash (30%) hace retroceder a Snorlax (raw 0)
+  flinch_air_slash: [{
+    p1: [{ species: "Mew", level: 50, moves: ["airslash"] }],
+    p2: [{ species: "Snorlax", level: 50, moves: ["splash"] }],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15, 0] }]],
+  // Secundario con boosts al objetivo: Psychic 10% baja SpD (raw 0)
+  psychic_spdef_drop: [{
+    p1: [{ species: "Mew", level: 50, moves: ["psychic"] }],
+    p2: [{ species: "Snorlax", level: 50, moves: ["splash"] }],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15, 0] }]],
+  // Secundario.self: Flame Charge sube Velocidad del usuario (+1)
+  flame_charge_self_speed: [{
+    p1: [{ species: "Mew", level: 50, moves: ["flamecharge"] }],
+    p2: [{ species: "Snorlax", level: 50, moves: ["splash"] }],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15, 0] }]],
+  // Drenaje: T1 Tackle de Snorlax deja a Mew a 145; T2 Giga Drain hace 27 y cura 13 -> Mew 158, Snorlax 208
+  gigadrain_heal: [{
+    p1: [{ species: "Mew", level: 50, moves: ["splash", "gigadrain"] }],
+    p2: [{ species: "Snorlax", level: 50, moves: ["tackle", "splash"] }],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] },
+    { choices: [["p1", "move 2"], ["p2", "move 2"]], queue: [0, 23, 15] },
+  ]],
+  // Retroceso: Brave Bird 64 de dano y 21 de retroceso (round(64*33/100))
+  bravebird_recoil: [{
+    p1: [{ species: "Mew", level: 50, moves: ["bravebird"] }],
+    p2: [{ species: "Snorlax", level: 50, moves: ["splash"] }],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] }]],
+  // Curacion: T1 Mew 145; T2 Recover -> 175 (tope); T3 Recover a PS lleno -> falla
+  recover_heal: [{
+    p1: [{ species: "Mew", level: 50, moves: ["splash", "recover"] }],
+    p2: [{ species: "Snorlax", level: 50, moves: ["tackle", "splash"] }],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] },
+    { choices: [["p1", "move 2"], ["p2", "move 2"]], queue: [] },
+    { choices: [["p1", "move 2"], ["p2", "move 2"]], queue: [] },
+  ]],
+  // Dano fijo: Seismic Toss = nivel (50) y Dragon Rage = 40; sin tirada de critico/dano
+  seismic_toss: [{
+    p1: [{ species: "Mew", level: 50, moves: ["seismictoss"] }],
+    p2: [{ species: "Snorlax", level: 50, moves: ["splash"] }],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0] }]],
+  dragon_rage: [{
+    p1: [{ species: "Mew", level: 50, moves: ["dragonrage"] }],
+    p2: [{ species: "Snorlax", level: 50, moves: ["splash"] }],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0] }]],
 };
 
 if (require.main === module) {

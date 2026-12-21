@@ -58,14 +58,14 @@ en el otro monitor, usar el script o moverla cuando ya esté colocada.
 - `../../game/tools/launch_test_arena.ps1` — lanzador de la arena (opcionalmente en el monitor 2 o
   con captura).
 
-## CellZeroCore (M1a + M1b — C++ puro, sin Unreal)
+## CellZeroCore (M1a + M1b + M1c — C++ puro, sin Unreal)
 
 `game/CellZero/Source/CellZeroCore/` es el núcleo de reglas en C++20 estándar (sin headers de UE):
 `CcJson` (parser JSON mínimo), `CcData` (carga `Data/*.json`), `CcBattle` (estadísticas Gen 9, tipos,
 daño y combates individuales con equipos y cambios; RNG inyectable y eventos).
 
 ```powershell
-# Compilar y pasar los tests (29 tests, 214 comprobaciones; usa MSVC via vcvars64)
+# Compilar y pasar los tests (36 tests, 271 comprobaciones; usa MSVC via vcvars64)
 .\game\tools\core_tests\build.ps1
 
 # Sonda de paridad con Showdown real (RNG guionizado): saca los números dorados
@@ -85,19 +85,30 @@ node game\tools\parity\probe.cjs
   con inmunidades de tipo, parálisis 25 % de no atacar, residuos en orden Showdown (veneno/tóxico
   orden 9 antes que quemadura 10; a igualdad, el más rápido; tóxico = `max(PS/16,1) × etapa`, tope 15)
   y boosts −6..+6 con objetivos resueltos para individuales (`self`/`allies`/`allyTeam`/
-  `adjacentAllyOrSelf` → usuario; `adjacentAlly` falla; resto → rival). Los movimientos de estado
-  ignoran la inmunidad de tipo salvo `ignoreImmunity: false` (Onda Trueno).
+  `adjacentAllyOrSelf` → usuario; `adjacentAlly` falla; resto → rival); **estados y efectos (M1c):**
+  sueño (`slp`: `Random(2,5)` turnos, se descuenta al intentar moverse y al llegar a 0 despierta y
+  ataca), congelación (`frz`: 20 % `Random(5) < 1` de descongelarse; movimientos con `defrost` y
+  golpes de tipo Fuego descongelan; Hielo inmune), confusión (volátil: `Random(2,6)`; `Random(100) < 33`
+  de golpearse con 40 BP físico sin tipo/STAB/crítico con quemadura), flinch (volátil de un turno),
+  orden antes de moverse slp/frz 10 → flinch 8 → confusión 3 → parálisis 1; secundarios con
+  `volatileStatus`/`boosts` al objetivo/`self.boosts` al usuario y `self.boosts` del movimiento
+  (Close Combat, Overheat…); drenaje (`round(daño_real × num/den)`, evento `Drain`), retroceso
+  (`clamp(round(daño_real × num/den), 1)`, evento `Recoil`) y curación (`heal`: falla con PS lleno,
+  `round(maxHP × num/den)`, evento `Heal`); daño fijo (`damage: "level"` o número, sin crítico ni
+  tirada de daño). Los movimientos de estado ignoran la inmunidad de tipo salvo `ignoreImmunity: false`
+  (Onda Trueno).
 - **Paridad:** los números de daño/turno de los tests salen de `probe.cjs` ejecutando Showdown
   `0.11.11` real con cola de tiradas guionizada (p. ej. Pikachu L50 Trueno→Blastoise L50: 60 con roll
   15, 72 con roll 0, 90 crítico; Surf→Pikachu 76/91; Tackle de Snorlax quemado 15 vs 31; Mew Aerial
   Ace→Aron 5; tóxico a Blastoise 145→127→100; cambio a Pikachu recibiendo Tackle 83/110; KO y
   reemplazo con Blastoise/Snorlax L5; Stone Edge 1/8 crítico 154 vs 181).
-- **Aún fuera (M1c+):** habilidades, objetos, clima/terreno/trampas, sueño/congelación/confusión,
-  Mega/Tera/Z/Dinamax, crítico que ignora boosts, STAB Tera, dobles, y el envoltorio Unreal (módulo
-  `CellZeroCore` + tests de automatización). En v0 los secundarios de boosts/flinch y los movimientos
-  de potencia variable o daño fijo aún no se calculan; un estado secundario fallido (ya tenía estado /
-  inmune) emite evento `Failed`; el empate de velocidad solo cubre las dos acciones de individuales;
-  el reinicio de etapa de tóxico al salir no está validado contra Showdown.
+- **Aún fuera (M1d+):** habilidades, objetos, clima/terreno/trampas, Mega/Tera/Z/Dinamax, crítico que
+  ignora boosts, STAB Tera, dobles, y el envoltorio Unreal (módulo `CellZeroCore` + tests de
+  automatización). En v0 aún no se calculan: multi-golpe, potencia variable (Grass Knot, Low Kick…),
+  `secondaries[]` (solo se usa `secondary`), efectos `self` con probabilidad fuera de `secondary.self`,
+  movimientos volátiles distintos de confusión/flinch (Protección, Sustituto, Trampa…), ni el reinicio
+  de etapa de tóxico al salir está validado contra Showdown; el daño de confusión no se ha contrastado
+  con Showdown en un caso con quemadura.
 - `game/tools/core_tests/.gitignore` ignora `bin/`; `game/tools/parity/.gitignore` ignora `.cache/`
   (la sonda instala `pokemon-showdown@0.11.11` ahí si no se le pasa `SD_CACHE`).
 

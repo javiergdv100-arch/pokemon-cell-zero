@@ -52,6 +52,8 @@ struct MoveData {
     std::map<std::string, int> selfBoosts; // move.self.boosts (al usuario tras golpear; p. ej. Close Combat, Overheat)
     int healNum = 0, healDen = 1;      // heal [num, den] (Recover...) o 0 si no cura
     int fixedDamage = -1;              // -1 no; -2 = nivel del usuario (Seismic Toss); >=0 valor fijo (Dragon Rage)
+    int drainNum = 0, drainDen = 1;    // drain [num, den] (drenaje: cura al usuario)
+    int recoilNum = 0, recoilDen = 1;  // recoil [num, den] (retroceso: dana al usuario)
     bool defrost = false;              // flags.defrost (Scald, Flame Wheel...): puede usarse congelado y lo cura
     SecondaryData secondary;
     std::string shortDescEn;

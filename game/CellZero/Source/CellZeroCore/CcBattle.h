@@ -14,9 +14,9 @@
 
 namespace cc {
 
-enum class Status : uint8_t { None = 0, Burn, Paralysis, Poison, BadlyPoisoned };
+enum class Status : uint8_t { None = 0, Burn, Paralysis, Poison, BadlyPoisoned, Sleep, Freeze };
 
-const char* StatusCode(Status s);               // "brn","par","psn","tox" o "" si None
+const char* StatusCode(Status s);               // "brn","par","psn","tox","slp","frz" o "" si None
 Status StatusFromCode(const std::string& code); // desconocido -> None
 
 // Indices de stat (mismo orden que stats[]/boosts[]/iv[]/ev[])
@@ -38,9 +38,12 @@ struct BattlePokemon {
     int hp = 0;
     int pp[4] = {0, 0, 0, 0};
     Status status = Status::None;
-    int statusCounter = 0; // contador de toxico
+    int statusCounter = 0; // contador de toxico o turnos de sueno
     int boosts[StatCount] = {0, 0, 0, 0, 0, 0};
     bool fainted = false;
+    bool confused = false; // volatil confusion
+    int confusionTime = 0;
+    bool flinch = false;   // volatil flinch (se limpia al final del turno y al cambiar)
 };
 
 // RNG con la misma semantica que el PRNG de Showdown: random(from) -> [0,from);
@@ -90,7 +93,7 @@ int CalcDamage(const CcData& data, const BattlePokemon& attacker, const BattlePo
 
 enum class EventType {
     MoveUsed, Miss, Crit, Effectiveness, Damage, StatusApplied, Boost, BoostFailed,
-    StatusDamage, Faint, Winner, TurnEnd, Failed, Switched,
+    StatusDamage, Faint, Winner, TurnEnd, Failed, Switched, Heal, Drain, Recoil,
 };
 
 struct Event {
@@ -155,6 +158,8 @@ private:
     void SwitchIn(int side, int teamIndex);
     void ResolveAction(int side, int moveIndex);
     bool ApplyStatus(int targetSide, Status st);
+    bool ApplyBoosts(int targetSide, const std::map<std::string, int>& boosts, const std::string& moveId, int sourceSide);
+    bool ApplyVolatileConfusion(int targetSide);
     void ApplyEndOfTurn();
     void CheckWinner();
 

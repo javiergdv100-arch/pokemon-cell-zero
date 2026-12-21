@@ -149,6 +149,22 @@ CcData LoadCcData(const std::string& dataDir) {
             if (dmg->IsString() && dmg->str == "level") m.fixedDamage = -2;
             else if (dmg->IsNumber()) m.fixedDamage = static_cast<int>(dmg->num);
         }
+        if (const Json* dr = o.Find("drain"); dr && dr->IsArray() && dr->AsArray().size() == 2) {
+            m.drainNum = dr->AsArray()[0].AsInt();
+            m.drainDen = dr->AsArray()[1].AsInt();
+            if (m.drainDen <= 0) {
+                m.drainNum = 0;
+                m.drainDen = 1;
+            }
+        }
+        if (const Json* rc = o.Find("recoil"); rc && rc->IsArray() && rc->AsArray().size() == 2) {
+            m.recoilNum = rc->AsArray()[0].AsInt();
+            m.recoilDen = rc->AsArray()[1].AsInt();
+            if (m.recoilDen <= 0) {
+                m.recoilNum = 0;
+                m.recoilDen = 1;
+            }
+        }
         if (const Json* fl = o.Find("flags"); fl && fl->IsObject()) {
             if (const Json* df = fl->Find("defrost")) m.defrost = df->AsBool() || df->AsInt() != 0;
         }
