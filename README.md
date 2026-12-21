@@ -7,7 +7,7 @@ Aquí vamos subiendo todo lo que creamos para el juego: modelos, materiales, spr
 
 ## El ordenador de Cell Zero (demo interactiva)
 
-![Ordenador CZ-79 de Pokémon Cell Zero cambiando de pantalla](docs/ordenador_demo.gif)
+![Ordenador CZ-79 de Pokémon Cell Zero cambiando de pantalla](docs/ordenador_demo.gif?v=2)
 
 *Así va cambiando de pantalla: arranque → modelos 3D → sprites animados → entrenadores → escenarios → objetos → apagado.*
 
