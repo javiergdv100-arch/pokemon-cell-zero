@@ -1,0 +1,182 @@
+#include "CcData.h"
+#include "CcJson.h"
+
+#include <stdexcept>
+
+namespace cc {
+
+namespace {
+
+std::string ToLower(std::string s) {
+    for (char& c : s) {
+        if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
+    }
+    return s;
+}
+
+std::string OptString(const Json& o, const char* key) {
+    const Json* v = o.Find(key);
+    return v && v->IsString() ? v->str : std::string();
+}
+
+int OptInt(const Json& o, const char* key, int def = 0) {
+    const Json* v = o.Find(key);
+    return v && v->IsNumber() ? static_cast<int>(v->num) : def;
+}
+
+std::vector<Json> LoadArray(const std::string& dataDir, const char* file) {
+    Json root = ParseJson(ReadTextFile(dataDir + "/" + file));
+    if (!root.IsArray()) throw std::runtime_error(std::string(file) + ": se esperaba un array");
+    return root.AsArray();
+}
+
+} // namespace
+
+const SpeciesData& CcData::Species(const std::string& id) const {
+    auto it = species.find(id);
+    if (it == species.end()) throw std::runtime_error("Especie desconocida: " + id);
+    return it->second;
+}
+
+const MoveData& CcData::Move(const std::string& id) const {
+    auto it = moves.find(id);
+    if (it == moves.end()) throw std::runtime_error("Movimiento desconocido: " + id);
+    return it->second;
+}
+
+const TypeData& CcData::Type(const std::string& id) const {
+    auto it = types.find(id);
+    if (it == types.end()) throw std::runtime_error("Tipo desconocido: " + id);
+    return it->second;
+}
+
+const NatureData* CcData::Nature(const std::string& id) const {
+    if (id.empty()) return nullptr;
+    auto it = natures.find(id);
+    return it == natures.end() ? nullptr : &it->second;
+}
+
+CcData LoadCcData(const std::string& dataDir) {
+    CcData data;
+
+    for (const Json& o : LoadArray(dataDir, "types.json")) {
+        TypeData t;
+        t.id = o.At("id").AsString();
+        t.nameEn = OptString(o, "nameEn");
+        t.nameEs = OptString(o, "nameEs");
+        if (const Json* dt = o.Find("damageTaken")) {
+            for (const auto& kv : dt->obj) t.damageTaken[ToLower(kv.first)] = kv.second.AsNumber(1.0);
+        }
+        data.types[t.id] = t;
+    }
+
+    for (const Json& o : LoadArray(dataDir, "species.json")) {
+        SpeciesData s;
+        s.id = o.At("id").AsString();
+        s.num = OptInt(o, "num");
+        s.nameEn = OptString(o, "nameEn");
+        s.nameEs = OptString(o, "nameEs");
+        if (const Json* types = o.Find("types")) {
+            for (const Json& t : types->AsArray()) s.types.push_back(ToLower(t.AsString()));
+        }
+        if (const Json* bs = o.Find("baseStats")) {
+            s.baseStats.hp = OptInt(*bs, "hp");
+            s.baseStats.atk = OptInt(*bs, "atk");
+            s.baseStats.def = OptInt(*bs, "def");
+            s.baseStats.spa = OptInt(*bs, "spa");
+            s.baseStats.spd = OptInt(*bs, "spd");
+            s.baseStats.spe = OptInt(*bs, "spe");
+        }
+        if (const Json* ab = o.Find("abilities")) {
+            for (const auto& kv : ab->obj) s.abilities[kv.first] = kv.second.AsString();
+        }
+        if (const Json* w = o.Find("weightkg")) s.weightkg = w->AsNumber();
+        s.gen = OptInt(o, "gen");
+        s.forme = OptString(o, "forme");
+        s.baseSpecies = OptString(o, "baseSpecies");
+        s.isNonstandard = OptString(o, "isNonstandard");
+        data.species[s.id] = s;
+    }
+
+    for (const Json& o : LoadArray(dataDir, "moves.json")) {
+        MoveData m;
+        m.id = o.At("id").AsString();
+        m.num = OptInt(o, "num");
+        m.nameEn = OptString(o, "nameEn");
+        m.nameEs = OptString(o, "nameEs");
+        m.type = ToLower(OptString(o, "type"));
+        m.category = OptString(o, "category");
+        m.basePower = OptInt(o, "basePower");
+        if (const Json* acc = o.Find("accuracy")) {
+            if (acc->IsNumber()) {
+                m.hasAccuracy = true;
+                m.accuracy = static_cast<int>(acc->num);
+            } else {
+                m.hasAccuracy = false; // true = siempre acierta
+            }
+        }
+        m.pp = OptInt(o, "pp");
+        m.priority = OptInt(o, "priority");
+        m.target = OptString(o, "target");
+        m.status = ToLower(OptString(o, "status"));
+        if (const Json* b = o.Find("boosts")) {
+            for (const auto& kv : b->obj) m.boosts[ToLower(kv.first)] = static_cast<int>(kv.second.AsNumber());
+        }
+        if (const Json* sec = o.Find("secondary")) {
+            if (sec->IsObject()) {
+                m.secondary.chance = OptInt(*sec, "chance");
+                m.secondary.status = ToLower(OptString(*sec, "status"));
+            }
+        }
+        m.shortDescEn = OptString(o, "shortDescEn");
+        m.isNonstandard = OptString(o, "isNonstandard");
+        if (const Json* z = o.Find("isZ")) m.isZ = z->AsBool();
+        if (const Json* mx = o.Find("isMax")) m.isMax = mx->AsBool();
+        data.moves[m.id] = m;
+    }
+
+    for (const Json& o : LoadArray(dataDir, "natures.json")) {
+        NatureData n;
+        n.id = o.At("id").AsString();
+        n.nameEn = OptString(o, "nameEn");
+        n.nameEs = OptString(o, "nameEs");
+        n.plus = ToLower(OptString(o, "plus"));
+        n.minus = ToLower(OptString(o, "minus"));
+        data.natures[n.id] = n;
+    }
+
+    for (const Json& o : LoadArray(dataDir, "abilities.json")) {
+        AbilityData a;
+        a.id = o.At("id").AsString();
+        a.num = OptInt(o, "num");
+        a.nameEn = OptString(o, "nameEn");
+        a.nameEs = OptString(o, "nameEs");
+        a.shortDescEn = OptString(o, "shortDescEn");
+        a.isNonstandard = OptString(o, "isNonstandard");
+        data.abilities[a.id] = a;
+    }
+
+    for (const Json& o : LoadArray(dataDir, "items.json")) {
+        ItemData it;
+        it.id = o.At("id").AsString();
+        it.num = OptInt(o, "num");
+        it.nameEn = OptString(o, "nameEn");
+        it.nameEs = OptString(o, "nameEs");
+        it.shortDescEn = OptString(o, "shortDescEn");
+        it.isNonstandard = OptString(o, "isNonstandard");
+        if (const Json* ms = o.Find("megaStone"); ms && ms->IsObject()) {
+            for (const auto& kv : ms->obj) it.megaStone[kv.first] = kv.second.AsString();
+        }
+        if (const Json* z = o.Find("zMove")) {
+            it.hasZMove = true;
+            if (z->IsString()) it.zMoveName = z->str;
+        }
+        it.zMoveType = OptString(o, "zMoveType");
+        it.zMoveFrom = OptString(o, "zMoveFrom");
+        data.items[it.id] = it;
+    }
+
+    return data;
+}
+
+} // namespace cc
