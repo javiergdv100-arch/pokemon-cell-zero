@@ -32,7 +32,7 @@ Aquí vamos subiendo todo lo que creamos para el juego: modelos, materiales, spr
 
 ## Logo (`models/logo`)
 
-*Logo animado (GIF, 48 fotogramas en bucle, SIN giro): el cristal flota arriba/abajo con un ligero vaivén lateral y un giro muy suave, las motas de luz de alrededor se mueven en pequeñas órbitas y parpadean, los fragmentos flotan, y los materiales y la iluminación están animados (luces de color orbitando, emisión de los cristales respirando, núcleo latiendo). También en `docs/logo_animado.gif`, `models/logo/renders/logo_animado.gif` y en el Escritorio (`logo_pokemon_cell_zero.gif`).*
+*Logo animado (GIF con **fondo transparente**, 48 fotogramas en bucle, SIN giro): el cristal flota arriba/abajo con un ligero vaivén lateral y un giro muy suave, las motas de luz de alrededor se mueven en pequeñas órbitas y parpadean, los fragmentos flotan, y los materiales y la iluminación están animados (luces de color orbitando, emisión de los cristales respirando, núcleo latiendo). También en `docs/logo_animado.gif`, `models/logo/renders/logo_animado.gif` y en el Escritorio (`logo_pokemon_cell_zero.gif`).*
 
 ![Boceto del logo](docs/boceto_logo.png)
 

@@ -86,8 +86,8 @@ scene.render.resolution_x = 720
 scene.render.resolution_y = 720
 scene.render.resolution_percentage = 100
 scene.render.image_settings.file_format = "PNG"
-scene.render.image_settings.color_mode = "RGB"
-scene.render.film_transparent = False
+scene.render.image_settings.color_mode = "RGBA"
+scene.render.film_transparent = True
 try:
     scene.cycles.samples = 96
     scene.cycles.adaptive_threshold = 0.03
