@@ -1,0 +1,28 @@
+{
+ "showdownVersion": "0.11.11",
+ "generatedAt": "2026-12-21T21:40:08.594Z",
+ "counts": {
+  "types": 19,
+  "species": 1416,
+  "moves": 951,
+  "abilities": 317,
+  "natures": 25,
+  "items": 581,
+  "learnsets": 1152
+ },
+ "sources": {
+  "showdown": "npm pokemon-showdown@0.11.11 (Dex.mod('gen9'), MIT)",
+  "names": "PokeAPI data/v2/csv (es = language id 7; en = 9)"
+ },
+ "excluded": [
+  "CAP",
+  "Custom"
+ ],
+ "esFallbacks": {
+  "speciesBase": 0,
+  "speciesForms": 47,
+  "moves": 33,
+  "abilities": 4,
+  "items": 18
+ }
+}

@@ -1,0 +1,114 @@
+// Valida los datos v0 generados en game/CellZero/Data (salida != 0 si algo falla).
+// Uso: node game/tools/build_data/check_data.mjs
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const DATA = path.resolve(__dirname, "..", "..", "CellZero", "Data");
+
+const failures = [];
+const ok = (cond, msg) => { if (!cond) failures.push(msg); };
+const load = (name) => JSON.parse(fs.readFileSync(path.join(DATA, name), "utf8"));
+
+const files = ["meta.json", "types.json", "species.json", "moves.json", "abilities.json", "natures.json", "items.json", "learnsets.json"];
+for (const f of files) ok(fs.existsSync(path.join(DATA, f)), `falta ${f}`);
+if (failures.length) { console.error("FALLOS:\n- " + failures.join("\n- ")); process.exit(1); }
+
+const meta = load("meta.json");
+const types = load("types.json");
+const species = load("species.json");
+const moves = load("moves.json");
+const abilities = load("abilities.json");
+const natures = load("natures.json");
+const items = load("items.json");
+const learnsets = load("learnsets.json");
+
+// --- tipos ---
+ok(types.length === 19, `types: se esperaban 19, hay ${types.length}`);
+const T = Object.fromEntries(types.map((t) => [t.id, t]));
+ok(T.fire?.nameEs === "Fuego", `Fire ES = ${T.fire?.nameEs}`);
+ok(T.water?.nameEs === "Agua", `Water ES = ${T.water?.nameEs}`);
+ok(T.stellar?.nameEs === "Astral", `Stellar ES = ${T.stellar?.nameEs}`);
+ok(T.water?.damageTaken?.electric === 2, `water<-electric = ${T.water?.damageTaken?.electric}`);
+ok(T.water?.damageTaken?.fire === 0.5, `water<-fire = ${T.water?.damageTaken?.fire}`);
+ok(T.normal?.damageTaken?.ghost === 0, `normal<-ghost = ${T.normal?.damageTaken?.ghost}`);
+ok(T.fire?.damageTaken?.water === 2, `fire<-water = ${T.fire?.damageTaken?.water}`);
+
+// --- especies ---
+ok(species.length >= 1400, `species: se esperaban >=1400, hay ${species.length}`);
+const S = Object.fromEntries(species.map((s) => [s.id, s]));
+const pika = S.pikachu;
+ok(!!pika, "falta pikachu");
+if (pika) {
+  ok(pika.num === 25, `pikachu num = ${pika.num}`);
+  ok(pika.nameEn === "Pikachu" && pika.nameEs === "Pikachu", `pikachu nombre = ${pika.nameEn}/${pika.nameEs}`);
+  ok(JSON.stringify(pika.types) === JSON.stringify(["Electric"]), `pikachu types = ${JSON.stringify(pika.types)}`);
+  const bs = pika.baseStats || {};
+  ok(bs.hp === 35 && bs.atk === 55 && bs.def === 40 && bs.spa === 50 && bs.spd === 50 && bs.spe === 90, `pikachu stats = ${JSON.stringify(bs)}`);
+  ok(pika.abilities?.["0"] === "Static" && pika.abilities?.H === "Lightning Rod", `pikachu abilities = ${JSON.stringify(pika.abilities)}`);
+}
+const cm = S.charizardmegax;
+ok(!!cm, "falta charizardmegax");
+if (cm) ok(typeof cm.nameEs === "string" && cm.nameEs.length > 0 && /Charizard/.test(cm.nameEs), `charizardmegax nameEs = ${cm.nameEs}`);
+ok(!species.some((s) => s.isNonstandard === "CAP" || s.isNonstandard === "Custom"), "hay especies CAP/Custom que se deben excluir");
+ok(species.every((s) => s.nameEn && s.nameEs), "hay especies sin nameEn/nameEs");
+
+// --- movimientos ---
+ok(moves.length >= 900, `moves: se esperaban >=900, hay ${moves.length}`);
+const M = Object.fromEntries(moves.map((m) => [m.id, m]));
+const scr = M.scratch;
+ok(!!scr, "falta scratch");
+if (scr) {
+  ok(scr.num === 10 && scr.type === "Normal" && scr.category === "Physical" && scr.basePower === 40 && scr.pp === 35 && scr.accuracy === 100, `scratch datos = ${JSON.stringify({n: scr.num, t: scr.type, c: scr.category, b: scr.basePower, pp: scr.pp, a: scr.accuracy})}`);
+  ok(scr.nameEs === "Arañazo", `scratch nameEs = ${scr.nameEs}`);
+}
+ok(!!M.terablast, "falta terablast");
+ok(moves.every((m) => m.nameEn && m.nameEs), "hay movimientos sin nameEn/nameEs");
+
+// --- habilidades ---
+ok(abilities.length >= 300, `abilities: se esperaban >=300, hay ${abilities.length}`);
+const A = Object.fromEntries(abilities.map((a) => [a.id, a]));
+ok(A.static?.nameEs === "Electricidad Estática", `static nameEs = ${A.static?.nameEs}`);
+ok(A.static?.num === 9, `static num = ${A.static?.num}`);
+
+// --- naturalezas ---
+ok(natures.length === 25, `natures: se esperaban 25, hay ${natures.length}`);
+const N = Object.fromEntries(natures.map((n) => [n.id, n]));
+ok(N.adamant?.plus === "atk" && N.adamant?.minus === "spa", `adamant = ${JSON.stringify(N.adamant)}`);
+ok(N.adamant?.nameEs === "Firme", `adamant nameEs = ${N.adamant?.nameEs}`);
+
+// --- objetos ---
+ok(items.length >= 500, `items: se esperaban >=500, hay ${items.length}`);
+const I = Object.fromEntries(items.map((i) => [i.id, i]));
+ok(I.leftovers?.nameEs === "Restos", `leftovers nameEs = ${I.leftovers?.nameEs}`);
+ok(!!I.charizarditex, "falta charizarditex");
+
+// --- learnsets ---
+const lsKeys = Object.keys(learnsets);
+ok(lsKeys.length >= 1100, `learnsets: se esperaban >=1100 especies, hay ${lsKeys.length}`);
+ok(Array.isArray(learnsets.pikachu) && learnsets.pikachu.includes("thunderbolt"), "pikachu learnset no incluye thunderbolt");
+
+// --- cobertura ES (fallbacks a EN registrados por el generador) ---
+// Ojo: muchos nombres de Pokémon son iguales en EN y ES, por eso NO sirve comparar nameEs !== nameEn.
+const fb = meta.esFallbacks || {};
+ok(fb.speciesBase === 0, `especies base sin nombre ES: ${fb.speciesBase}`);
+ok(typeof fb.speciesForms === "number", "falta meta.esFallbacks.speciesForms");
+// PokeAPI no tiene nombres para los movimientos G-Max (Gigantamax): se permiten como fallback.
+const gmaxMoves = moves.filter((m) => m.id.startsWith("gmax")).length;
+ok(fb.moves <= gmaxMoves + Math.floor(moves.length * 0.02), `movimientos sin ES: ${fb.moves} de ${moves.length} (gmax=${gmaxMoves})`);
+ok(fb.abilities <= Math.floor(abilities.length * 0.05), `habilidades sin ES: ${fb.abilities} de ${abilities.length}`);
+ok(fb.items <= Math.floor(items.length * 0.20), `objetos sin ES: ${fb.items} de ${items.length}`);
+
+if (failures.length) {
+  console.error("FALLOS:\n- " + failures.join("\n- "));
+  process.exit(1);
+}
+
+console.log("Datos v0 OK:", JSON.stringify({
+  showdown: meta.showdownVersion,
+  counts: { types: types.length, species: species.length, moves: moves.length, abilities: abilities.length, natures: natures.length, items: items.length, learnsets: lsKeys.length },
+  esFallbacks: fb,
+  bytes: Object.fromEntries(files.map((f) => [f, fs.statSync(path.join(DATA, f)).size])),
+}, null, 1));
+process.exit(0);
