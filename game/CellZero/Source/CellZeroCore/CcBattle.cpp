@@ -10,6 +10,8 @@ const char* StatusCode(Status s) {
         case Status::Paralysis: return "par";
         case Status::Poison: return "psn";
         case Status::BadlyPoisoned: return "tox";
+        case Status::Sleep: return "slp";
+        case Status::Freeze: return "frz";
         default: return "";
     }
 }
@@ -19,6 +21,8 @@ Status StatusFromCode(const std::string& code) {
     if (code == "par") return Status::Paralysis;
     if (code == "psn") return Status::Poison;
     if (code == "tox") return Status::BadlyPoisoned;
+    if (code == "slp") return Status::Sleep;
+    if (code == "frz") return Status::Freeze;
     return Status::None;
 }
 
@@ -112,6 +116,9 @@ void InitBattlePokemon(const CcData& data, BattlePokemon& p) {
     p.fainted = false;
     p.status = Status::None;
     p.statusCounter = 0;
+    p.confused = false;
+    p.confusionTime = 0;
+    p.flinch = false;
     for (int i = 0; i < 4; ++i) {
         p.pp[i] = p.moveIds[i].empty() ? 0 : data.Move(p.moveIds[i]).pp;
     }
@@ -201,6 +208,26 @@ bool IgnoresTypeImmunity(const MoveData& mv, const std::vector<std::string>& def
         }
     }
     return false;
+}
+
+// Redondeo mitad hacia arriba para valores positivos (Math.round de Showdown): round(num/den).
+int RoundRatio(long long num, long long den) {
+    if (den <= 0) return 0;
+    return static_cast<int>((num * 2 + den) / (2 * den));
+}
+
+// Autogolpe de confusion (Showdown getConfusionDamage): 40 BP fisico, Atk/Def propias con etapas y randomizer;
+// sin STAB, tipo, critico ni quemadura.
+int CalcConfusionDamage(const CcData& data, const BattlePokemon& p, int roll) {
+    int A = BoostedStat(data, p, StatAtk);
+    int D = BoostedStat(data, p, StatDef);
+    if (A < 1) A = 1;
+    if (D < 1) D = 1;
+    long long base = ((2LL * p.level / 5 + 2) * 40 * A) / D;
+    base = base / 50 + 2;
+    int dmg = static_cast<int>(base);
+    dmg = dmg * (100 - roll) / 100;
+    return dmg < 1 ? 1 : dmg;
 }
 
 } // namespace
@@ -319,13 +346,19 @@ void Battle::CheckWinner() {
 void Battle::SwitchIn(int side, int teamIndex) {
     BattlePokemon& out = team[side][active[side]];
     if (!out.fainted) {
-        // Al salir se pierden las etapas y se reinicia el contador de toxico.
+        // Al salir se pierden las etapas, el toxico se reinicia y se limpian los volatiles (confusion, flinch).
         for (int i = 0; i < StatCount; ++i) out.boosts[i] = 0;
         if (out.status == Status::BadlyPoisoned) out.statusCounter = 1;
+        out.confused = false;
+        out.confusionTime = 0;
+        out.flinch = false;
     }
     active[side] = teamIndex;
     BattlePokemon& in = team[side][active[side]];
     for (int i = 0; i < StatCount; ++i) in.boosts[i] = 0;
+    in.confused = false;
+    in.confusionTime = 0;
+    in.flinch = false;
     Event e;
     e.type = EventType::Switched;
     e.side = side;
@@ -355,6 +388,8 @@ bool Battle::ApplyStatus(int targetSide, Status st) {
         case Status::Paralysis: immune = has("electric"); break;
         case Status::Poison:
         case Status::BadlyPoisoned: immune = has("poison") || has("steel"); break;
+        case Status::Sleep: break; // sin inmunidad de tipo
+        case Status::Freeze: immune = has("ice"); break;
         default: break;
     }
     if (immune) {
@@ -366,11 +401,61 @@ bool Battle::ApplyStatus(int targetSide, Status st) {
         return false;
     }
     p.status = st;
-    p.statusCounter = (st == Status::BadlyPoisoned) ? 1 : 0;
+    p.statusCounter = 0;
+    if (st == Status::BadlyPoisoned) p.statusCounter = 1;
+    else if (st == Status::Sleep) p.statusCounter = rng.Random(2, 5); // 2..4 turnos (Showdown random(2,5))
     Event e;
     e.type = EventType::StatusApplied;
     e.side = targetSide;
     e.status = st;
+    Emit(e);
+    return true;
+}
+
+bool Battle::ApplyBoosts(int targetSide, const std::map<std::string, int>& boosts, const std::string& moveId, int sourceSide) {
+    BattlePokemon& t = team[targetSide][active[targetSide]];
+    bool changed = false;
+    for (const auto& kv : boosts) {
+        const int si = StatIndexFromName(kv.first);
+        if (si <= StatHp || si >= StatCount) continue;
+        const int delta = kv.second;
+        const int before = t.boosts[si];
+        int after = before + delta;
+        if (after > 6) after = 6;
+        if (after < -6) after = -6;
+        if (after == before) {
+            Event e;
+            e.type = EventType::BoostFailed;
+            e.side = targetSide;
+            e.moveId = moveId;
+            e.stat = kv.first;
+            e.value = delta;
+            Emit(e);
+            continue;
+        }
+        t.boosts[si] = after;
+        changed = true;
+        Event e;
+        e.type = EventType::Boost;
+        e.side = targetSide;
+        e.otherSide = sourceSide;
+        e.moveId = moveId;
+        e.stat = kv.first;
+        e.value = delta;
+        Emit(e);
+    }
+    return changed;
+}
+
+bool Battle::ApplyVolatileConfusion(int targetSide) {
+    BattlePokemon& p = team[targetSide][active[targetSide]];
+    if (p.fainted || p.confused) return false;
+    p.confused = true;
+    p.confusionTime = rng.Random(2, 6); // 2..5 turnos (Showdown random(2,6))
+    Event e;
+    e.type = EventType::StatusApplied;
+    e.side = targetSide;
+    e.text = "confusion";
     Emit(e);
     return true;
 }
@@ -385,6 +470,73 @@ void Battle::ResolveAction(int side, int idx) {
     BattlePokemon& def = team[foe][active[foe]];
     if (def.fainted) return;
 
+    // --- Antes de moverse, en prioridad Showdown: sueno/congelacion (10) -> flinch (8) -> confusion (3) -> paralisis (1) ---
+    if (att.status == Status::Sleep) {
+        if (att.statusCounter > 0) att.statusCounter--;
+        if (att.statusCounter > 0) {
+            Event e;
+            e.type = EventType::Failed;
+            e.side = side;
+            e.moveId = mv.id;
+            e.text = "asleep";
+            Emit(e);
+            return;
+        }
+        att.status = Status::None; // se despierta y actua este turno
+    }
+    if (att.status == Status::Freeze) {
+        // Un movimiento con flags.defrost (Scald, Rueda Fuego...) siempre puede usarse y descongela; si no, 20 %.
+        if (mv.defrost || rng.RandomChance(1, 5)) {
+            att.status = Status::None;
+        } else {
+            Event e;
+            e.type = EventType::Failed;
+            e.side = side;
+            e.moveId = mv.id;
+            e.text = "frozen";
+            Emit(e);
+            return;
+        }
+    }
+    if (att.flinch) {
+        att.flinch = false;
+        Event e;
+        e.type = EventType::Failed;
+        e.side = side;
+        e.moveId = mv.id;
+        e.text = "flinch";
+        Emit(e);
+        return;
+    }
+    if (att.confused) {
+        att.confusionTime--;
+        if (att.confusionTime <= 0) {
+            att.confused = false;
+            att.confusionTime = 0; // se le pasa y actua
+        } else if (rng.Random(100) < 33) {
+            // Se golpea a si mismo (Showdown getConfusionDamage): 40 BP fisico, sin STAB, tipo, critico ni quemadura.
+            const int roll = rng.Random(16);
+            const int cdamg = CalcConfusionDamage(data, att, roll);
+            att.hp -= cdamg;
+            if (att.hp < 0) att.hp = 0;
+            Event cd;
+            cd.type = EventType::Damage;
+            cd.side = side;
+            cd.otherSide = side;
+            cd.moveId = "confusion";
+            cd.value = cdamg;
+            Emit(cd);
+            if (att.hp == 0) {
+                att.fainted = true;
+                Event f;
+                f.type = EventType::Faint;
+                f.side = side;
+                Emit(f);
+                CheckWinner();
+            }
+            return;
+        }
+    }
     // Paralisis: 25 % de no atacar (random(4) < 1, como Showdown)
     if (att.status == Status::Paralysis && rng.RandomChance(1, 4)) {
         Event e;
@@ -443,6 +595,28 @@ void Battle::ResolveAction(int side, int idx) {
 
     if (mv.IsDamaging()) {
         if (def.fainted) return;
+        // Dano fijo (Seismic Toss = nivel, Dragon Rage = 40): sin critico, randomizer, STAB, tipos ni quemadura.
+        if (mv.fixedDamage != -1) {
+            const int dmg = (mv.fixedDamage == -2) ? att.level : mv.fixedDamage;
+            def.hp -= dmg;
+            if (def.hp < 0) def.hp = 0;
+            Event fd;
+            fd.type = EventType::Damage;
+            fd.side = foe;
+            fd.otherSide = side;
+            fd.moveId = mv.id;
+            fd.value = dmg;
+            Emit(fd);
+            if (def.hp == 0) {
+                def.fainted = true;
+                Event f;
+                f.type = EventType::Faint;
+                f.side = foe;
+                Emit(f);
+                CheckWinner();
+            }
+            return;
+        }
         // Critico como Showdown getDamage: willCrit definido -> ese valor sin tirada;
         // si no, critRatio > 0 -> randomChance(1, critMult[critRatio]) con critMult gen 7+.
         bool crit = false;
@@ -474,8 +648,10 @@ void Battle::ResolveAction(int side, int idx) {
             e.mult = eff;
             Emit(e);
         }
+        const int hpBefore = def.hp;
         def.hp -= dmg;
         if (def.hp < 0) def.hp = 0;
+        const int actual = hpBefore - def.hp;
         Event d;
         d.type = EventType::Damage;
         d.side = foe;
@@ -483,10 +659,19 @@ void Battle::ResolveAction(int side, int idx) {
         d.moveId = mv.id;
         d.value = dmg;
         Emit(d);
-        // El efecto secundario se tira SIEMPRE (tambien si el objetivo cae con el golpe), como Showdown.
-        const bool hasSecondary = mv.secondary.HasEffect();
+        // Self de nivel superior (Close Combat, Overheat, Diamond Storm...): Showdown tira Random(100)
+        // siempre que exista self.boosts; con self.chance solo se aplica si la tirada < chance.
+        if (!mv.selfBoosts.empty()) {
+            const int selfRoll = rng.Random(100);
+            if (mv.selfChance < 0 || selfRoll < mv.selfChance) ApplyBoosts(side, mv.selfBoosts, mv.id, side);
+        }
+        // Secundario: la tirada se hace SIEMPRE que exista el bloque secondary (aunque este vacio, como en Diamond Storm),
+        // tambien si el objetivo cae con el golpe.
         int secondaryRoll = -1;
-        if (hasSecondary) secondaryRoll = rng.Random(100);
+        if (mv.secondary.HasRoll()) secondaryRoll = rng.Random(100);
+        const bool triggered = mv.secondary.HasEffect() && secondaryRoll < mv.secondary.chance;
+        // Efectos del secundario al usuario (secondary.self: Flame Charge, Charge Beam...) si se dispara.
+        if (triggered && !mv.secondary.selfBoosts.empty()) ApplyBoosts(side, mv.secondary.selfBoosts, mv.id, side);
         if (def.hp == 0) {
             def.fainted = true;
             Event f;
@@ -494,11 +679,59 @@ void Battle::ResolveAction(int side, int idx) {
             f.side = foe;
             Emit(f);
             CheckWinner();
-            return;
+        } else if (triggered) {
+            if (!mv.secondary.status.empty()) {
+                const Status st = StatusFromCode(mv.secondary.status);
+                if (st != Status::None) ApplyStatus(foe, st);
+            }
+            if (mv.secondary.volatileStatus == "flinch") {
+                def.flinch = true;
+            } else if (mv.secondary.volatileStatus == "confusion") {
+                ApplyVolatileConfusion(foe);
+            }
+            if (!mv.secondary.boosts.empty()) ApplyBoosts(foe, mv.secondary.boosts, mv.id, side);
         }
-        if (hasSecondary && secondaryRoll < mv.secondary.chance) {
-            const Status st = StatusFromCode(mv.secondary.status);
-            if (st != Status::None) ApplyStatus(foe, st);
+        // Descongelar al objetivo DESPUES del secundario (Showdown onDamagingHit): tipo Fuego o thawsTarget (Scald...).
+        if (def.hp > 0 && (mv.type == "fire" || mv.thawsTarget) && def.status == Status::Freeze) def.status = Status::None;
+        if (winner >= 0) return;
+        // Drenaje (Gen 5+: round(dano real * num / den)) y retroceso (clamp(round(...), 1)).
+        if (mv.drainNum > 0) {
+            const int heal = RoundRatio(static_cast<long long>(actual) * mv.drainNum, mv.drainDen);
+            if (heal > 0) {
+                const int before = att.hp;
+                att.hp += heal;
+                const int maxHp = att.stats[StatHp];
+                if (att.hp > maxHp) att.hp = maxHp;
+                const int healed = att.hp - before;
+                if (healed > 0) {
+                    Event h;
+                    h.type = EventType::Drain;
+                    h.side = side;
+                    h.moveId = mv.id;
+                    h.value = healed;
+                    Emit(h);
+                }
+            }
+        }
+        if (mv.recoilNum > 0) {
+            int recoil = RoundRatio(static_cast<long long>(actual) * mv.recoilNum, mv.recoilDen);
+            if (recoil < 1) recoil = 1;
+            att.hp -= recoil;
+            if (att.hp < 0) att.hp = 0;
+            Event rc;
+            rc.type = EventType::Recoil;
+            rc.side = side;
+            rc.moveId = mv.id;
+            rc.value = recoil;
+            Emit(rc);
+            if (att.hp == 0) {
+                att.fainted = true;
+                Event f;
+                f.type = EventType::Faint;
+                f.side = side;
+                Emit(f);
+                CheckWinner();
+            }
         }
         return;
     }
@@ -518,35 +751,39 @@ void Battle::ResolveAction(int side, int idx) {
 
     bool didSomething = false;
     if (!mv.boosts.empty()) {
+        if (ApplyBoosts(tgt, mv.boosts, mv.id, side)) didSomething = true;
+    }
+    // Curacion (Recover...): falla con los PS llenos.
+    if (mv.healNum > 0) {
         BattlePokemon& t = team[tgt][active[tgt]];
-        for (const auto& kv : mv.boosts) {
-            const int si = StatIndexFromName(kv.first);
-            if (si <= StatHp || si >= StatCount) continue;
-            const int delta = kv.second;
-            const int before = t.boosts[si];
-            int after = before + delta;
-            if (after > 6) after = 6;
-            if (after < -6) after = -6;
-            if (after == before) {
-                Event e;
-                e.type = EventType::BoostFailed;
-                e.side = tgt;
-                e.moveId = mv.id;
-                e.stat = kv.first;
-                e.value = delta;
-                Emit(e);
-                continue;
-            }
-            t.boosts[si] = after;
-            didSomething = true;
+        if (t.hp >= t.stats[StatHp]) {
             Event e;
-            e.type = EventType::Boost;
-            e.side = tgt;
-            e.otherSide = side;
+            e.type = EventType::Failed;
+            e.side = side;
+            e.otherSide = foe;
             e.moveId = mv.id;
-            e.stat = kv.first;
-            e.value = delta;
+            e.text = "heal";
             Emit(e);
+            return;
+        }
+        const int amount = RoundRatio(static_cast<long long>(t.stats[StatHp]) * mv.healNum, mv.healDen);
+        const int before = t.hp;
+        t.hp += amount;
+        if (t.hp > t.stats[StatHp]) t.hp = t.stats[StatHp];
+        Event e;
+        e.type = EventType::Heal;
+        e.side = tgt;
+        e.moveId = mv.id;
+        e.value = t.hp - before;
+        Emit(e);
+        didSomething = true;
+    }
+    if (!mv.volatileStatus.empty()) {
+        if (mv.volatileStatus == "confusion") {
+            if (ApplyVolatileConfusion(tgt)) didSomething = true;
+        } else if (mv.volatileStatus == "flinch") {
+            team[tgt][active[tgt]].flinch = true;
+            didSomething = true;
         }
     }
     if (!mv.status.empty()) {
@@ -705,6 +942,8 @@ void Battle::Step() {
     }
 
     if (winner < 0) ApplyEndOfTurn();
+    // El flinch solo dura el turno en que se aplica.
+    for (int s = 0; s < 2; ++s) team[s][active[s]].flinch = false;
     turnCount++;
 
     Event end;

@@ -250,13 +250,14 @@ async function main() {
       critRatio: m.critRatio,
       shortDescEn: m.shortDesc || "",
     };
-    for (const k of ["flags", "secondary", "secondaries", "boosts", "status", "volatileStatus", "drain", "recoil", "multihit", "zMove"]) {
+    for (const k of ["flags", "secondary", "secondaries", "boosts", "status", "volatileStatus", "drain", "recoil", "multihit", "zMove", "self", "heal", "damage"]) {
       const v = cleanObj(m[k]);
       if (v !== undefined) o[k] = v;
     }
     if (m.isZ) o.isZ = true;
     if (m.isMax) o.isMax = true;
     if (m.willCrit !== undefined) o.willCrit = m.willCrit;
+    if (m.thawsTarget !== undefined) o.thawsTarget = m.thawsTarget;
     if (m.isNonstandard) o.isNonstandard = m.isNonstandard;
     moves.push(o);
   }

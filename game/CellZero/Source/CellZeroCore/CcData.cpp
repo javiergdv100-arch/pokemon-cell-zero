@@ -128,13 +128,64 @@ CcData LoadCcData(const std::string& dataDir) {
             }
         }
         m.status = ToLower(OptString(o, "status"));
+        m.volatileStatus = ToLower(OptString(o, "volatileStatus"));
         if (const Json* b = o.Find("boosts")) {
             for (const auto& kv : b->obj) m.boosts[ToLower(kv.first)] = static_cast<int>(kv.second.AsNumber());
         }
+        if (const Json* self = o.Find("self")) {
+            if (const Json* sb = self->Find("boosts"); sb && sb->IsObject()) {
+                for (const auto& kv : sb->obj) m.selfBoosts[ToLower(kv.first)] = static_cast<int>(kv.second.AsNumber());
+            }
+            if (const Json* sc = self->Find("chance"); sc && sc->IsNumber()) m.selfChance = static_cast<int>(sc->num);
+        }
+        if (const Json* tt = o.Find("thawsTarget")) m.thawsTarget = tt->AsBool() || tt->AsInt() != 0;
+        if (const Json* heal = o.Find("heal"); heal && heal->IsArray() && heal->AsArray().size() == 2) {
+            m.healNum = heal->AsArray()[0].AsInt();
+            m.healDen = heal->AsArray()[1].AsInt();
+            if (m.healDen <= 0) {
+                m.healNum = 0;
+                m.healDen = 1;
+            }
+        }
+        if (const Json* dmg = o.Find("damage")) {
+            if (dmg->IsString() && dmg->str == "level") m.fixedDamage = -2;
+            else if (dmg->IsNumber()) m.fixedDamage = static_cast<int>(dmg->num);
+        }
+        if (const Json* dr = o.Find("drain"); dr && dr->IsArray() && dr->AsArray().size() == 2) {
+            m.drainNum = dr->AsArray()[0].AsInt();
+            m.drainDen = dr->AsArray()[1].AsInt();
+            if (m.drainDen <= 0) {
+                m.drainNum = 0;
+                m.drainDen = 1;
+            }
+        }
+        if (const Json* rc = o.Find("recoil"); rc && rc->IsArray() && rc->AsArray().size() == 2) {
+            m.recoilNum = rc->AsArray()[0].AsInt();
+            m.recoilDen = rc->AsArray()[1].AsInt();
+            if (m.recoilDen <= 0) {
+                m.recoilNum = 0;
+                m.recoilDen = 1;
+            }
+        }
+        if (const Json* fl = o.Find("flags"); fl && fl->IsObject()) {
+            if (const Json* df = fl->Find("defrost")) m.defrost = df->AsBool() || df->AsInt() != 0;
+        }
         if (const Json* sec = o.Find("secondary")) {
             if (sec->IsObject()) {
+                m.secondary.present = true;
                 m.secondary.chance = OptInt(*sec, "chance");
                 m.secondary.status = ToLower(OptString(*sec, "status"));
+                m.secondary.volatileStatus = ToLower(OptString(*sec, "volatileStatus"));
+                if (const Json* sb = sec->Find("boosts"); sb && sb->IsObject()) {
+                    for (const auto& kv : sb->obj) m.secondary.boosts[ToLower(kv.first)] = static_cast<int>(kv.second.AsNumber());
+                }
+                if (const Json* sself = sec->Find("self"); sself && sself->IsObject()) {
+                    if (const Json* sbo = sself->Find("boosts"); sbo && sbo->IsObject()) {
+                        for (const auto& kv : sbo->obj) {
+                            m.secondary.selfBoosts[ToLower(kv.first)] = static_cast<int>(kv.second.AsNumber());
+                        }
+                    }
+                }
             }
         }
         m.shortDescEn = OptString(o, "shortDescEn");

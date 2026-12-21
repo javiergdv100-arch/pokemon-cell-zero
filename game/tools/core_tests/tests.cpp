@@ -792,6 +792,351 @@ TEST(stoneedge_critratio_and_willcrit) {
     }
 }
 
+// ---------------------------------------------------------------- M1c: sueno, congelacion, confusion, flinch, boosts, drenaje, retroceso, curacion, dano fijo
+
+TEST(sleep_spore) {
+    CcData& d = D();
+    // Sonda sleep_spore: Spore acc (0) y time random(2,5) raw 0 -> 2; Snorlax duerme 1 turno (T1) y en T2 se cura y ataca.
+    ScriptedRng rng({0, 0});
+    Battle b(d, std::vector<BattlePokemon>{Mon("mew", 50, {"spore", "splash"})},
+             std::vector<BattlePokemon>{Mon("snorlax", 50, {"splash"})}, rng);
+    b.Start();
+    b.ChooseMove(0, 0);
+    b.ChooseMove(1, 0);
+    b.Step();
+    CHECK(b.Get(1).status == Status::Sleep);
+    CHECK(b.FindEvent(EventType::StatusApplied) != nullptr);
+    bool asleep = false;
+    for (const Event& e : b.Events()) {
+        if (e.type == EventType::Failed && e.text == "asleep" && e.side == 1) asleep = true;
+    }
+    CHECK(asleep);
+    bool snorlaxMoved = false;
+    for (const Event& e : b.Events()) {
+        if (e.type == EventType::MoveUsed && e.side == 1) snorlaxMoved = true;
+    }
+    CHECK(!snorlaxMoved);
+    CHECK(rng.Empty());
+    // T2: contador 1 -> 0, se despierta y actua (sin tiradas)
+    b.ChooseMove(0, 1);
+    b.ChooseMove(1, 0);
+    b.Step();
+    CHECK(b.Get(1).status == Status::None);
+    bool snorlaxActed = false;
+    for (const Event& e : b.Events()) {
+        if (e.type == EventType::MoveUsed && e.side == 1) snorlaxActed = true;
+    }
+    CHECK(snorlaxActed);
+    CHECK(rng.Empty());
+}
+
+TEST(freeze_thaw) {
+    CcData& d = D();
+    // Sonda freeze_thaw: Ice Beam congela (secundario raw 0); Snorlax no se descongela (raw 3 -> 203/235); T2 thaw (raw 0) y ataca.
+    ScriptedRng rng({0, 23, 15, 0, 3, 0});
+    Battle b(d, std::vector<BattlePokemon>{Mon("mew", 50, {"icebeam", "splash"})},
+             std::vector<BattlePokemon>{Mon("snorlax", 50, {"splash"})}, rng);
+    b.Start();
+    b.ChooseMove(0, 0);
+    b.ChooseMove(1, 0);
+    b.Step();
+    CHECK(b.Get(1).hp == 203);
+    CHECK(b.Get(1).status == Status::Freeze);
+    bool frozen = false;
+    for (const Event& e : b.Events()) {
+        if (e.type == EventType::Failed && e.text == "frozen" && e.side == 1) frozen = true;
+    }
+    CHECK(frozen);
+    b.ChooseMove(0, 1);
+    b.ChooseMove(1, 0);
+    b.Step();
+    CHECK(b.Get(1).status == Status::None);
+    bool snorlaxActed = false;
+    for (const Event& e : b.Events()) {
+        if (e.type == EventType::MoveUsed && e.side == 1) snorlaxActed = true;
+    }
+    CHECK(snorlaxActed);
+    CHECK(rng.Empty());
+}
+
+TEST(confusion_selfhit) {
+    CcData& d = D();
+    // Sonda confusion_selfhit: Confuse Ray (acc, time random(2,6)=2); Snorlax se golpea (raw 0 < 33; dano random(16)=15 -> 23 de dano);
+    // T2: contador 1 -> 0, se le pasa y ataca (sin tiradas).
+    ScriptedRng rng({0, 0, 0, 15});
+    Battle b(d, std::vector<BattlePokemon>{Mon("mew", 50, {"confuseray", "splash"})},
+             std::vector<BattlePokemon>{Mon("snorlax", 50, {"splash"})}, rng);
+    b.Start();
+    b.ChooseMove(0, 0);
+    b.ChooseMove(1, 0);
+    b.Step();
+    CHECK(b.Get(1).hp == 212);
+    CHECK(b.Get(1).confused);
+    bool selfHit = false;
+    for (const Event& e : b.Events()) {
+        if (e.type == EventType::Damage && e.moveId == "confusion" && e.side == 1) selfHit = true;
+    }
+    CHECK(selfHit);
+    CHECK(rng.Empty());
+    b.ChooseMove(0, 1);
+    b.ChooseMove(1, 0);
+    b.Step();
+    CHECK(!b.Get(1).confused);
+    CHECK(b.Get(1).hp == 212);
+    bool snorlaxMoved = false;
+    for (const Event& e : b.Events()) {
+        if (e.type == EventType::MoveUsed && e.side == 1) snorlaxMoved = true;
+    }
+    CHECK(snorlaxMoved);
+    CHECK(rng.Empty());
+}
+
+TEST(confusion_selfhit_burn) {
+    CcData& d = D();
+    // Sonda confusion_burn: T1 Will-O-Wisp quema (221/235); T2 Confuse Ray y autogolpe de 23 (NO lo reduce la quemadura) + residual 14 -> 184.
+    ScriptedRng rng({0, 0, 0, 0, 15});
+    Battle b(d, std::vector<BattlePokemon>{Mon("mew", 50, {"willowisp", "confuseray", "splash"})},
+             std::vector<BattlePokemon>{Mon("snorlax", 50, {"splash"})}, rng);
+    b.Start();
+    b.ChooseMove(0, 0);
+    b.ChooseMove(1, 0);
+    b.Step();
+    CHECK(b.Get(1).status == Status::Burn);
+    CHECK(b.Get(1).hp == 221);
+    b.ChooseMove(0, 1);
+    b.ChooseMove(1, 0);
+    b.Step();
+    CHECK(b.Get(1).status == Status::Burn);
+    CHECK(b.Get(1).hp == 184);
+    CHECK(rng.Empty());
+}
+
+TEST(flinch_air_slash) {
+    CcData& d = D();
+    // Sonda flinch_air_slash: Air Slash (30%) hace retroceder a Snorlax; al final del turno el flag se limpia.
+    ScriptedRng rng({0, 23, 15, 0});
+    Battle b(d, std::vector<BattlePokemon>{Mon("mew", 50, {"airslash"})},
+             std::vector<BattlePokemon>{Mon("snorlax", 50, {"splash"})}, rng);
+    b.Start();
+    b.ChooseMove(0, 0);
+    b.ChooseMove(1, 0);
+    b.Step();
+    CHECK(b.Get(1).hp == 208);
+    bool flinched = false;
+    for (const Event& e : b.Events()) {
+        if (e.type == EventType::Failed && e.text == "flinch" && e.side == 1) flinched = true;
+    }
+    CHECK(flinched);
+    CHECK(!b.Get(1).flinch);
+    CHECK(rng.Empty());
+}
+
+TEST(secondary_boosts_and_self) {
+    CcData& d = D();
+    // Sonda psychic_spdef_drop: Psychic 48 de dano y SpD -1 al objetivo (secundario 10% raw 0).
+    {
+        ScriptedRng rng({0, 23, 15, 0});
+        Battle b(d, std::vector<BattlePokemon>{Mon("mew", 50, {"psychic"})},
+                 std::vector<BattlePokemon>{Mon("snorlax", 50, {"splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).hp == 187);
+        CHECK(b.Get(1).boosts[StatSpd] == -1);
+        CHECK(b.Get(0).boosts[StatSpd] == 0);
+        CHECK(rng.Empty());
+    }
+    // Sonda flame_charge_self_speed: Flame Charge 28 de dano y Velocidad +1 propia (secundario.self, chance 100, tira random(100)).
+    {
+        ScriptedRng rng({0, 23, 15, 0});
+        Battle b(d, std::vector<BattlePokemon>{Mon("mew", 50, {"flamecharge"})},
+                 std::vector<BattlePokemon>{Mon("snorlax", 50, {"splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).hp == 207);
+        CHECK(b.Get(0).boosts[StatSpe] == 1);
+        CHECK(b.Get(1).boosts[StatSpe] == 0);
+        CHECK(rng.Empty());
+    }
+    // Close Combat: self.boosts (Def -1, SpD -1) siempre que acierta; Showdown tira Random(100) por el self drop
+    {
+        ScriptedRng rng({0, 23, 15, 0});
+        Battle b(d, std::vector<BattlePokemon>{Mon("mew", 50, {"closecombat"})},
+                 std::vector<BattlePokemon>{Mon("snorlax", 50, {"splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(0).boosts[StatDef] == -1);
+        CHECK(b.Get(0).boosts[StatSpd] == -1);
+        CHECK(rng.Empty());
+    }
+}
+
+TEST(self_chance_diamondstorm) {
+    CcData& d = D();
+    // Sonda diamondstorm: tiradas [acc, crit, dmg, self (raw), secondary vacio (raw)]. self.chance 50 -> +2 Def si raw < 50.
+    {
+        ScriptedRng rng({0, 23, 15, 0, 0});
+        Battle b(d, std::vector<BattlePokemon>{Mon("mew", 50, {"diamondstorm"})},
+                 std::vector<BattlePokemon>{Mon("snorlax", 50, {"splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).hp == 181);
+        CHECK(b.Get(0).boosts[StatDef] == 2);
+        CHECK(rng.Empty());
+    }
+    {
+        ScriptedRng rng({0, 23, 15, 99, 0});
+        Battle b(d, std::vector<BattlePokemon>{Mon("mew", 50, {"diamondstorm"})},
+                 std::vector<BattlePokemon>{Mon("snorlax", 50, {"splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).hp == 181);
+        CHECK(b.Get(0).boosts[StatDef] == 0);
+        CHECK(rng.Empty());
+    }
+}
+
+TEST(thaw_target_moves) {
+    CcData& d = D();
+    // Sonda scald_thaw: T1 Ice Beam congela (203, frz; raw 3 no descongela); T2 Scald (thawsTarget) hace 28 -> 175 y descongela.
+    {
+        ScriptedRng rng({0, 23, 15, 0, 3, 0, 23, 15, 99});
+        Battle b(d, std::vector<BattlePokemon>{Mon("mew", 50, {"icebeam", "scald"})},
+                 std::vector<BattlePokemon>{Mon("snorlax", 50, {"splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).status == Status::Freeze);
+        CHECK(b.Get(1).hp == 203);
+        b.ChooseMove(0, 1);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).hp == 175);
+        CHECK(b.Get(1).status == Status::None);
+        CHECK(rng.Empty());
+    }
+    // Sonda flamethrower_frozen: el secundario brn se resuelve con el objetivo aun congelado (falla) y despues se descongela -> 171 y sin quemadura.
+    {
+        ScriptedRng rng({0, 23, 15, 0, 3, 0, 23, 15, 0});
+        Battle b(d, std::vector<BattlePokemon>{Mon("mew", 50, {"icebeam", "flamethrower"})},
+                 std::vector<BattlePokemon>{Mon("snorlax", 50, {"splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).status == Status::Freeze);
+        b.ChooseMove(0, 1);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).hp == 171);
+        CHECK(b.Get(1).status == Status::None);
+        CHECK(rng.Empty());
+    }
+}
+
+TEST(drain_recoil_heal) {
+    CcData& d = D();
+    // Sonda gigadrain_heal: T1 Tackle de Snorlax deja a Mew a 150; T2 Giga Drain 27 y cura round(27/2)=14 -> Mew 164, Snorlax 208
+    {
+        ScriptedRng rng({0, 23, 15, 0, 23, 15});
+        Battle b(d, std::vector<BattlePokemon>{Mon("mew", 50, {"splash", "gigadrain"})},
+                 std::vector<BattlePokemon>{Mon("snorlax", 50, {"tackle", "splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(0).hp == 150);
+        b.ChooseMove(0, 1);
+        b.ChooseMove(1, 1);
+        b.Step();
+        CHECK(b.Get(1).hp == 208);
+        CHECK(b.Get(0).hp == 164);
+        const Event* drain = b.FindEvent(EventType::Drain);
+        CHECK(drain != nullptr && drain->value == 14 && drain->side == 0);
+        CHECK(rng.Empty());
+    }
+    // Sonda bravebird_recoil: 64 de dano y retroceso round(64*33/100)=21 -> Mew 154, Snorlax 171
+    {
+        ScriptedRng rng({0, 23, 15});
+        Battle b(d, std::vector<BattlePokemon>{Mon("mew", 50, {"bravebird"})},
+                 std::vector<BattlePokemon>{Mon("snorlax", 50, {"splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).hp == 171);
+        CHECK(b.Get(0).hp == 154);
+        const Event* recoil = b.FindEvent(EventType::Recoil);
+        CHECK(recoil != nullptr && recoil->value == 21 && recoil->side == 0);
+        CHECK(rng.Empty());
+    }
+    // Sonda recover_heal: T1 Mew 150; T2 Recover -> 175 (tope); T3 Recover a tope -> falla "heal"
+    {
+        ScriptedRng rng({0, 23, 15});
+        Battle b(d, std::vector<BattlePokemon>{Mon("mew", 50, {"splash", "recover"})},
+                 std::vector<BattlePokemon>{Mon("snorlax", 50, {"tackle", "splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(0).hp == 150);
+        b.ChooseMove(0, 1);
+        b.ChooseMove(1, 1);
+        b.Step();
+        CHECK(b.Get(0).hp == 175);
+        CHECK(b.FindEvent(EventType::Heal) != nullptr);
+        b.ChooseMove(0, 1);
+        b.ChooseMove(1, 1);
+        b.Step();
+        CHECK(b.Get(0).hp == 175);
+        bool healFail = false;
+        for (const Event& e : b.Events()) {
+            if (e.type == EventType::Failed && e.text == "heal" && e.moveId == "recover") healFail = true;
+        }
+        CHECK(healFail);
+        CHECK(rng.Empty());
+    }
+}
+
+TEST(fixed_damage_moves) {
+    CcData& d = D();
+    // Sonda seismic_toss: solo la tirada de precision; dano = nivel (50) -> Snorlax 185
+    {
+        ScriptedRng rng({0});
+        Battle b(d, std::vector<BattlePokemon>{Mon("mew", 50, {"seismictoss"})},
+                 std::vector<BattlePokemon>{Mon("snorlax", 50, {"splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).hp == 185);
+        CHECK(b.FindEvent(EventType::Crit) == nullptr);
+        CHECK(rng.Empty());
+    }
+    // Sonda dragon_rage: 40 fijo -> Snorlax 195, una sola tirada
+    {
+        ScriptedRng rng({0});
+        Battle b(d, std::vector<BattlePokemon>{Mon("mew", 50, {"dragonrage"})},
+                 std::vector<BattlePokemon>{Mon("snorlax", 50, {"splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).hp == 195);
+        CHECK(rng.Empty());
+    }
+}
+
 int main(int argc, char** argv) {
     if (argc < 2) {
         std::printf("Uso: CellZeroCoreTests <ruta a game/CellZero/Data>\n");
