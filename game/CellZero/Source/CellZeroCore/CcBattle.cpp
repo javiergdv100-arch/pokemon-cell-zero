@@ -119,6 +119,7 @@ void InitBattlePokemon(const CcData& data, BattlePokemon& p) {
     p.confused = false;
     p.confusionTime = 0;
     p.flinch = false;
+    p.timesAttacked = 0;
     for (int i = 0; i < 4; ++i) {
         p.pp[i] = p.moveIds[i].empty() ? 0 : data.Move(p.moveIds[i]).pp;
     }
@@ -183,7 +184,7 @@ int CalcDamage(const CcData& data, const BattlePokemon& attacker, const BattlePo
         else if (m < 1.0) dmg /= 2;
     }
 
-    if (physical && attacker.status == Status::Burn) dmg = ModifyDamage(dmg, 2048); // quemadura
+    if (physical && attacker.status == Status::Burn && move.id != "facade") dmg = ModifyDamage(dmg, 2048); // quemadura (Facade la ignora)
 
     return dmg < 1 ? 1 : dmg;
 }
@@ -246,8 +247,49 @@ int PositiveBoosts(const BattlePokemon& p) {
     return n;
 }
 
-// Potencia efectiva de los movimientos de potencia variable implementados (M1d); el resto usa move.basePower.
-int EffectiveBasePower(const CcData& data, const BattlePokemon& att, const BattlePokemon& def, const MoveData& mv) {
+// Potencia escalada con los PS del objetivo (Hard Press base 100; Crush Grip/Wring Out base 120):
+// formula exacta de Showdown: floor(floor((base*(100*floor(hp*4096/maxHp)) + 2047)/4096)/100) || 1.
+int HpRatioBP(int hp, int maxHp, int base) {
+    if (maxHp <= 0) return 1;
+    const long long q = (static_cast<long long>(hp) * 4096) / maxHp;
+    const int bp = static_cast<int>(((static_cast<long long>(base) * (100LL * q) + 2047) / 4096) / 100);
+    return bp < 1 ? 1 : bp;
+}
+
+// Precision tras etapas (Showdown hitStepAccuracy): boost = clamp(precision,-6,6) - clamp(evasion,-6,6),
+// de nuevo clamp -6..6; trunc(accuracy * (3+boost)/3) si positivo, trunc(accuracy * 3/(3-boost)) si negativo.
+int AccuracyAfterStages(int accuracy, int accStage, int evaStage, bool ignoreEvasion) {
+    int boost = accStage > 6 ? 6 : (accStage < -6 ? -6 : accStage);
+    if (!ignoreEvasion) {
+        const int eva = evaStage > 6 ? 6 : (evaStage < -6 ? -6 : evaStage);
+        boost -= eva;
+        if (boost > 6) boost = 6;
+        if (boost < -6) boost = -6;
+    }
+    if (boost > 0) return accuracy * (3 + boost) / 3;
+    if (boost < 0) return accuracy * 3 / (3 - boost);
+    return accuracy;
+}
+
+// Precision por golpe de multiaccuracy (Showdown hitStepMoveHitLoop): tabla multiplicativa por etapa,
+// sin truncar (p. ej. 90 con evasion +1 => 90 / (4/3) = 67.5).
+double MultiAccuracyPerHit(int accuracy, int accStage, int evaStage, bool ignoreEvasion) {
+    static const double boostTable[7] = {1.0, 4.0 / 3.0, 5.0 / 3.0, 2.0, 7.0 / 3.0, 8.0 / 3.0, 3.0};
+    double acc = static_cast<double>(accuracy);
+    const int a = accStage > 6 ? 6 : (accStage < -6 ? -6 : accStage);
+    if (a > 0) acc *= boostTable[a];
+    else if (a < 0) acc /= boostTable[-a];
+    if (!ignoreEvasion) {
+        const int e = evaStage > 6 ? 6 : (evaStage < -6 ? -6 : evaStage);
+        if (e > 0) acc /= boostTable[e];
+        else if (e < 0) acc *= boostTable[-e];
+    }
+    return acc;
+}
+
+// Potencia efectiva de los movimientos de potencia variable implementados (M1d/M1e); el resto usa move.basePower.
+int EffectiveBasePower(const CcData& data, const BattlePokemon& att, const BattlePokemon& def, const MoveData& mv,
+                       int hitNumber, int faintedAllies) {
     if (mv.id == "lowkick" || mv.id == "grassknot") {
         const int w = SpeciesWeightHg(data, def);
         if (w >= 2000) return 120;
@@ -274,14 +316,60 @@ int EffectiveBasePower(const CcData& data, const BattlePokemon& att, const Battl
         int bp = maxHp > 0 ? static_cast<int>((static_cast<long long>(mv.basePower) * att.hp) / maxHp) : 0;
         return bp < 1 ? 1 : bp;
     }
-    if (mv.id == "hardpress") {
-        const int maxHp = def.stats[StatHp];
-        if (maxHp <= 0) return 1;
-        // Formula exacta de Showdown: floor(floor((100*(100*floor(hp*4096/maxHp)) + 2047)/4096)/100), minimo 1.
-        const long long q = (static_cast<long long>(def.hp) * 4096) / maxHp;
-        const int bp = static_cast<int>(((100LL * (100LL * q) + 2047) / 4096) / 100);
-        return bp < 1 ? 1 : bp;
+    if (mv.id == "hardpress") return HpRatioBP(def.hp, def.stats[StatHp], 100);
+    // --- M1e: callbacks con estado actual (sin habilidades/objetos/clima) ---
+    if (mv.id == "hex" || mv.id == "infernalparade") {
+        return def.status != Status::None ? mv.basePower * 2 : mv.basePower;
     }
+    if (mv.id == "smellingsalts") return def.status == Status::Paralysis ? mv.basePower * 2 : mv.basePower;
+    if (mv.id == "wakeupslap") return def.status == Status::Sleep ? mv.basePower * 2 : mv.basePower;
+    if (mv.id == "facade") {
+        return (att.status != Status::None && att.status != Status::Sleep) ? mv.basePower * 2 : mv.basePower;
+    }
+    if (mv.id == "flail" || mv.id == "reversal") {
+        const int maxHp = att.stats[StatHp];
+        int ratio = maxHp > 0 ? static_cast<int>((static_cast<long long>(att.hp) * 48) / maxHp) : 1;
+        if (ratio < 1) ratio = 1;
+        if (ratio < 2) return 200;
+        if (ratio < 5) return 150;
+        if (ratio < 10) return 100;
+        if (ratio < 17) return 80;
+        if (ratio < 33) return 40;
+        return 20;
+    }
+    if (mv.id == "crushgrip" || mv.id == "wringout") return HpRatioBP(def.hp, def.stats[StatHp], 120);
+    if (mv.id == "gyroball") {
+        const int us = BoostedStat(data, att, StatSpe);
+        const int ts = BoostedStat(data, def, StatSpe);
+        if (us <= 0) return 1;
+        int power = static_cast<int>((25LL * ts) / us) + 1;
+        if (power > 150) power = 150;
+        if (power < 1) power = 1;
+        return power;
+    }
+    if (mv.id == "electroball") {
+        static const int table[5] = {40, 60, 80, 120, 150};
+        const int us = BoostedStat(data, att, StatSpe);
+        const int ts = BoostedStat(data, def, StatSpe);
+        int ratio = ts > 0 ? us / ts : 0; // velocidad objetivo 0 => Showdown trata Infinity como 0
+        if (ratio < 0) ratio = 0;
+        if (ratio > 4) ratio = 4;
+        return table[ratio];
+    }
+    // v0 aun sin sistema de objetos: todo el mundo va sin objeto, asi que Acrobatics siempre dobla (110).
+    if (mv.id == "acrobatics") return mv.basePower * 2;
+    if (mv.id == "punishment") {
+        int power = 60 + 20 * PositiveBoosts(def);
+        if (power > 200) power = 200;
+        return power;
+    }
+    if (mv.id == "lastrespects") return 50 + 50 * faintedAllies;
+    if (mv.id == "ragefist") {
+        int power = 50 + 50 * att.timesAttacked;
+        if (power > 350) power = 350;
+        return power;
+    }
+    if (mv.id == "triplekick" || mv.id == "tripleaxel") return mv.basePower * hitNumber;
     return mv.basePower;
 }
 
@@ -634,17 +722,26 @@ void Battle::ResolveAction(int side, int idx) {
         return;
     }
 
-    // Precision: como Showdown, siempre se tira si la precision es numerica (incluida 100)
+    // Precision (Showdown hitStepAccuracy): etapas de precision del usuario menos evasion del objetivo, truncado;
+    // Toxic de tipo Veneno y estados con objetivo propio aciertan sin tirada. Si la precision es numerica se tira siempre.
     if (mv.hasAccuracy) {
-        const int accRoll = rng.Random(100);
-        if (!(accRoll < mv.accuracy)) {
-            Event e;
-            e.type = EventType::Miss;
-            e.side = side;
-            e.otherSide = foe;
-            e.moveId = mv.id;
-            Emit(e);
-            return;
+        bool alwaysHit = (mv.target == "self" && mv.category == "Status");
+        if (mv.id == "toxic") {
+            const SpeciesData& attSp = data.Species(att.speciesId);
+            if (std::find(attSp.types.begin(), attSp.types.end(), "poison") != attSp.types.end()) alwaysHit = true;
+        }
+        if (!alwaysHit) {
+            const int acc = AccuracyAfterStages(mv.accuracy, att.boosts[StatAccuracy], def.boosts[StatEvasion], mv.ignoreEvasion);
+            const int accRoll = rng.Random(100);
+            if (!(accRoll < acc)) {
+                Event e;
+                e.type = EventType::Miss;
+                e.side = side;
+                e.otherSide = foe;
+                e.moveId = mv.id;
+                Emit(e);
+                return;
+            }
         }
     }
 
@@ -672,10 +769,13 @@ void Battle::ResolveAction(int side, int idx) {
             }
             return;
         }
-        // Potencia base: movimientos de potencia variable (Low Kick, Stored Power, Eruption...) o la de los datos.
-        const int bp = EffectiveBasePower(data, att, def, mv);
-        if (bp <= 0) {
-            // Potencia variable aun no soportada (Gyro Ball, Flail, Triple Kick...): falla sin critico ni tirada de dano
+        // Potencia base: movimientos de potencia variable (Low Kick, Stored Power, Eruption, Hex...) o la de los datos.
+        int faintedAllies = 0;
+        for (const BattlePokemon& p : team[side]) {
+            if (p.fainted) ++faintedAllies;
+        }
+        if (EffectiveBasePower(data, att, def, mv, 1, faintedAllies) <= 0) {
+            // Potencia variable aun no soportada (Beat Up, Spit Up, Trump Card...): falla sin critico ni tirada de dano
             // (la tirada de precision ya se hizo, como en Showdown antes del calculo de potencia).
             Event e;
             e.type = EventType::Failed;
@@ -731,6 +831,22 @@ void Battle::ResolveAction(int side, int idx) {
         int totalActual = 0;
         int hitsDone = 0;
         for (int h = 0; h < hits; ++h) {
+            // Multiaccuracy (Population Bomb, Triple Kick/Axel): cada golpe tras el primero tira su precision con
+            // la tabla multiplicativa de Showdown (sin truncar); si falla, el movimiento se corta.
+            if (h > 0 && mv.multiaccuracy && mv.hasAccuracy) {
+                const double acc = MultiAccuracyPerHit(mv.accuracy, att.boosts[StatAccuracy], def.boosts[StatEvasion], mv.ignoreEvasion);
+                const int accRoll = rng.Random(100);
+                if (!(static_cast<double>(accRoll) < acc)) {
+                    Event e;
+                    e.type = EventType::Miss;
+                    e.side = side;
+                    e.otherSide = foe;
+                    e.moveId = mv.id;
+                    Emit(e);
+                    break;
+                }
+            }
+            const int bp = EffectiveBasePower(data, att, def, mv, h + 1, faintedAllies);
             // Critico como Showdown getDamage: willCrit definido -> ese valor sin tirada;
             // si no, critRatio > 0 -> randomChance(1, critMult[critRatio]) con critMult gen 7+.
             bool crit = false;
@@ -773,6 +889,13 @@ void Battle::ResolveAction(int side, int idx) {
             d.moveId = mv.id;
             d.value = dmg;
             Emit(d);
+            // Veces que le han acertado ataques (Rage Fist), una por golpe como Showdown.
+            def.timesAttacked++;
+            // onHit de Wake-Up Slap (despierta) y Smelling Salts (cura paralisis) tras el golpe y antes del secundario.
+            if (def.hp > 0) {
+                if (mv.id == "wakeupslap" && def.status == Status::Sleep) def.status = Status::None;
+                else if (mv.id == "smellingsalts" && def.status == Status::Paralysis) def.status = Status::None;
+            }
             // Self de nivel superior (Close Combat, Overheat, Diamond Storm...): Showdown tira Random(100)
             // siempre que exista self.boosts; con self.chance solo se aplica si la tirada < chance.
             if (!mv.selfBoosts.empty()) {

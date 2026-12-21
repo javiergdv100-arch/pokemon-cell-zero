@@ -390,6 +390,198 @@ const SCENARIOS = {
     p1: [{ species: "Snorlax", level: 50, moves: ["lowkick"] }],
     p2: [{ species: "Mew", level: 50, moves: ["splash"] }],
   }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] }]],
+  // M1e: precision/evasion en la tirada (Sand Attack -1 precision; Double Team +1 evasion; Sacred Sword ignora evasion)
+  acc_sand_attack_hit: [{
+    p1: [{ species: "Mew", level: 50, moves: ["splash", "tackle"] }],
+    p2: [{ species: "Snorlax", level: 50, moves: ["sandattack", "splash"] }],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0] },
+    { choices: [["p1", "move 2"], ["p2", "move 2"]], queue: [74, 23, 15] },
+  ]],
+  acc_sand_attack_miss: [{
+    p1: [{ species: "Mew", level: 50, moves: ["splash", "tackle"] }],
+    p2: [{ species: "Snorlax", level: 50, moves: ["sandattack", "splash"] }],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0] },
+    { choices: [["p1", "move 2"], ["p2", "move 2"]], queue: [75] },
+  ]],
+  evasion_double_team_hit: [{
+    p1: [{ species: "Mew", level: 50, moves: ["doubleteam", "splash"] }],
+    p2: [{ species: "Snorlax", level: 50, moves: ["tackle", "splash"] }],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [74, 23, 15] }]],
+  evasion_double_team_miss: [{
+    p1: [{ species: "Mew", level: 50, moves: ["doubleteam", "splash"] }],
+    p2: [{ species: "Snorlax", level: 50, moves: ["tackle", "splash"] }],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [75] }]],
+  ignore_evasion_sacred_sword: [{
+    p1: [{ species: "Snorlax", level: 50, moves: ["splash", "sacredsword"] }],
+    p2: [{ species: "Mew", level: 50, moves: ["doubleteam", "splash"] }],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 2"], ["p2", "move 2"]], queue: [99, 23, 15] },
+  ]],
+  toxic_poison_user: [{
+    p1: [{ species: "Ekans", level: 50, moves: ["toxic"] }],
+    p2: [{ species: "Blastoise", level: 50, moves: ["splash"] }],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] }]],
+  toxic_normal_user: [{
+    p1: [{ species: "Mew", level: 50, moves: ["toxic"] }],
+    p2: [{ species: "Blastoise", level: 50, moves: ["splash"] }],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0] }]],
+  // multiaccuracy: Population Bomb (10 golpes), Triple Kick (10/20/30), Triple Axel (20/40/60) y boostTable por golpe
+  triple_kick_full: [{
+    p1: [{ species: "Mew", level: 50, moves: ["triplekick"] }],
+    p2: [{ species: "Snorlax", level: 50, moves: ["splash"] }],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15, 0, 23, 15, 0, 23, 15] }]],
+  triple_kick_miss2: [{
+    p1: [{ species: "Mew", level: 50, moves: ["triplekick"] }],
+    p2: [{ species: "Snorlax", level: 50, moves: ["splash"] }],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15, 90] }]],
+  triple_axel_evasion: [{
+    p1: [{ species: "Snorlax", level: 50, moves: ["splash", "tripleaxel"] }],
+    p2: [{ species: "Mew", level: 50, moves: ["doubleteam", "splash"] }],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 2"], ["p2", "move 2"]], queue: [66, 23, 15, 67, 23, 15, 90] },
+  ]],
+  population_bomb_10: [{
+    p1: [{ species: "Mew", level: 50, moves: ["populationbomb"] }],
+    p2: [{ species: "Snorlax", level: 50, moves: ["splash"] }],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15, 0, 23, 15, 0, 23, 15, 0, 23, 15, 0, 23, 15, 0, 23, 15, 0, 23, 15, 0, 23, 15, 0, 23, 15, 0, 23, 15] }]],
+  population_bomb_miss3: [{
+    p1: [{ species: "Mew", level: 50, moves: ["populationbomb"] }],
+    p2: [{ species: "Snorlax", level: 50, moves: ["splash"] }],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15, 0, 23, 15, 90] }]],
+  // callbacks M1e
+  hex_plain: [{
+    p1: [{ species: "Mew", level: 50, moves: ["hex"] }],
+    p2: [{ species: "Blastoise", level: 50, moves: ["splash"] }],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] }]],
+  hex_burn: [{
+    p1: [{ species: "Mew", level: 50, moves: ["willowisp", "hex"] }],
+    p2: [{ species: "Blastoise", level: 50, moves: ["splash"] }],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0] },
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  infernal_parade_plain: [{
+    p1: [{ species: "Mew", level: 50, moves: ["infernalparade"] }],
+    p2: [{ species: "Blastoise", level: 50, moves: ["splash"] }],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15, 99] }]],
+  infernal_parade_burn: [{
+    p1: [{ species: "Mew", level: 50, moves: ["willowisp", "infernalparade"] }],
+    p2: [{ species: "Blastoise", level: 50, moves: ["splash"] }],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0] },
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0, 23, 15, 99] },
+  ]],
+  smelling_salts_para: [{
+    p1: [{ species: "Snorlax", level: 50, moves: ["thunderwave", "smellingsalts", "splash"] }],
+    p2: [{ species: "Blastoise", level: 50, moves: ["splash"] }],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0] },
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [3, 1, 23] },
+  ]],
+  wake_up_slap_sleep: [{
+    p1: [{ species: "Mew", level: 50, moves: ["spore", "wakeupslap"] }],
+    p2: [{ species: "Snorlax", level: 50, moves: ["splash"] }],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 0] },
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  facade_plain: [{
+    p1: [{ species: "Mew", level: 50, moves: ["splash"] }],
+    p2: [{ species: "Snorlax", level: 50, moves: ["facade"] }],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] }]],
+  facade_burn: [{
+    p1: [{ species: "Mew", level: 50, moves: ["willowisp", "splash"] }],
+    p2: [{ species: "Snorlax", level: 50, moves: ["facade", "splash"] }],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 2"]], queue: [0] },
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  flail_low_hp: [{
+    p1: [{ species: "Mew", level: 50, moves: ["splash", "flail"] }],
+    p2: [{ species: "Snorlax", level: 50, moves: ["seismictoss", "splash"] }],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0] },
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0] },
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0] },
+    { choices: [["p1", "move 2"], ["p2", "move 2"]], queue: [0, 23, 15] },
+  ]],
+  reversal_low_hp: [{
+    p1: [{ species: "Mew", level: 50, moves: ["splash", "reversal"] }],
+    p2: [{ species: "Snorlax", level: 50, moves: ["seismictoss", "splash"] }],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0] },
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0] },
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0] },
+    { choices: [["p1", "move 2"], ["p2", "move 2"]], queue: [0, 23, 15] },
+  ]],
+  crush_grip_bp: [{
+    p1: [{ species: "Mew", level: 50, moves: ["seismictoss", "crushgrip"] }],
+    p2: [{ species: "Snorlax", level: 50, moves: ["splash"] }],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0] },
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  wring_out_bp: [{
+    p1: [{ species: "Mew", level: 50, moves: ["seismictoss", "wringout"] }],
+    p2: [{ species: "Snorlax", level: 50, moves: ["splash"] }],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0] },
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  gyro_ball_basic: [{
+    p1: [{ species: "Snorlax", level: 50, moves: ["gyroball"] }],
+    p2: [{ species: "Mew", level: 50, moves: ["splash"] }],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] }]],
+  gyro_ball_cap: [{
+    p1: [{ species: "Snorlax", level: 50, moves: ["splash", "gyroball"] }],
+    p2: [{ species: "Mew", level: 50, moves: ["agility", "splash"] }],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 2"], ["p2", "move 2"]], queue: [0, 23, 15] },
+  ]],
+  electro_ball_fast: [{
+    p1: [{ species: "Mew", level: 50, moves: ["electroball"] }],
+    p2: [{ species: "Snorlax", level: 50, moves: ["splash"] }],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] }]],
+  electro_ball_slow: [{
+    p1: [{ species: "Snorlax", level: 50, moves: ["electroball"] }],
+    p2: [{ species: "Mew", level: 50, moves: ["splash"] }],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] }]],
+  acrobatics_plain: [{
+    p1: [{ species: "Mew", level: 50, moves: ["acrobatics"] }],
+    p2: [{ species: "Snorlax", level: 50, moves: ["splash"] }],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] }]],
+  punishment: [{
+    p1: [{ species: "Mew", level: 50, moves: ["swordsdance", "splash"] }],
+    p2: [{ species: "Snorlax", level: 50, moves: ["splash", "punishment"] }],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 2"], ["p2", "move 2"]], queue: [0, 23, 15] },
+  ]],
+  last_respects: [{
+    p1: [{ species: "Mew", level: 5, moves: ["splash"] }, { species: "Pikachu", level: 50, moves: ["lastrespects"] }],
+    p2: [{ species: "Blastoise", level: 50, moves: ["tackle", "splash"] }],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] },
+    { choices: [["p1", "switch 2"]], queue: [] },
+    { choices: [["p1", "move 1"], ["p2", "move 2"]], queue: [0, 23, 15] },
+  ]],
+  rage_fist_base: [{
+    p1: [{ species: "Mew", level: 50, moves: ["ragefist"] }],
+    p2: [{ species: "Blastoise", level: 50, moves: ["splash"] }],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] }]],
+  rage_fist_hits: [{
+    p1: [{ species: "Snorlax", level: 50, moves: ["splash", "ragefist"] }],
+    p2: [{ species: "Mew", level: 50, moves: ["doublekick", "splash"] }],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15, 23, 15] },
+    { choices: [["p1", "move 2"], ["p2", "move 2"]], queue: [0, 23, 15] },
+  ]],
 };
 
 if (require.main === module) {

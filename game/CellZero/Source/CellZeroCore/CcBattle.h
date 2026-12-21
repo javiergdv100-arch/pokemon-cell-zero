@@ -1,10 +1,10 @@
 #pragma once
 
-// Motor de combate CellZeroCore (M1a-M1d): estadisticas Gen 9, tipos, dano, turnos
+// Motor de combate CellZeroCore (M1a-M1e): estadisticas Gen 9, tipos, dano, turnos
 // individuales con equipos, cambios, reemplazos, empates de velocidad, criticos con ratio,
 // estados (brn/par/psn/tox/slp/frz), confusion/flinch, multi-golpe, secondaries[],
-// potencia variable y efectos de movimiento basicos.
-// Sin habilidades/objetos/clima/trampas/Mega/Tera/Z/Dinamax (M1e+).
+// potencia variable, etapas de precision/evasion en la tirada y efectos de movimiento basicos.
+// Sin habilidades/objetos/clima/trampas/Mega/Tera/Z/Dinamax (M1f+).
 
 #include "CcData.h"
 
@@ -47,6 +47,7 @@ struct BattlePokemon {
     bool confused = false; // volatil confusion
     int confusionTime = 0;
     bool flinch = false;   // volatil flinch (se limpia al final del turno y al cambiar)
+    int timesAttacked = 0; // veces que le han acertado ataques (Rage Fist: 50 + 50 x veces, tope 350); no se reinicia al cambiar (como Showdown 0.11.11)
 };
 
 // RNG con la misma semantica que el PRNG de Showdown: random(from) -> [0,from);
