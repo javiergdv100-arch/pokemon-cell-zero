@@ -28,9 +28,9 @@ proyecto que vendrá después y se apoyará en este motor.
 ## 2. Objetivos
 
 1. **Reglas idénticas a los juegos reales.** Base **Gen 9 (Escarlata/Púrpura)**, más
-   **Mega Evolución** y **Teracristalización**. Todos los Pokémon (incluidas formas), todos
-   los movimientos, habilidades, objetos, naturalezas, tipos, estados, clima, terreno,
-   trampas, etc.
+   **Mega Evolución**, **Teracristalización** y **Z-movimientos**. Todos los Pokémon
+   (incluidas formas), todos los movimientos, habilidades, objetos, naturalezas, tipos,
+   estados, clima, terreno, trampas, etc.
 2. **Formatos:** individuales (1 activo por bando), dobles (2) y triples (3), con equipos de
    hasta 6 Pokémon.
 3. **PvE primero:** combates contra entrenadores controlados por la IA (presentación del
@@ -64,7 +64,7 @@ proyecto que vendrá después y se apoyará en este motor.
   pixel-art 2D; la arena sí es 3D.
 - Móvil, consolas, cuentas online, emparejamiento competitivo con rangos, anti-trampas
   avanzado.
-- Z-movimientos y Dinamax (no pedidos; Mega y Tera sí).
+- Dinamax (no existe en Gen 9; Mega, Tera y Z-movimientos sí entran).
 
 ---
 
@@ -100,16 +100,16 @@ proyecto que vendrá después y se apoyará en este motor.
 - `docs/galeria/`: selección para la web; `models/`: logo y modelos de Blender.
 
 **Reglas y datos**
-- Base **Gen 9** + **Mega Evolución** + **Teracristalización**. Sin Z-movimientos ni Dinamax.
-- **Conjunto de reglas «Cell Zero»** (definido en este documento): mecánicas de Gen 9 de
-  Showdown + **todo el contenido histórico** de Showdown (especies y formas, movimientos,
-  habilidades y objetos de todas las generaciones, como el pool de *National Dex*) + Mega y
-  Tera permitidas en el mismo combate + **sin listas de prohibición** (todo vale; no es una
-  liga competitiva). Todo lo que exista en Showdown entra; nada se recorta por tiers.
+- **Conjunto de reglas «Cell Zero» = `[Gen 9] National Dex AG` de Showdown**: mecánicas de
+  Gen 9 + **todo el contenido histórico** (especies y formas, movimientos, habilidades y
+  objetos de todas las generaciones) + **Mega Evolución**, **Teracristalización** (incluida
+  Stellar) y **Z-movimientos** en el mismo combate + **sin cláusulas, vetos ni prohibiciones**
+  (todo vale; no es una liga competitiva: no se banea ninguna habilidad, Pokémon, movimiento
+  ni objeto). Dinamax queda fuera porque no existe en Gen 9.
 - Referencia de comportamiento y fuente de mecánicas: **Pokémon Showdown**
   (`smogon/pokemon-showdown`, proyecto abierto con licencia MIT), que mantiene las reglas
-  actuales al día. Se usa como oráculo de pruebas (ver §8) ejecutado con un formato
-  personalizado equivalente a «Cell Zero».
+  actuales al día. Se usa como oráculo de pruebas (ver §8) ejecutando su formato oficial
+  `[Gen 9] National Dex AG` sin modificar.
 - Nombres localizados oficiales en **inglés y español** (fuente: datos de nombres oficiales
   de PokeAPI y/o los textos de Showdown; se validarán los nombres ES).
 - Todos los Pokémon disponibles; equipos de hasta 6.
@@ -175,16 +175,17 @@ PokemonCellZero/
   crítico, daño variable, efectos secundarios…), cada una con su probabilidad correcta.
 - **Turno**: petición de comandos a ambos bandos → orden por prioridad/velocidad →
   resolución de eventos → fin de turno (clima, trampas, estados…).
-- **Comandos**: usar movimiento (con índice y objetivo), cambiar de Pokémon, usar objeto
-  (con objetivo), huir, Mega Evolución, Teracristalización (tipo elegido), y respuestas a
-  preguntas (Sí/No, aprender/olvidar movimiento, elegir reemplazo).
+- **Comandos**: usar movimiento (con índice y objetivo), usar Z-movimiento (con su cristal Z),
+  cambiar de Pokémon, usar objeto (con objetivo), huir, Mega Evolución, Teracristalización
+  (tipo elegido), y respuestas a preguntas (Sí/No, aprender/olvidar movimiento, elegir
+  reemplazo).
 - **Mecánicas**: cálculo de estadísticas con naturalezas, IV/EV (y su representación en el
   modelo de datos), etapas de stats, tipos y eficacias, físico/especial por movimiento,
   STAB, críticos, precisión/evasión, prioridades, multi-golpe, drenaje, retroceso, efectos
   secundarios, estados (quemadura, parálisis, veneno, toxina, sueño, congelación, confusión,
   enamoramiento…), clima, terreno, pantallas/reflejo, trampas, protección, relevo,
   sustitución, objetos y habilidades con sus interacciones, Mega, Tera (incluida Stellar),
-  y todas las excepciones raras.
+  Z-movimientos y todas las excepciones raras.
 - **Salida**: flujo ordenado de **eventos** para presentación (daño, fallo, crítico,
   eficacia, cambio de PS, estado aplicado/curado, subida/bajada de stat, texto, petición,
   entrada/salida de Pokémon, debilitamiento, EXP/nivel, victoria/derrota…). La presentación
@@ -210,7 +211,8 @@ PokemonCellZero/
 - **PvE**: sin vista previa del equipo rival (como en los juegos). **PvP**: vista previa y
   orden del equipo antes de empezar (como en los juegos / Showdown).
 - **Mega**: una por combate. **Tera**: una por combate (tipo elegido al usarla, incluido
-  Stellar). Ambas conviven.
+  Stellar). **Z-movimiento**: uno por combate (el Pokémon debe llevar su cristal Z equipado).
+  Los tres conviven en el mismo combate, como en `[Gen 9] National Dex AG`.
 
 ### 6.5 Flujo del combate PvE (entrenadores)
 
@@ -265,7 +267,8 @@ PokemonCellZero/
 2. **Selector de movimientos**: rejilla 2×2 con nombre, PP actual/máximo e icono circular del
    tipo; hueco libre oscuro; selección resaltada en magenta; rótulo de arriba con la
    categoría del movimiento seleccionado (FÍSICO/ESPECIAL/ESTADO); cancelar; en dobles y
-   triples, elegir objetivo.
+   triples, elegir objetivo. Si el Pokémon lleva cristal Z se ofrece su Z-movimiento; Mega y
+   Tera se activan desde esta misma pantalla (como en los juegos reales).
 3. **Mochila**: categorías y lista de objetos con cantidad, icono y descripción; elegir
    objeto → elegir objetivo si procede; cancelar.
 4. **Equipo**: pantalla teal con lista de hasta 6 (sprite, nombre, PS, nivel, estado, activo),
@@ -352,9 +355,9 @@ ES); primer test automático en verde; commit.
 **Hecho cuando:** compila, el test pasa y el juego arranca en vacío.
 
 ### M1 — Reglas (núcleo, individuales)
-`CellZeroCore` completo para individuales: todo Gen 9 + Mega + Tera, todos los Pokémon,
-movimientos, habilidades y objetos; turnos, cambios, estados, clima, terreno, trampas, EXP y
-niveles. Suite de paridad contra Showdown.
+`CellZeroCore` completo para individuales: todo Gen 9 + Mega + Tera + Z-movimientos, todos
+los Pokémon, movimientos, habilidades y objetos; turnos, cambios, estados, clima, terreno,
+trampas, EXP y niveles. Suite de paridad contra Showdown (`[Gen 9] National Dex AG`).
 **Hecho cuando:** la suite de escenarios y batallas aleatorias comparadas con Showdown pasa
 sin diferencias conocidas; el estado se serializa y se restaura.
 
@@ -395,13 +398,13 @@ motor.
   Tera, EXP…), integradas en el sistema de tests de Unreal.
 - **Paridad con Showdown**: un banco de escenarios (movimientos y habilidades raros,
   interacciones, objetos, clima, trampas…) y batallas aleatorias; se ejecuta Showdown en
-  Node sin interfaz como formato «Cell Zero» y se compara el resultado (PS, estados, stats,
-  ganador, eventos clave). La paridad es **de resultados y transiciones con las tiradas
-  aleatorias fijadas**: el banco inyecta en ambos motores las mismas tiradas (acierta/falla,
-  crítico sí/no, dado de daño, efecto secundario sí/no…) y se comparan los cambios de estado,
-  no el orden interno del generador aleatorio de Showdown. Las probabilidades de cada tirada
-  se verifican aparte (pruebas unitarias y de reparto). Dentro de CellZero la semilla sigue
-  siendo determinista de principio a fin.
+  Node sin interfaz con su formato oficial `[Gen 9] National Dex AG` y se compara el
+  resultado (PS, estados, stats, ganador, eventos clave). La paridad es **de resultados y
+  transiciones con las tiradas aleatorias fijadas**: el banco inyecta en ambos motores las
+  mismas tiradas (acierta/falla, crítico sí/no, dado de daño, efecto secundario sí/no…) y se
+  comparan los cambios de estado, no el orden interno del generador aleatorio de Showdown.
+  Las probabilidades de cada tirada se verifican aparte (pruebas unitarias y de reparto).
+  Dentro de CellZero la semilla sigue siendo determinista de principio a fin.
 - **Presentación**: pruebas de humo con PIE y capturas (MCP) de cada pantalla; comparación
   visual con las referencias.
 - **PvP**: pruebas de dos instancias con la misma semilla y comandos guionizados.
@@ -413,14 +416,14 @@ motor.
 1. Proyecto **Unreal C++ nuevo** llamado `CellZero` dentro de `game/` (el `MundoVacio` era
    un template de prueba y se queda fuera).
 2. Reglas en módulo C++ puro `CellZeroCore`; presentación en el módulo `CellZero`.
-3. Contenido = **todo el histórico de Showdown** (pool tipo National Dex, sin vetos ni
-   tiers); datos + nombres ES/EN de PokeAPI; generador versionado y commit de Showdown
-   anotado.
+3. Contenido = **todo el histórico de Showdown** (el pool de `[Gen 9] National Dex AG`, sin
+   vetos ni tiers); datos + nombres ES/EN de PokeAPI; generador versionado y commit de
+   Showdown anotado.
 4. Animaciones: biblioteca procedural parametrizada por datos + overrides para icónicos.
 5. Sprites animados de Showdown si se pueden conseguir; si no, estáticos del repo + idle
    procedural.
-6. **Sin** Z-movimientos ni Dinamax; Mega (una por combate) y Tera (una por combate, con
-   Stellar).
+6. **Dentro:** Mega (una por combate), Tera (una por combate, con Stellar) y Z-movimientos
+   (uno por combate con su cristal Z). **Fuera:** Dinamax (no existe en Gen 9).
 7. EXP compartida para todo el equipo (como en el vídeo de referencia).
 8. Equipos de 6 por defecto; PvE sin vista previa rival; PvP con vista previa.
 9. IA con 3 niveles de dificultad.
