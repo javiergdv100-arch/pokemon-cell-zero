@@ -117,6 +117,12 @@ ok(M.psychic?.secondaries?.[0]?.chance === 10 && M.psychic?.secondaries?.[0]?.bo
 ok(M.scaleshot?.selfBoost?.boosts?.def === -1 && M.scaleshot?.selfBoost?.boosts?.spe === 1, `scaleshot selfBoost = ${JSON.stringify(M.scaleshot?.selfBoost)}`);
 ok(M.clangingscales?.selfBoost?.boosts?.def === -1, `clangingscales selfBoost = ${JSON.stringify(M.clangingscales?.selfBoost)}`);
 ok(M.lowkick?.basePower === 0 && M.eruption?.basePower === 150 && M.storedpower?.basePower === 20, `bp variables = ${JSON.stringify({ lk: M.lowkick?.basePower, er: M.eruption?.basePower, sp: M.storedpower?.basePower })}`);
+ok(M.populationbomb?.multiaccuracy === true && M.triplekick?.multiaccuracy === true && M.tripleaxel?.multiaccuracy === true, `multiaccuracy = ${JSON.stringify({ p: M.populationbomb?.multiaccuracy, k: M.triplekick?.multiaccuracy, a: M.tripleaxel?.multiaccuracy })}`);
+ok(M.tackle?.multiaccuracy === undefined, `tackle multiaccuracy = ${JSON.stringify(M.tackle?.multiaccuracy)}`);
+ok(M.triplekick?.multihit === 3 && M.tripleaxel?.multihit === 3 && M.populationbomb?.multihit === 10, `multiaccuracy multihit = ${JSON.stringify({ k: M.triplekick?.multihit, a: M.tripleaxel?.multihit, p: M.populationbomb?.multihit })}`);
+const ignoreEva = moves.filter((m) => m.ignoreEvasion === true).map((m) => m.id).sort();
+ok(JSON.stringify(ignoreEva) === JSON.stringify(["chipaway", "darkestlariat", "nihillight", "sacredsword"]), `ignoreEvasion = ${JSON.stringify(ignoreEva)}`);
+ok(M.sacredsword?.ignoreEvasion === true && M.tackle?.ignoreEvasion === undefined, `sacredsword ignoreEvasion = ${JSON.stringify(M.sacredsword?.ignoreEvasion)}`);
 ok(moves.every((m) => m.nameEn && m.nameEs), "hay movimientos sin nameEn/nameEs");
 ok(dupCount(moves.map((m) => m.id)) === 0, `moves: hay ${dupCount(moves.map((m) => m.id))} ids duplicados`);
 const hpVariants = moves.filter((m) => m.id.startsWith("hiddenpower"));
