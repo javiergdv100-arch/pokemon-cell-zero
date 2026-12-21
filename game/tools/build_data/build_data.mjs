@@ -245,6 +245,7 @@ async function main() {
       accuracy: m.accuracy,
       pp: m.pp,
       priority: m.priority,
+      target: m.target,
       shortDescEn: m.shortDesc || "",
     };
     for (const k of ["flags", "secondary", "secondaries", "boosts", "status", "volatileStatus", "drain", "recoil", "multihit", "zMove"]) {
