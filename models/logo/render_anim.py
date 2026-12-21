@@ -29,7 +29,7 @@ chispas = []
 fragmentos = []
 for ob in coll.objects:
     if ob.name.startswith("chispa_"):
-        chispas.append((ob, rnd.uniform(0, TWO_PI), rnd.choice([2, 3, 4])))
+        chispas.append((ob, ob.location.copy(), rnd.uniform(0, TWO_PI), rnd.choice([1, 2]), rnd.choice([-1, 1]), rnd.uniform(0.022, 0.055), rnd.uniform(0.028, 0.062), rnd.uniform(0, TWO_PI), rnd.choice([2, 3, 4])))
     elif ob.name.startswith("fragmento_"):
         fragmentos.append((ob, ob.location.copy(), ob.rotation_euler.copy(), rnd.uniform(0, TWO_PI), rnd.choice([1, 2]), rnd.choice([-1, 1])))
 
@@ -107,6 +107,12 @@ print("START ANIM RENDER", N, "frames")
 for f in range(1, N + 1):
     t = (f - 1) / float(N)
 
+    # flotacion natural del cristal: sube/baja, se mece a los lados y gira muy levemente
+    bob = math.sin(TWO_PI * t)
+    side = math.sin(TWO_PI * t + 1.05)
+    root.location = (0.020 * side, 0.052 * bob, 0.0)
+    root.rotation_euler = (0.016 * math.sin(TWO_PI * t + 0.6), 0.024 * math.sin(TWO_PI * t + 0.35), 0.022 * side)
+
     pulse = 0.5 - 0.5 * math.cos(TWO_PI * 2.0 * t)
     if nucleo:
         s = 1.0 + 0.26 * pulse
@@ -129,12 +135,14 @@ for f in range(1, N + 1):
         tw = 0.55 + 0.65 * (0.5 + 0.5 * math.sin(TWO_PI * fr * t + ph))
         o.scale = (tw, tw, tw)
 
-    for o, ph, fr in chispas:
+    for o, p0, ph, kk, dirn, rx, ry, ph2, fr in chispas:
         tw = 0.30 + 0.95 * (0.5 + 0.5 * math.sin(TWO_PI * fr * t + ph)) ** 1.5
         o.scale = (tw, tw, tw)
+        th = dirn * TWO_PI * kk * t + ph
+        o.location = (p0.x + rx * math.cos(th), p0.y + ry * math.sin(th), p0.z + 0.015 * math.sin(TWO_PI * kk * t + ph2))
 
     for o, p0, r0, ph, fr, dr in fragmentos:
-        o.location = (p0.x, p0.y, p0.z + 0.055 * math.sin(TWO_PI * fr * t + ph))
+        o.location = (p0.x + 0.022 * math.sin(TWO_PI * t + ph), p0.y + 0.016 * math.cos(TWO_PI * t + ph), p0.z + 0.06 * math.sin(TWO_PI * fr * t + ph))
         o.rotation_euler = (r0.x, r0.y, r0.z)
 
     for nd, a0, b0, idx in drivers:
