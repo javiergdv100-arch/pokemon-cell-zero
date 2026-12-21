@@ -218,6 +218,7 @@ async function main() {
       baseStats: s.baseStats,
       abilities: s.abilities,
       weightkg: s.weightkg,
+      weighthg: s.weighthg,
       gen: s.gen,
     };
     if (s.forme) o.forme = s.forme;
@@ -250,7 +251,7 @@ async function main() {
       critRatio: m.critRatio,
       shortDescEn: m.shortDesc || "",
     };
-    for (const k of ["flags", "secondary", "secondaries", "boosts", "status", "volatileStatus", "drain", "recoil", "multihit", "zMove", "self", "heal", "damage"]) {
+    for (const k of ["flags", "secondary", "secondaries", "boosts", "status", "volatileStatus", "drain", "recoil", "multihit", "zMove", "self", "selfBoost", "heal", "damage"]) {
       const v = cleanObj(m[k]);
       if (v !== undefined) o[k] = v;
     }

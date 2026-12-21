@@ -54,6 +54,8 @@ if (pika) {
   const bs = pika.baseStats || {};
   ok(bs.hp === 35 && bs.atk === 55 && bs.def === 40 && bs.spa === 50 && bs.spd === 50 && bs.spe === 90, `pikachu stats = ${JSON.stringify(bs)}`);
   ok(pika.abilities?.["0"] === "Static" && pika.abilities?.H === "Lightning Rod", `pikachu abilities = ${JSON.stringify(pika.abilities)}`);
+  ok(pika.weighthg === 60 && pika.weightkg === 6, `pikachu weighthg/kg = ${pika.weighthg}/${pika.weightkg}`);
+  ok(S.snorlax?.weighthg === 4600 && S.mew?.weighthg === 40, `snorlax/mew weighthg = ${S.snorlax?.weighthg}/${S.mew?.weighthg}`);
 }
 const cm = S.charizardmegax;
 ok(!!cm, "falta charizardmegax");
@@ -106,6 +108,15 @@ ok(M.flamethrower?.thawsTarget === undefined, `flamethrower thawsTarget = ${M.fl
 ok(M.diamondstorm?.self?.chance === 50 && M.diamondstorm?.self?.boosts?.def === 2, `diamondstorm self = ${JSON.stringify(M.diamondstorm?.self)}`);
 ok(M.diamondstorm?.secondary && Object.keys(M.diamondstorm.secondary).length === 0, `diamondstorm secondary = ${JSON.stringify(M.diamondstorm?.secondary)}`);
 ok(M.closecombat?.self?.chance === undefined, `closecombat self.chance = ${M.closecombat?.self?.chance}`);
+ok(JSON.stringify(M.bulletseed?.multihit) === "[2,5]", `bulletseed multihit = ${JSON.stringify(M.bulletseed?.multihit)}`);
+ok(M.doublekick?.multihit === 2, `doublekick multihit = ${JSON.stringify(M.doublekick?.multihit)}`);
+ok(M.tackle?.multihit === undefined, `tackle multihit = ${JSON.stringify(M.tackle?.multihit)}`);
+ok(Array.isArray(M.firefang?.secondaries) && M.firefang.secondaries.length === 2 && M.firefang.secondaries[0].chance === 10 && M.firefang.secondaries[0].status === "brn" && M.firefang.secondaries[1].volatileStatus === "flinch", `firefang secondaries = ${JSON.stringify(M.firefang?.secondaries)}`);
+ok(Array.isArray(M.triplearrows?.secondaries) && M.triplearrows.secondaries.length === 2 && M.triplearrows.secondaries[0].boosts?.def === -1 && M.triplearrows.secondaries[0].chance === 50 && M.triplearrows.secondaries[1].chance === 30, `triplearrows secondaries = ${JSON.stringify(M.triplearrows?.secondaries)}`);
+ok(M.psychic?.secondaries?.[0]?.chance === 10 && M.psychic?.secondaries?.[0]?.boosts?.spd === -1, `psychic secondaries = ${JSON.stringify(M.psychic?.secondaries)}`);
+ok(M.scaleshot?.selfBoost?.boosts?.def === -1 && M.scaleshot?.selfBoost?.boosts?.spe === 1, `scaleshot selfBoost = ${JSON.stringify(M.scaleshot?.selfBoost)}`);
+ok(M.clangingscales?.selfBoost?.boosts?.def === -1, `clangingscales selfBoost = ${JSON.stringify(M.clangingscales?.selfBoost)}`);
+ok(M.lowkick?.basePower === 0 && M.eruption?.basePower === 150 && M.storedpower?.basePower === 20, `bp variables = ${JSON.stringify({ lk: M.lowkick?.basePower, er: M.eruption?.basePower, sp: M.storedpower?.basePower })}`);
 ok(moves.every((m) => m.nameEn && m.nameEs), "hay movimientos sin nameEn/nameEs");
 ok(dupCount(moves.map((m) => m.id)) === 0, `moves: hay ${dupCount(moves.map((m) => m.id))} ids duplicados`);
 const hpVariants = moves.filter((m) => m.id.startsWith("hiddenpower"));
