@@ -7,7 +7,9 @@ Aquí vamos subiendo todo lo que creamos para el juego: modelos, materiales, spr
 
 ## El ordenador de Cell Zero (demo interactiva)
 
-![Ordenador CZ-79 de Pokémon Cell Zero](docs/ordenador_preview.png)
+![Ordenador CZ-79 de Pokémon Cell Zero cambiando de pantalla](docs/ordenador_demo.gif)
+
+*Así va cambiando de pantalla: arranque → modelos 3D → sprites animados → entrenadores → escenarios → objetos → apagado.*
 
 **`docs/index.html`** es un ordenador retro falso hecho con HTML/CSS/JS (sin dependencias): enciende la pantalla y cambia entre **modelos 3D, sprites animados, entrenadores, escenarios y objetos** del proyecto.
 
