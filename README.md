@@ -1,9 +1,21 @@
 # Pokémon Cell Zero
 
+![Portada de Pokémon Cell Zero](docs/portada.png)
+
 Juego de Pokémon fan-made en **2.5D**: pixel art + low poly + mundo 3D.
 Aquí vamos subiendo todo lo que creamos para el juego: modelos, materiales, sprites y, más adelante, el código del juego.
 
 > Proyecto fan sin ánimo de lucro. Pokémon y todos los nombres relacionados son propiedad de Nintendo / Game Freak / The Pokémon Company. Los sprites incluidos pertenecen a sus autores originales.
+
+## El ordenador de Cell Zero (demo interactiva)
+
+![Ordenador CZ-79 de Pokémon Cell Zero](docs/ordenador_preview.png)
+
+**`docs/ordenador.html`** es un ordenador retro falso hecho con HTML/CSS/JS (sin dependencias): enciende la pantalla y cambia entre **modelos 3D, sprites animados, entrenadores, escenarios y objetos** del proyecto.
+
+- **En local:** abre `docs/ordenador.html` en el navegador (doble clic; funciona sin conexión).
+- **Controles:** teclas <kbd>1</kbd>–<kbd>5</kbd> cambian de categoría · <kbd>←</kbd> <kbd>→</kbd> o <kbd>Espacio</kbd> pasan diapositiva · <kbd>Enter</kbd> pone uno al azar · también puedes **clicar las teclas del ordenador** (`RUN`, `STOP`, flechas, `◄ ►`…) · el piloto **PWR** enciende y apaga la pantalla.
+- ⚠️ GitHub Pages no está disponible para repos privados con el plan actual, así que de momento la demo se abre en local (si el repo pasa a público o a Pro, se activa Pages sobre `docs/` y queda en línea).
 
 ## Estructura
 
@@ -11,6 +23,7 @@ Aquí vamos subiendo todo lo que creamos para el juego: modelos, materiales, spr
 |---|---|
 | `models/hierba/` | Modelo 3D de hierba alta estilo Pokémon 2.5D · `HierbaPokemon.blend`, renders y script generador |
 | `assets/sprites/` | Colección de sprites: Pokémon (front/back/shiny/icons/footprints), entrenadores, escenarios, objetos, medallas y tipos · incluye `index.html` como visor |
+| `docs/` | Portada (`portada.png`), ordenador retro interactivo (`ordenador.html`, `pc.css`, `pc.js`) y su captura |
 
 ## Modelo de hierba (`models/hierba`)
 
@@ -42,5 +55,9 @@ Colección curada lista para usar en el juego:
 ## Flujo de trabajo
 
 - `main` siempre estable. Los cambios van en ramas `feat/...`, `fix/...`, `assets/...` y se integran con merge.
-- Commits en [Conventional Commits](https://www.conventionalcommits.org/): `feat(hierba): ...`, `assets(sprites): ...`, `fix: ...`, `docs: ...`, `chore: ...`.
+- Commits en [Conventional Commits](https://www.conventionalcommits.org/): `feat(hierba): ...`, `assets(sprites): ...`, `docs: ...`, `chore: ...`.
 - Versiones etiquetadas con tags (`v0.1.0`, `v0.2.0`, ...).
+
+## Portada y redes
+
+La portada del repo es `docs/portada.png` (1280×640). Para usarla como *Social preview* de GitHub: **Settings → General → Social preview → Upload an image** y subir ese archivo.
