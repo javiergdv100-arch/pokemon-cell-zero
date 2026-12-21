@@ -92,10 +92,7 @@
 
     var row2 = ['ESC', 'TAB', 'Q', 'W', 'E', 'R', 'T'].map(function (k) {
       return '<span class="key deco">' + k + "</span>";
-    }).join("") +
-      '<span style="flex:1"></span>' +
-      '<button class="key fn" id="k-prev" title="Anterior">&larr;</button>' +
-      '<button class="key fn" id="k-next" title="Siguiente">&rarr;</button>';
+    }).join("");
 
     var row3 =
       '<span class="key deco">MAYÚS</span>' +
@@ -314,8 +311,6 @@
     });
     el.querySelector("#btn-prev").addEventListener("click", function () { step(-1); });
     el.querySelector("#btn-next").addEventListener("click", function () { step(1); });
-    el.querySelector("#k-prev").addEventListener("click", function () { step(-1); });
-    el.querySelector("#k-next").addEventListener("click", function () { step(1); });
     el.querySelector("#k-space").addEventListener("click", function () { step(1); });
     el.querySelector("#k-enter").addEventListener("click", randomItem);
     el.querySelector("#btn-power").addEventListener("click", function () { setPower(!on); });
