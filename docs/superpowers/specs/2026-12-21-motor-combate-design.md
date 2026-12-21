@@ -353,6 +353,29 @@ PokemonCellZero/
 - La verificación visual se hace con capturas reales del juego en PIE comparadas con las
   referencias.
 
+### 6.11 Rendimiento y consumo (Unreal ligero)
+
+Objetivo: que el proyecto pese y gaste lo mínimo razonable, tanto en desarrollo como al
+jugar. Todo esto se aplica en la configuración del proyecto desde M0.
+
+- **Render ligero (DefaultEngine.ini):** sin Lumen (GI y reflejos desactivados), sin Nanite,
+  sin Virtual Shadow Maps, sin Ray Tracing y sin Mesh Distance Fields. Iluminación con sol
+  direccional + skylight y sombras estándar; sin Motion Blur ni AutoExposure si no hacen
+  falta. Escalabilidad por defecto baja/media (sombras, postproceso, efectos, texturas y
+  follaje a 1), VSync opcional y **tope de 60 fps** en juego.
+- **Plugins mínimos:** solo lo necesario (MCP `ModelContextProtocol` y los toolsets que se
+  usen de verdad); fuera `AllToolsets` completo y plugins que no se usan (animación, tela,
+  Chaos, etc.).
+- **Assets ligeros:** los sprites de Pokémon y entrenadores **no se importan** como 10.000
+  assets al Content del proyecto; se cargan en runtime solo los del combate (desde los PNG
+  del repo o atlas empaquetados) y se liberan al salir. Texturas de pixel-art diminutas; arena
+  con pocas texturas y geometría low-poly; VFX Niagara ligeros.
+- **Editor:** se arranca solo cuando toca, con «Use Less CPU in Background» activado, DDC
+  local y cerrándolo al acabar. Nada de escanear `assets/` con el auto-import del editor.
+- **Juego:** build Windows 64-bit; objetivo 60 fps en GPU modesta y RAM baja. En M0 se mide
+  el consumo real (editor en reposo y juego en combate) y se anota en el repo; si algo
+  gasta de más, se recorta antes de seguir.
+
 ---
 
 ## 7. Fases y criterios de aceptación
@@ -360,8 +383,10 @@ PokemonCellZero/
 ### M0 — Esqueleto
 Proyecto C++ `CellZero` en `game/` que compila en UE 5.9; MCP conectado y probado; generador
 de datos v0 (especies, movimientos, habilidades, objetos, tipos, naturalezas, learnsets, EN y
-ES); primer test automático en verde; commit.
-**Hecho cuando:** compila, el test pasa y el juego arranca en vacío.
+ES); primer test automático en verde; **ajustes de rendimiento de §6.11 aplicados y consumo
+medido**; commit.
+**Hecho cuando:** compila, el test pasa, el juego arranca en vacío con el render ligero
+puesto y el consumo medido queda anotado.
 
 ### M1 — Reglas (núcleo, individuales)
 `CellZeroCore` completo para individuales: todo Gen 9 + Mega + Tera + Z-movimientos +
@@ -449,6 +474,9 @@ motor.
     Unreal y los datos generados se versionan en el repo.
 16. La paridad con Showdown se hace **fijando las tiradas** (resultados y transiciones), no
     replicando su generador aleatorio; dentro de CellZero sí hay semilla determinista.
+17. **Unreal ligero desde M0** (§6.11): sin Lumen/Nanite/ray tracing/VSM, plugins mínimos,
+    sprites cargados en runtime (no importar los 10.000 PNG como assets), tope de 60 fps y
+    editor solo cuando toca con «Use Less CPU in Background» y consumo medido y anotado.
 
 ---
 
