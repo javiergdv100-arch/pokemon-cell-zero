@@ -33,3 +33,40 @@
 ### Task 2: Sonda — dorados de los 11 escenarios (ya en probe.cjs) y comprobación de conteos 3/4/5 con `bullet_seed`
 ### Task 3: Motor — tests primero (rojo) → implementación → verde
 ### Task 4: README + revisión + merge/push
+
+---
+
+## As-built (lo que quedó implementado y verificado con sonda)
+
+- **Datos:** además de `multihit`/`secondaries` (ya exportados), `build_data.mjs` exporta
+  `selfBoost` en movimientos y `weighthg` en especies; `check_data.mjs` valida ambos.
+  `CcData`: `MoveData.multihitMin/Max`, `selfBoostBoosts`, `secondaries[]`; `SecondaryData.chance`
+  vale 100 si falta en los datos; `SpeciesData.weighthg`.
+- **Multi-golpe:** precisión una vez → conteo (`Random(20)` solo para `[2,5]`; fijo sin tirada) →
+  por golpe crítico + daño + `self`/secundarios. Los `secondaries[]` se tiran **por golpe** (Double
+  Iron Bash y Twineedle: 1 tirada `Random(100)` por golpe); si el golpe debilita se tira su secundario
+  y se corta el bucle (sonda `double_iron_bash_ko`: 1 golpe + 1 tirada de secundario; `bullet_seed_ko`:
+  solo 4 tiradas). Un único `Faint`/`Winner`; drenaje/retroceso con el daño real total.
+- **`secondaries[]` manda sobre `secondary`** cuando existe (Showdown los duplica; en Diamond Storm
+  `secondary:{}` + `secondaries:[{}]` consume una sola tirada `Random(100)`). `secondary` queda de
+  respaldo.
+- **`selfBoost`** (Scale Shot, Clanging Scales, Clangorous Soulblaze): se aplica una vez tras acertar,
+  sin tirada (sondas `scaleshot` 5 golpes→165, Def −1/Vel +1; `clangingscales` 196, Def −1). No hay
+  movimientos multi-golpe con `self`; el código lo tiraría por golpe como Showdown.
+- **Precisión/evasión:** `boosts[]` pasa a `BoostCount = 8` (`StatAccuracy`, `StatEvasion`): se
+  registran, emiten eventos, se reinician al salir y cuentan para Stored Power/Power Trip (sonda
+  `coil_stored_power`: Coil +1 Atk/Def/precisión → 80 BP → Snorlax 193). **No** modifican aún la
+  tirada de precisión (fuera de M1d).
+- **Potencia variable:** `EffectiveBasePower` por id (Low Kick/Grass Knot con `weighthg`; Heavy
+  Slam/Heat Crash con ratio de `weighthg`; Stored Power/Power Trip con etapas positivas 1..7;
+  Eruption/Water Spout `floor(150×hp/maxhp)` mín 1; Hard Press fórmula exacta de Showdown). El resto
+  de movimientos dañinos con `basePower: 0` no soportados (Gyro Ball, Flail, OHKO, Counter…) emiten
+  `Failed "nobp"` tras la precisión, sin crítico ni tirada de daño.
+- **Sondas nuevas:** `double_iron_bash`, `double_iron_bash_ko`, `twineedle` (vs Blastoise, sin
+  Synchronize), `fire_fang_ko`, `fire_fang_flinch_only`, `bullet_seed_ko`, `scaleshot`,
+  `clangingscales`, `coil_stored_power`, `power_trip`, `waterspout`, `heat_crash`, `low_kick_light`;
+  `heavy_slam_big` se corrigió a cola `[0,23,15]` (sin crítico) → Mew 125.
+- **Resultado:** 46 tests, 375 comprobaciones, 0 fallos.
+- **Sigue fuera:** movimientos con `multiaccuracy` (Population Bomb, Triple Kick, Triple Axel),
+  `onHit`/volátiles no soportados, modificadores de peso por habilidad/objeto, etapas de
+  precisión/evasión en la tirada de acierto, habilidades/objetos/clima/trampas/dobles/Mega-Tera-Z-Dinamax.
