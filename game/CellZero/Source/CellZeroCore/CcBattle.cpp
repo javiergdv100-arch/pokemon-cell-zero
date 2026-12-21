@@ -182,26 +182,119 @@ int CalcDamage(const CcData& data, const BattlePokemon& attacker, const BattlePo
 
 // --- Battle ---
 
+namespace {
+
+// Objetivo del movimiento en individuales: bando objetivo (usuario o rival) o -1 si no tiene objetivo.
+int ResolveTargetSide(const std::string& target, int userSide) {
+    if (target == "self" || target == "allies" || target == "allyTeam" || target == "adjacentAllyOrSelf") {
+        return userSide;
+    }
+    if (target == "adjacentAlly") return -1;
+    return 1 - userSide;
+}
+
+bool IgnoresTypeImmunity(const MoveData& mv, const std::vector<std::string>& defTypes) {
+    if (mv.ignoreImmunity) return true;
+    for (const std::string& t : defTypes) {
+        if (std::find(mv.ignoreImmunityTypes.begin(), mv.ignoreImmunityTypes.end(), t) != mv.ignoreImmunityTypes.end()) {
+            return true;
+        }
+    }
+    return false;
+}
+
+} // namespace
+
+Battle::Battle(const CcData& d, std::vector<BattlePokemon> team1, std::vector<BattlePokemon> team2, IBattleRng& r)
+    : data(d), rng(r) {
+    team[0] = std::move(team1);
+    team[1] = std::move(team2);
+}
+
 Battle::Battle(const CcData& d, BattlePokemon p1, BattlePokemon p2, IBattleRng& r) : data(d), rng(r) {
-    pokemon[0] = std::move(p1);
-    pokemon[1] = std::move(p2);
+    team[0].push_back(std::move(p1));
+    team[1].push_back(std::move(p2));
 }
 
 void Battle::Start() {
-    InitBattlePokemon(data, pokemon[0]);
-    InitBattlePokemon(data, pokemon[1]);
-    chosenMove[0] = chosenMove[1] = -1;
+    for (int s = 0; s < 2; ++s) {
+        for (BattlePokemon& p : team[s]) InitBattlePokemon(data, p);
+        active[s] = 0;
+        for (int i = 0; i < static_cast<int>(team[s].size()); ++i) {
+            if (!team[s][i].fainted) {
+                active[s] = i;
+                break;
+            }
+        }
+        chosen[s] = Choice{};
+    }
     turnCount = 0;
     winner = -1;
     events.clear();
 }
 
-void Battle::ChooseMove(int side, int moveIndex) {
-    if (side < 0 || side > 1) return;
-    chosenMove[side] = moveIndex;
+bool Battle::AnyAlive(int side) const {
+    for (const BattlePokemon& p : team[side]) {
+        if (!p.fainted) return true;
+    }
+    return false;
 }
 
-bool Battle::BothChosen() const { return chosenMove[0] >= 0 && chosenMove[1] >= 0; }
+bool Battle::NeedsReplacement(int side) const {
+    if (winner >= 0 || team[side].empty()) return false;
+    if (!team[side][active[side]].fainted) return false;
+    for (int i = 0; i < static_cast<int>(team[side].size()); ++i) {
+        if (i != active[side] && !team[side][i].fainted) return true;
+    }
+    return false;
+}
+
+bool Battle::IsValidMoveChoice(int side, int moveIndex) const {
+    if (side < 0 || side > 1 || team[side].empty()) return false;
+    const BattlePokemon& p = team[side][active[side]];
+    if (p.fainted) return false;
+    return moveIndex >= 0 && moveIndex < 4 && !p.moveIds[moveIndex].empty();
+}
+
+bool Battle::IsValidSwitchChoice(int side, int teamIndex) const {
+    if (side < 0 || side > 1 || team[side].empty()) return false;
+    if (teamIndex < 0 || teamIndex >= static_cast<int>(team[side].size())) return false;
+    if (teamIndex == active[side]) return false;
+    return !team[side][teamIndex].fainted;
+}
+
+bool Battle::IsValidChoice(int side, const Choice& c) const {
+    if (c.kind == ChoiceKind::Move) return IsValidMoveChoice(side, c.index);
+    if (c.kind == ChoiceKind::Switch) return IsValidSwitchChoice(side, c.index);
+    return false;
+}
+
+void Battle::ChooseMove(int side, int moveIndex) {
+    if (side < 0 || side > 1) return;
+    chosen[side] = Choice{ChoiceKind::Move, moveIndex};
+}
+
+void Battle::ChooseSwitch(int side, int teamIndex) {
+    if (side < 0 || side > 1) return;
+    chosen[side] = Choice{ChoiceKind::Switch, teamIndex};
+}
+
+bool Battle::HasChosen(int side) const {
+    return side >= 0 && side <= 1 && chosen[side].kind != ChoiceKind::None;
+}
+
+bool Battle::BothChosen() const {
+    if (winner >= 0) return false;
+    const bool anyNeed = NeedsReplacement(0) || NeedsReplacement(1);
+    if (anyNeed) {
+        // En un paso de reemplazo solo eligen los bandos que deben reemplazar.
+        for (int s = 0; s < 2; ++s) {
+            if (NeedsReplacement(s) && !IsValidChoice(s, chosen[s])) return false;
+        }
+        return true;
+    }
+    return IsValidChoice(0, chosen[0]) && IsValidChoice(1, chosen[1]);
+}
 
 const Event* Battle::FindEvent(EventType type) const {
     for (const Event& e : events) {
@@ -212,22 +305,37 @@ const Event* Battle::FindEvent(EventType type) const {
 
 void Battle::CheckWinner() {
     if (winner >= 0) return;
-    const bool f0 = pokemon[0].fainted;
-    const bool f1 = pokemon[1].fainted;
-    if (!f0 && !f1) return;
-    if (f0 && f1) {
-        winner = -1; // empate raro; no se decide
-        return;
-    }
-    winner = f0 ? 1 : 0;
+    const bool dead0 = !AnyAlive(0);
+    const bool dead1 = !AnyAlive(1);
+    if (!dead0 && !dead1) return;
+    if (dead0 && dead1) return; // equipo contra equipo agotados: sin ganador (v0)
+    winner = dead0 ? 1 : 0;
     Event w;
     w.type = EventType::Winner;
     w.side = winner;
     Emit(w);
 }
 
+void Battle::SwitchIn(int side, int teamIndex) {
+    BattlePokemon& out = team[side][active[side]];
+    if (!out.fainted) {
+        // Al salir se pierden las etapas y se reinicia el contador de toxico.
+        for (int i = 0; i < StatCount; ++i) out.boosts[i] = 0;
+        if (out.status == Status::BadlyPoisoned) out.statusCounter = 1;
+    }
+    active[side] = teamIndex;
+    BattlePokemon& in = team[side][active[side]];
+    for (int i = 0; i < StatCount; ++i) in.boosts[i] = 0;
+    Event e;
+    e.type = EventType::Switched;
+    e.side = side;
+    e.value = teamIndex;
+    e.text = in.speciesId;
+    Emit(e);
+}
+
 bool Battle::ApplyStatus(int targetSide, Status st) {
-    BattlePokemon& p = pokemon[targetSide];
+    BattlePokemon& p = team[targetSide][active[targetSide]];
     if (p.fainted || st == Status::None) return false;
     if (p.status != Status::None) {
         Event e;
@@ -267,37 +375,15 @@ bool Battle::ApplyStatus(int targetSide, Status st) {
     return true;
 }
 
-namespace {
-
-// Objetivo del movimiento en individuales: bando objetivo (usuario o rival) o -1 si no tiene objetivo.
-int ResolveTargetSide(const std::string& target, int userSide) {
-    if (target == "self" || target == "allies" || target == "allyTeam" || target == "adjacentAllyOrSelf") {
-        return userSide;
-    }
-    if (target == "adjacentAlly") return -1;
-    return 1 - userSide;
-}
-
-bool IgnoresTypeImmunity(const MoveData& mv, const std::vector<std::string>& defTypes) {
-    if (mv.ignoreImmunity) return true;
-    for (const std::string& t : defTypes) {
-        if (std::find(mv.ignoreImmunityTypes.begin(), mv.ignoreImmunityTypes.end(), t) != mv.ignoreImmunityTypes.end()) {
-            return true;
-        }
-    }
-    return false;
-}
-
-} // namespace
-
 void Battle::ResolveAction(int side, int idx) {
     if (winner >= 0) return;
-    BattlePokemon& att = pokemon[side];
+    BattlePokemon& att = team[side][active[side]];
     if (att.fainted) return;
     if (idx < 0 || idx >= 4 || att.moveIds[idx].empty()) return;
     const MoveData& mv = data.Move(att.moveIds[idx]);
     const int foe = 1 - side;
-    BattlePokemon& def = pokemon[foe];
+    BattlePokemon& def = team[foe][active[foe]];
+    if (def.fainted) return;
 
     // Paralisis: 25 % de no atacar (random(4) < 1, como Showdown)
     if (att.status == Status::Paralysis && rng.RandomChance(1, 4)) {
@@ -357,7 +443,16 @@ void Battle::ResolveAction(int side, int idx) {
 
     if (mv.IsDamaging()) {
         if (def.fainted) return;
-        const bool crit = (rng.Random(24) < 1);
+        // Critico como Showdown getDamage: willCrit definido -> ese valor sin tirada;
+        // si no, critRatio > 0 -> randomChance(1, critMult[critRatio]) con critMult gen 7+.
+        bool crit = false;
+        if (mv.willCrit >= 0) {
+            crit = (mv.willCrit == 1);
+        } else if (mv.critRatio > 0) {
+            static const int critMult[5] = {0, 24, 8, 2, 1};
+            const int r = mv.critRatio > 4 ? 4 : mv.critRatio;
+            crit = (rng.Random(critMult[r]) < 1);
+        }
         const int roll = rng.Random(16);
         const double eff = TypeEffectiveness(data, mv.type, defSp.types);
         const int dmg = CalcDamage(data, att, def, mv, crit, roll);
@@ -388,6 +483,10 @@ void Battle::ResolveAction(int side, int idx) {
         d.moveId = mv.id;
         d.value = dmg;
         Emit(d);
+        // El efecto secundario se tira SIEMPRE (tambien si el objetivo cae con el golpe), como Showdown.
+        const bool hasSecondary = mv.secondary.HasEffect();
+        int secondaryRoll = -1;
+        if (hasSecondary) secondaryRoll = rng.Random(100);
         if (def.hp == 0) {
             def.fainted = true;
             Event f;
@@ -397,13 +496,9 @@ void Battle::ResolveAction(int side, int idx) {
             CheckWinner();
             return;
         }
-        // Efecto secundario (p. ej. Paralisis 10 % de Trueno)
-        if (mv.secondary.HasEffect()) {
-            const int r = rng.Random(100);
-            if (r < mv.secondary.chance) {
-                const Status st = StatusFromCode(mv.secondary.status);
-                if (st != Status::None) ApplyStatus(foe, st);
-            }
+        if (hasSecondary && secondaryRoll < mv.secondary.chance) {
+            const Status st = StatusFromCode(mv.secondary.status);
+            if (st != Status::None) ApplyStatus(foe, st);
         }
         return;
     }
@@ -423,7 +518,7 @@ void Battle::ResolveAction(int side, int idx) {
 
     bool didSomething = false;
     if (!mv.boosts.empty()) {
-        BattlePokemon& t = pokemon[tgt];
+        BattlePokemon& t = team[tgt][active[tgt]];
         for (const auto& kv : mv.boosts) {
             const int si = StatIndexFromName(kv.first);
             if (si <= StatHp || si >= StatCount) continue;
@@ -480,7 +575,7 @@ void Battle::ApplyEndOfTurn() {
     };
     std::vector<Tick> ticks;
     for (int s = 0; s < 2; ++s) {
-        const BattlePokemon& p = pokemon[s];
+        const BattlePokemon& p = team[s][active[s]];
         if (p.fainted) continue;
         int order = 0;
         if (p.status == Status::Poison || p.status == Status::BadlyPoisoned) order = 9;
@@ -494,7 +589,7 @@ void Battle::ApplyEndOfTurn() {
     });
     for (const Tick& tk : ticks) {
         if (winner >= 0) break;
-        BattlePokemon& p = pokemon[tk.side];
+        BattlePokemon& p = team[tk.side][active[tk.side]];
         if (p.fainted) continue;
         int dmg = 0;
         switch (p.status) {
@@ -539,29 +634,76 @@ void Battle::ApplyEndOfTurn() {
 }
 
 void Battle::Step() {
-    if (!BothChosen() || winner >= 0) return;
+    if (winner >= 0 || !BothChosen()) return;
     events.clear();
-    const int chosen[2] = {chosenMove[0], chosenMove[1]};
-    chosenMove[0] = chosenMove[1] = -1;
 
-    int prio[2] = {-99, -99};
-    int speed[2] = {-1, -1};
+    // --- Paso de reemplazo: solo cambian los bandos con el activo debilitado; no es turno ni gasta tiradas ---
+    if (NeedsReplacement(0) || NeedsReplacement(1)) {
+        for (int s = 0; s < 2; ++s) {
+            if (NeedsReplacement(s)) {
+                const int idx = chosen[s].index;
+                chosen[s] = Choice{};
+                SwitchIn(s, idx);
+            }
+        }
+        return;
+    }
+
+    const Choice c[2] = {chosen[0], chosen[1]};
+    chosen[0] = Choice{};
+    chosen[1] = Choice{};
+
+    // --- Fase 1: cambios voluntarios (siempre antes que los movimientos) ---
+    struct Swap {
+        int side;
+        int teamIndex;
+        int speed;
+    };
+    std::vector<Swap> swaps;
     for (int s = 0; s < 2; ++s) {
-        const BattlePokemon& p = pokemon[s];
-        const int idx = chosen[s];
-        if (!p.fainted && idx >= 0 && idx < 4 && !p.moveIds[idx].empty()) {
-            prio[s] = data.Move(p.moveIds[idx]).priority;
-            speed[s] = BoostedStat(data, p, StatSpe);
+        if (c[s].kind == ChoiceKind::Switch && IsValidSwitchChoice(s, c[s].index)) {
+            swaps.push_back({s, c[s].index, BoostedStat(data, Get(s), StatSpe)});
         }
     }
-    // Orden: prioridad y luego velocidad. (Empates exactos de velocidad no se resuelven aqui: M1b)
-    int first = 0, second = 1;
-    if (prio[1] > prio[0] || (prio[1] == prio[0] && speed[1] > speed[0])) {
-        first = 1;
-        second = 0;
+    if (swaps.size() == 2) {
+        const bool swap = swaps[1].speed > swaps[0].speed ||
+                          (swaps[1].speed == swaps[0].speed && rng.Random(2) == 1);
+        if (swap) std::swap(swaps[0], swaps[1]);
     }
-    ResolveAction(first, chosen[first]);
-    if (winner < 0) ResolveAction(second, chosen[second]);
+    for (const Swap& sw : swaps) SwitchIn(sw.side, sw.teamIndex);
+
+    // --- Fase 2: movimientos por prioridad y velocidad (empate: Random(2), 1 -> actua primero el bando 1) ---
+    int prio[2] = {-99, -99};
+    int speed[2] = {-1, -1};
+    bool acts[2] = {false, false};
+    for (int s = 0; s < 2; ++s) {
+        if (c[s].kind != ChoiceKind::Move || !IsValidMoveChoice(s, c[s].index)) continue;
+        if (team[s][active[s]].fainted) continue;
+        acts[s] = true;
+        const BattlePokemon& p = team[s][active[s]];
+        prio[s] = data.Move(p.moveIds[c[s].index]).priority;
+        speed[s] = BoostedStat(data, p, StatSpe);
+    }
+    int order[2] = {0, 1};
+    int n = 0;
+    if (acts[0]) order[n++] = 0;
+    if (acts[1]) order[n++] = 1;
+    if (n == 2) {
+        const int a = order[0];
+        const int b = order[1];
+        bool swap = false;
+        if (prio[b] > prio[a]) swap = true;
+        else if (prio[b] == prio[a]) {
+            if (speed[b] > speed[a]) swap = true;
+            else if (speed[b] == speed[a] && rng.Random(2) == 1) swap = true;
+        }
+        if (swap) std::swap(order[0], order[1]);
+    }
+    for (int k = 0; k < n; ++k) {
+        if (winner >= 0) break;
+        ResolveAction(order[k], c[order[k]].index);
+    }
+
     if (winner < 0) ApplyEndOfTurn();
     turnCount++;
 

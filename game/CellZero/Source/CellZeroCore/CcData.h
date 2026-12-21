@@ -46,6 +46,8 @@ struct MoveData {
     std::string shortDescEn;
     std::string isNonstandard;
     bool isZ = false, isMax = false;
+    int critRatio = 1; // 1 = 1/24, 2 = 1/8, 3 = 1/2, 4 = siempre (tabla gen 7+)
+    int willCrit = -1; // -1 = no definido (tirar), 0 = nunca, 1 = siempre critico (sin tirada)
 
     bool IsDamaging() const { return category == "Physical" || category == "Special"; }
     bool TargetsSelf() const { return target == "self"; }

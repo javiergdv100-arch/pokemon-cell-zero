@@ -141,6 +141,10 @@ CcData LoadCcData(const std::string& dataDir) {
         m.isNonstandard = OptString(o, "isNonstandard");
         if (const Json* z = o.Find("isZ")) m.isZ = z->AsBool();
         if (const Json* mx = o.Find("isMax")) m.isMax = mx->AsBool();
+        m.critRatio = OptInt(o, "critRatio", 1);
+        if (const Json* wc = o.Find("willCrit")) {
+            if (wc->IsBool()) m.willCrit = wc->b ? 1 : 0;
+        }
         data.moves[m.id] = m;
     }
 

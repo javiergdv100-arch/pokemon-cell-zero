@@ -1,7 +1,8 @@
 #pragma once
 
-// Motor de combate CellZeroCore v0 (M1a): estadisticas Gen 9, tipos, dano y turnos
-// individuales basicos (movimientos daninos, estados y boosts; sin habilidades/objetos/clima).
+// Motor de combate CellZeroCore (M1a + M1b): estadisticas Gen 9, tipos, dano, turnos
+// individuales con equipos, cambios, reemplazos, empates de velocidad y criticos con ratio.
+// Sin habilidades/objetos/clima/trampas/sueno/congelacion (M1c+).
 
 #include "CcData.h"
 
@@ -15,7 +16,7 @@ namespace cc {
 
 enum class Status : uint8_t { None = 0, Burn, Paralysis, Poison, BadlyPoisoned };
 
-const char* StatusCode(Status s);            // "brn","par","psn","tox" o "" si None
+const char* StatusCode(Status s);               // "brn","par","psn","tox" o "" si None
 Status StatusFromCode(const std::string& code); // desconocido -> None
 
 // Indices de stat (mismo orden que stats[]/boosts[]/iv[]/ev[])
@@ -32,7 +33,7 @@ struct BattlePokemon {
     std::array<int, 6> ev{0, 0, 0, 0, 0, 0};
 
     // Estado: lo inicializa Battle::Start (stats/hp/pp/boosts/estado). Tras Start, Battle::Mutable(side)
-    // permite fijar estado/PS para cargar una partida o preparar casos de prueba.
+    // permite fijar estado/PS del activo para cargar una partida o preparar casos de prueba.
     int stats[StatCount] = {0, 0, 0, 0, 0, 0};
     int hp = 0;
     int pp[4] = {0, 0, 0, 0};
@@ -79,7 +80,7 @@ int CalcBattleStat(const CcData& data, const SpeciesData& sp, int statIdx, int l
                    const std::string& natureId);
 void InitBattlePokemon(const CcData& data, BattlePokemon& p);
 double TypeEffectiveness(const CcData& data, const std::string& moveType, const std::vector<std::string>& defTypes);
-// stat efectivo con boosts (y paralisis a la mitad en velocidad)
+// stat efectivo: etapas primero y luego paralisis x0.5 en velocidad (como Showdown)
 int BoostedStat(const CcData& data, const BattlePokemon& p, int statIdx);
 // Modificador de Showdown: (value * mod4096 + 2047) / 4096 (mitad hacia abajo)
 int ModifyDamage(int value, int mod4096);
@@ -89,7 +90,7 @@ int CalcDamage(const CcData& data, const BattlePokemon& attacker, const BattlePo
 
 enum class EventType {
     MoveUsed, Miss, Crit, Effectiveness, Damage, StatusApplied, Boost, BoostFailed,
-    StatusDamage, Faint, Winner, TurnEnd, Failed,
+    StatusDamage, Faint, Winner, TurnEnd, Failed, Switched,
 };
 
 struct Event {
@@ -97,38 +98,70 @@ struct Event {
     int side = -1;      // bando afectado (0/1)
     int otherSide = -1;
     std::string moveId;
-    int value = 0;
+    int value = 0;      // daño, etapa, indice de equipo en Switched...
     double mult = 1.0;
     Status status = Status::None;
     std::string stat;
-    std::string text;
+    std::string text;   // motivo de Failed, speciesId en Switched...
 };
 
+// Combate individual con dos equipos (hasta 6 en el juego; aqui cualquier tamano >= 1).
+// Flujo: Start() -> [ChooseMove/ChooseSwitch -> Step()]...
+// - Turno normal: ambos eligen movimiento o cambio voluntario; Step() resuelve cambios (antes que
+//   los movimientos), luego movimientos por prioridad/velocidad (empate: Random(2), 1 -> bando 1)
+//   y por ultimo residuos.
+// - Si el activo de un bando se debilito y le queda banca: NeedsReplacement(side) = true. El
+//   siguiente Step() SOLO requiere ChooseSwitch de los bandos que deban reemplazar (el otro bando
+//   no elige); aplica el cambio, emite Switched y NO cuenta como turno ni gasta tiradas.
+// - Ganador cuando todos los miembros de un equipo estan debilitados.
 class Battle {
 public:
+    Battle(const CcData& data, std::vector<BattlePokemon> team1, std::vector<BattlePokemon> team2, IBattleRng& rng);
+    // Atajo 1v1 (equipos de un solo Pokemon).
     Battle(const CcData& data, BattlePokemon p1, BattlePokemon p2, IBattleRng& rng);
+
     void Start();
     void ChooseMove(int side, int moveIndex);
+    void ChooseSwitch(int side, int teamIndex);
+    bool HasChosen(int side) const;
     bool BothChosen() const;
-    void Step(); // resuelve el turno (los dos movimientos, residuos y fin de turno)
-    const BattlePokemon& Get(int side) const { return pokemon[side]; }
-    // Acceso mutable tras Start para cargar estado guardado o preparar pruebas (no usar a mitad de turno).
-    BattlePokemon& Mutable(int side) { return pokemon[side]; }
+    void Step();
+
+    // Consulta
+    const BattlePokemon& Get(int side) const { return team[side][active[side]]; }
+    // Acceso mutable al activo (tras Start) para cargar estado guardado o preparar pruebas.
+    BattlePokemon& Mutable(int side) { return team[side][active[side]]; }
+    int TeamSize(int side) const { return static_cast<int>(team[side].size()); }
+    const BattlePokemon& TeamMember(int side, int idx) const { return team[side][idx]; }
+    int ActiveIndex(int side) const { return active[side]; }
+    bool NeedsReplacement(int side) const;
     int TurnCount() const { return turnCount; }
     int Winner() const { return winner; } // -1 sin ganador
     const std::vector<Event>& Events() const { return events; }
     const Event* FindEvent(EventType type) const;
 
 private:
+    enum class ChoiceKind : uint8_t { None = 0, Move, Switch };
+    struct Choice {
+        ChoiceKind kind = ChoiceKind::None;
+        int index = -1;
+    };
+
     void Emit(Event e) { events.push_back(std::move(e)); }
+    bool AnyAlive(int side) const;
+    bool IsValidMoveChoice(int side, int moveIndex) const;
+    bool IsValidSwitchChoice(int side, int teamIndex) const;
+    bool IsValidChoice(int side, const Choice& c) const;
+    void SwitchIn(int side, int teamIndex);
     void ResolveAction(int side, int moveIndex);
     bool ApplyStatus(int targetSide, Status st);
     void ApplyEndOfTurn();
     void CheckWinner();
 
     const CcData& data;
-    BattlePokemon pokemon[2];
-    int chosenMove[2] = {-1, -1};
+    std::vector<BattlePokemon> team[2];
+    int active[2] = {0, 0};
+    Choice chosen[2];
     IBattleRng& rng;
     int turnCount = 0;
     int winner = -1;
