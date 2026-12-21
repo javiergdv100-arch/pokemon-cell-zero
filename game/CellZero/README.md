@@ -65,7 +65,7 @@ en el otro monitor, usar el script o moverla cuando ya esté colocada.
 daño y combates individuales con equipos y cambios; RNG inyectable y eventos).
 
 ```powershell
-# Compilar y pasar los tests (54 tests, 506 comprobaciones; usa MSVC via vcvars64)
+# Compilar y pasar los tests (55 tests, 539 comprobaciones; usa MSVC via vcvars64)
 .\game\tools\core_tests\build.ps1
 
 # Sonda de paridad con Showdown real (RNG guionizado): saca los números dorados
@@ -120,7 +120,8 @@ node game\tools\parity\probe.cjs
     `StatEvasion`, −6..+6, se reinician al salir) modifican la tirada como `hitStepAccuracy` de
     Showdown: `boost = clamp(precisión,−6,6) − clamp(evasión,−6,6)` y de nuevo a −6..+6;
     `trunc(acc × (3+boost)/3)` o `trunc(acc × 3/(3−boost))`; `ignoreEvasion` (Sacred Sword, Chip Away,
-    Darkest Lariat, NiHiLight) ignora la evasión del rival; Toxic usado por un Pokémon de tipo Veneno
+    Darkest Lariat, NiHiLight) ignora la evasión del rival e `ignoreDefensive` (los mismos cuatro)
+    ignora las etapas de Def/SpD del objetivo; Toxic usado por un Pokémon de tipo Veneno
     y los movimientos de estado con objetivo propio aciertan sin tirada; en los movimientos con
     `multiaccuracy` (Population Bomb 10 golpes, Triple Kick 10/20/30 BP, Triple Axel 20/40/60) el
     primer golpe usa esa fórmula y los siguientes la tabla multiplicativa de Showdown (4/3, 5/3, 2,
@@ -135,7 +136,8 @@ node game\tools\parity\probe.cjs
     Electro Ball `floor(Vel usuario/Vel rival)` → 40/60/80/120/150; Acrobatics ×2 sin objeto (en v0
     nadie lleva objeto: siempre 110 BP); Punishment `60 + 20×` etapas positivas del rival (tope 200);
     Last Respects `50 + 50×` aliados debilitados; Rage Fist `50 + 50×` veces golpeado (`timesAttacked`,
-    una por golpe recibido; persiste al cambiar como en Showdown 0.11.11, tope 350); los 27
+    una por golpe recibido, también de daño fijo; persiste al cambiar como en Showdown 0.11.11, tope
+    350); los 27
     movimientos dañinos con `basePower: 0` aún sin soporte (Beat Up, Spit Up, Trump Card,
     Return/Frustration, OHKO, Counter/Mirror Coat, Endeavor, Super Fang…) fallan con `Failed "nobp"`
     tras la precisión y sin crítico ni tirada de daño.
@@ -150,7 +152,8 @@ node game\tools\parity\probe.cjs
   Heavy Slam pequeño 213; Stored Power con Danza Espada 202 y con Coil (precisión cuenta) 193; Power
   Trip 171; Eruption 150/175→128 BP→190; Dragon Energy 150/175→128 BP→190; Water Spout→183; Hard
   Press 185/235→78 BP→143; Sand Attack→Tackle con 75 de precisión (raw 74 acierta / 75 falla); Double
-  Team (+1 evasión)→Tackle 75; Sacred Sword ignora evasión (raw 99 acierta); Toxic de Ekans (Veneno)
+  Team (+1 evasión)→Tackle 75; Sacred Sword ignora evasión (raw 99 acierta) e ignora la Def +1 de
+  Coil (Mew 157); Toxic de Ekans (Veneno)
   sin tirada vs Mew con tirada; Triple Kick 3 golpes→167 y fallo en el 2.º→223; Triple Axel con +1
   evasión: golpe 2 con 67,5 acierta con raw 67→149; Population Bomb 10 golpes→125 y fallo en el 3.º→213;
   Hex 65 BP→130 (quemado 130 BP→89); Infernal Parade 60→132 (quemado 120→92); Smelling Salts 140→60 y
@@ -168,7 +171,9 @@ node game\tools\parity\probe.cjs
   arriba; efectos `onHit`/`onTry` no implementados (salvo curar/despertar de Smelling Salts/Wake-Up
   Slap; p. ej. Clangorous Soul no pierde PS, Dream Eater no exige rival dormido), efectos de
   secundarios con `volatileStatus` distinto de confusión/flinch (Protección, Sustituto, Trampa…),
-  `secondaries[]` con `onHit` propio, otros `onBasePower`/condiciones no listados, modificadores de
+  `secondaries[]` con `onHit` propio, otros `onBasePower`/condiciones no listados, eventos de
+  presentación de curación de estado (despertares, descongelaciones y curaciones de Smelling
+  Salts/Wake-Up Slap no emiten evento propio), modificadores de
   peso por habilidad/objeto, ni el reinicio de etapa de tóxico al salir está validado contra Showdown;
   drenaje y retroceso no se aplican si el golpe decide el combate (regla del plan M1c; Showdown sí
   los aplica).

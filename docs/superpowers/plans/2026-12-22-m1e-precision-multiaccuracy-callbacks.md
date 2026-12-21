@@ -43,18 +43,32 @@
 
 ## As-built
 
-- **Datos:** `build_data.mjs` exporta `multiaccuracy` (populationbomb, triplekick, tripleaxel) e
-  `ignoreEvasion` (chipaway, darkestlariat, nihillight, sacredsword); `check_data.mjs` lo valida y
-  regenera `Data/`. `CcData`: `MoveData.multiaccuracy/ignoreEvasion`; `BattlePokemon.timesAttacked`
-  (se inicializa a 0 en `InitBattlePokemon`, no se reinicia al cambiar).
+- **Datos:** `build_data.mjs` exporta `multiaccuracy` (populationbomb, triplekick, tripleaxel),
+  `ignoreEvasion` e `ignoreDefensive` (chipaway, darkestlariat, nihillight, sacredsword);
+  `check_data.mjs` lo valida y regenera `Data/`. `CcData`: `MoveData.multiaccuracy/ignoreEvasion/
+  ignoreDefensive`; `BattlePokemon.timesAttacked` (se inicializa a 0 en `InitBattlePokemon`, no se
+  reinicia al cambiar).
 - **Motor:** `AccuracyAfterStages` + `MultiAccuracyPerHit`; precisión común con `ignoreEvasion`,
   Toxic de Veneno y autoestados sin tirada; bucle de golpes con precisión por golpe (golpes 2+),
   `EffectiveBasePower(..., hitNumber, faintedAllies)` dentro del bucle, `def.timesAttacked++` por
-  golpe y `onHit` de Wake-Up Slap/Smelling Salts; `CalcDamage` ignora la quemadura en Facade;
-  callbacks nuevos en `EffectiveBasePower`.
-- **Pruebas:** 54 tests, 506 comprobaciones, 0 fallos (rojo previo: 46 fallos). Test
+  golpe (también en el camino de daño fijo) y `onHit` de Wake-Up Slap/Smelling Salts; `CalcDamage`
+  ignora la quemadura en Facade y las etapas de Def/SpD con `ignoreDefensive`; callbacks nuevos en
+  `EffectiveBasePower`.
+- **Pruebas:** 55 tests, 539 comprobaciones, 0 fallos (rojo previo: 46 fallos). Test
   `unsupported_zero_bp_moves` pasa a usar Beat Up (Gyro Ball ya está soportado); el escenario
   `gyro_ball_cap` se ajustó a dos Agility (Mew +4 Vel = 360 → 181 BP → tope 150 → Mew 113).
+- **Revisión final (1 Important + 3 Minor):**
+  - Important: `timesAttacked` no subía con daño fijo (Seismic Toss/Night Shade/Dragon Rage/Sonic
+    Boom). Corregido con sonda `seismic_toss_rage_fist` (Mew 93) y test; se añaden además
+    `rage_fist_cap` (8 golpes → tope 350 → Mew 0), persistencia de `timesAttacked` al cambiar (test
+    de motor, Showdown 0.11.11 no lo reinicia), `punishment_cap` (200 BP con 8 etapas → Mew 93 por
+    la Def +2), `smelling_salts_plain` (111) y `wake_up_slap_plain` (127), y casos de velocidad 0
+    en Gyro Ball (1 BP → Mew 174) y Electro Ball (40 BP → Snorlax 220).
+  - Minor: `ignoreDefensive` implementado (mismos 4 movimientos; sonda
+    `ignore_defensive_sacred_sword` → Mew 157) y documentado; sin evento `StatusCured` todavía
+    (diferido, documentado en README); `ScriptedRng` cuenta overdraws (`Overdraws()`; `Empty()` exige
+    cola vacía y 0 overdraws), lo que destapó que `status_immunities` tenía la cola cortada (faltaba
+    la tirada de daño de Scratch; corregido a `{0,0,23,15,0}`).
 - **Pendiente/fuera:** callbacks de estado de turno/multi-turno, felicidad, terreno/clima,
-  `onHit`/`onTry` no listados, `volatileStatus` no soportados, habilidades/objetos/clima/trampas,
-  Mega/Tera/Z/Dinamax, dobles y envoltorio Unreal.
+  `onHit`/`onTry` no listados, evento `StatusCured`, `volatileStatus` no soportados,
+  habilidades/objetos/clima/trampas, Mega/Tera/Z/Dinamax, dobles y envoltorio Unreal.

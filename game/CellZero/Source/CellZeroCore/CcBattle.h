@@ -75,11 +75,13 @@ class ScriptedRng : public IBattleRng {
 public:
     explicit ScriptedRng(std::vector<int> values);
     int Random(int from, int to = -1) override;
-    bool Empty() const { return queue.empty(); }
+    bool Empty() const { return queue.empty() && overdraws == 0; }
     size_t Remaining() const { return queue.size(); }
+    int Overdraws() const { return overdraws; }
 
 private:
     std::deque<int> queue;
+    int overdraws = 0; // llamadas cuando la cola ya estaba vacia (se devuelve 0, pero Empty() pasa a false)
 };
 
 // --- Calculos ---

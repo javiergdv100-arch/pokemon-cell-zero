@@ -582,6 +582,51 @@ const SCENARIOS = {
     { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15, 23, 15] },
     { choices: [["p1", "move 2"], ["p2", "move 2"]], queue: [0, 23, 15] },
   ]],
+  // Revision M1e: dano fijo tambien suma timesAttacked (Rage Fist 100 BP tras Seismic Toss)
+  seismic_toss_rage_fist: [{
+    p1: [{ species: "Snorlax", level: 50, moves: ["splash", "ragefist"] }],
+    p2: [{ species: "Mew", level: 50, moves: ["seismictoss", "splash"] }],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0] },
+    { choices: [["p1", "move 2"], ["p2", "move 2"]], queue: [0, 23, 15] },
+  ]],
+  // ignoreDefensive: Sacred Sword ignora las etapas de Def del objetivo (Mew +1 Def con Coil)
+  ignore_defensive_sacred_sword: [{
+    p1: [{ species: "Snorlax", level: 50, moves: ["splash", "sacredsword"] }],
+    p2: [{ species: "Mew", level: 50, moves: ["coil", "splash"] }],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 2"], ["p2", "move 2"]], queue: [0, 23, 15] },
+  ]],
+  // Topes: Rage Fist 350 (Snorlax L100 recibe 4 Double Kick = 8 golpes) y Punishment 200 (Mew con 8 etapas positivas)
+  rage_fist_cap: [{
+    p1: [{ species: "Snorlax", level: 100, moves: ["splash", "ragefist"] }],
+    p2: [{ species: "Mew", level: 50, moves: ["doublekick", "splash"] }],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15, 23, 15] },
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15, 23, 15] },
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15, 23, 15] },
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15, 23, 15] },
+    { choices: [["p1", "move 2"], ["p2", "move 2"]], queue: [0, 23, 15] },
+  ]],
+  punishment_cap: [{
+    p1: [{ species: "Snorlax", level: 50, moves: ["splash", "punishment"] }],
+    p2: [{ species: "Mew", level: 50, moves: ["coil", "swordsdance", "splash"] }],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 1"], ["p2", "move 2"]], queue: [] },
+    { choices: [["p1", "move 2"], ["p2", "move 3"]], queue: [0, 23, 15] },
+  ]],
+  // Sin estado: Smelling Salts 70 BP y Wake-Up Slap 70 BP
+  smelling_salts_plain: [{
+    p1: [{ species: "Snorlax", level: 50, moves: ["smellingsalts"] }],
+    p2: [{ species: "Blastoise", level: 50, moves: ["splash"] }],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] }]],
+  wake_up_slap_plain: [{
+    p1: [{ species: "Mew", level: 50, moves: ["wakeupslap"] }],
+    p2: [{ species: "Blastoise", level: 50, moves: ["splash"] }],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] }]],
 };
 
 if (require.main === module) {

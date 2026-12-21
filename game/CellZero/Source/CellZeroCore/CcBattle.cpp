@@ -66,6 +66,8 @@ int ScriptedRng::Random(int from, int to) {
     if (!queue.empty()) {
         raw = queue.front();
         queue.pop_front();
+    } else {
+        ++overdraws;
     }
     if (to < 0) {
         if (from <= 1) return 0;
@@ -156,7 +158,9 @@ int CalcDamage(const CcData& data, const BattlePokemon& attacker, const BattlePo
     if (!move.IsDamaging()) return 0;
     const bool physical = (move.category == "Physical");
     int A = BoostedStat(data, attacker, physical ? StatAtk : StatSpa);
-    int D = BoostedStat(data, defender, physical ? StatDef : StatSpd);
+    const int defStatIdx = physical ? StatDef : StatSpd;
+    // ignoreDefensive (Sacred Sword, Chip Away, Darkest Lariat, NiHiLight): Def/SpD del defensor sin etapas.
+    int D = move.ignoreDefensive ? defender.stats[defStatIdx] : BoostedStat(data, defender, defStatIdx);
     if (A < 1) A = 1;
     if (D < 1) D = 1;
 
@@ -759,6 +763,8 @@ void Battle::ResolveAction(int side, int idx) {
             fd.moveId = mv.id;
             fd.value = dmg;
             Emit(fd);
+            // El dano fijo tambien cuenta como golpe recibido para Rage Fist (Showdown hitStepMoveHitLoop).
+            def.timesAttacked++;
             if (def.hp == 0) {
                 def.fainted = true;
                 Event f;

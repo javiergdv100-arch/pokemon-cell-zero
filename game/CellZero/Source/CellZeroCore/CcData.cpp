@@ -121,6 +121,7 @@ CcData LoadCcData(const std::string& dataDir) {
         }
         if (const Json* ma = o.Find("multiaccuracy")) m.multiaccuracy = ma->AsBool();
         if (const Json* ie = o.Find("ignoreEvasion")) m.ignoreEvasion = ie->AsBool();
+        if (const Json* idf = o.Find("ignoreDefensive")) m.ignoreDefensive = idf->AsBool();
         if (const Json* acc = o.Find("accuracy")) {
             if (acc->IsNumber()) {
                 m.hasAccuracy = true;

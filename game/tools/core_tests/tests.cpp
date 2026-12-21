@@ -494,8 +494,9 @@ TEST(residual_order_and_winner) {
 TEST(status_immunities) {
     CcData& d = D();
     // Onda Trueno a un Electrico: pasa el tipo, pero Electrico no se paraliza
+    // (cola: empate Random(2)=0, precision de TW=0, Scratch: precision 23, critico 15, dano 0)
     {
-        ScriptedRng rng({0, 0, 23, 15});
+        ScriptedRng rng({0, 0, 23, 15, 0});
         Battle b(d, Mon("pikachu", 50, {"thunderwave"}), Mon("pikachu", 50, {"scratch"}), rng);
         b.Start();
         b.ChooseMove(0, 0);
@@ -1657,6 +1658,23 @@ TEST(accuracy_stages) {
         CHECK(b.Get(1).hp == 157);
         CHECK(rng.Empty());
     }
+    // Sonda ignore_defensive_sacred_sword: Mew Coil (+1 Def); Sacred Sword (ignoreDefensive) ignora las etapas de Def -> Mew 157.
+    {
+        ScriptedRng rng({0, 23, 15});
+        Battle b(d, std::vector<BattlePokemon>{Mon("snorlax", 50, {"splash", "sacredsword"})},
+                 std::vector<BattlePokemon>{Mon("mew", 50, {"coil", "splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).boosts[StatDef] == 1);
+        b.ChooseMove(0, 1);
+        b.ChooseMove(1, 1);
+        b.Step();
+        CHECK(b.Get(1).hp == 157);
+        CHECK(b.Get(1).boosts[StatDef] == 1);
+        CHECK(rng.Empty());
+    }
 }
 
 TEST(accuracy_special_cases) {
@@ -1880,6 +1898,29 @@ TEST(callback_status_bp) {
         CHECK(snorlaxActed);
         CHECK(rng.Empty());
     }
+    // Sondas smelling_salts_plain / wake_up_slap_plain: sin el estado que dobla, 70 BP -> Blastoise 111 (con STAB) / 127.
+    {
+        ScriptedRng rng({0, 23, 15});
+        Battle b(d, std::vector<BattlePokemon>{Mon("snorlax", 50, {"smellingsalts"})},
+                 std::vector<BattlePokemon>{Mon("blastoise", 50, {"splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).hp == 111);
+        CHECK(rng.Empty());
+    }
+    {
+        ScriptedRng rng({0, 23, 15});
+        Battle b(d, std::vector<BattlePokemon>{Mon("mew", 50, {"wakeupslap"})},
+                 std::vector<BattlePokemon>{Mon("blastoise", 50, {"splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).hp == 127);
+        CHECK(rng.Empty());
+    }
     // Sonda facade_plain / facade_burn: Facade 70 BP sano (Mew 132) y 140 BP quemado ignorando la quemadura (Mew 90, Snorlax 207).
     {
         ScriptedRng rng({0, 23, 15});
@@ -2062,6 +2103,57 @@ TEST(callback_hp_speed_boost_bp) {
         CHECK(b.Get(0).hp == 93);
         CHECK(rng.Empty());
     }
+    // Sonda punishment_cap: Mew con 8 etapas positivas (2 Coil + Swords Dance: Atk 4, Def 2, Precision 2) -> Punishment 200 BP (tope),
+    // pero la Def +2 de Mew sigue aplicando -> Mew 93.
+    {
+        ScriptedRng rng({0, 23, 15});
+        Battle b(d, std::vector<BattlePokemon>{Mon("snorlax", 50, {"splash", "punishment"})},
+                 std::vector<BattlePokemon>{Mon("mew", 50, {"coil", "swordsdance", "splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 1);
+        b.Step();
+        CHECK(b.Get(1).boosts[StatAtk] == 4);
+        CHECK(b.Get(1).boosts[StatDef] == 2);
+        CHECK(b.Get(1).boosts[StatAccuracy] == 2);
+        b.ChooseMove(0, 1);
+        b.ChooseMove(1, 2);
+        b.Step();
+        CHECK(b.Get(1).hp == 93);
+        CHECK(rng.Empty());
+    }
+    // Gyro Ball con velocidad del usuario 0: Showdown (!isFinite -> power 1) => 1 BP -> Mew 174.
+    {
+        ScriptedRng rng({0, 23, 15});
+        Battle b(d, std::vector<BattlePokemon>{Mon("snorlax", 50, {"gyroball"})},
+                 std::vector<BattlePokemon>{Mon("mew", 50, {"splash"})}, rng);
+        b.Start();
+        b.Mutable(0).stats[StatSpe] = 0;
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).hp == 174);
+        CHECK(rng.Empty());
+    }
+    // Electro Ball con velocidad del objetivo 0: ratio Infinity -> 0 => 40 BP -> Snorlax 220.
+    {
+        ScriptedRng rng({0, 23, 15});
+        Battle b(d, std::vector<BattlePokemon>{Mon("mew", 50, {"electroball"})},
+                 std::vector<BattlePokemon>{Mon("snorlax", 50, {"splash"})}, rng);
+        b.Start();
+        b.Mutable(1).stats[StatSpe] = 0;
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).hp == 220);
+        CHECK(rng.Empty());
+    }
     // Sonda rage_fist_base: sin golpes recibidos 50 BP -> Blastoise 134.
     {
         ScriptedRng rng({0, 23, 15});
@@ -2085,6 +2177,78 @@ TEST(callback_hp_speed_boost_bp) {
         b.Step();
         CHECK(b.Get(0).hp == 167);
         CHECK(b.Get(0).timesAttacked == 2);
+        b.ChooseMove(0, 1);
+        b.ChooseMove(1, 1);
+        b.Step();
+        CHECK(b.Get(1).hp == 51);
+        CHECK(rng.Empty());
+    }
+}
+
+TEST(rage_fist_fixed_damage_and_caps) {
+    CcData& d = D();
+    // Sonda seismic_toss_rage_fist: Seismic Toss (dano fijo) tambien suma timesAttacked -> Rage Fist 100 BP -> Mew 93.
+    {
+        ScriptedRng rng({0, 0, 23, 15});
+        Battle b(d, std::vector<BattlePokemon>{Mon("snorlax", 50, {"splash", "ragefist"})},
+                 std::vector<BattlePokemon>{Mon("mew", 50, {"seismictoss", "splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(0).hp == 185);
+        CHECK(b.Get(0).timesAttacked == 1);
+        b.ChooseMove(0, 1);
+        b.ChooseMove(1, 1);
+        b.Step();
+        CHECK(b.Get(1).hp == 93);
+        CHECK(rng.Empty());
+    }
+    // Sonda rage_fist_cap: Snorlax L100 recibe 4 Double Kick (8 golpes, timesAttacked 8) -> Rage Fist tope 350 BP -> Mew 0.
+    {
+        std::vector<int> q;
+        for (int i = 0; i < 4; ++i) {
+            q.push_back(0); q.push_back(23); q.push_back(15); q.push_back(23); q.push_back(15);
+        }
+        q.push_back(0); q.push_back(23); q.push_back(15);
+        ScriptedRng rng(q);
+        Battle b(d, std::vector<BattlePokemon>{Mon("snorlax", 100, {"splash", "ragefist"})},
+                 std::vector<BattlePokemon>{Mon("mew", 50, {"doublekick", "splash"})}, rng);
+        b.Start();
+        for (int i = 0; i < 4; ++i) {
+            b.ChooseMove(0, 0);
+            b.ChooseMove(1, 0);
+            b.Step();
+        }
+        CHECK(b.Get(0).hp == 317);
+        CHECK(b.Get(0).timesAttacked == 8);
+        b.ChooseMove(0, 1);
+        b.ChooseMove(1, 1);
+        b.Step();
+        CHECK(b.Get(1).hp == 0);
+        CHECK(b.Winner() == 0);
+        CHECK(rng.Empty());
+    }
+    // timesAttacked persiste al cambiar (Showdown 0.11.11 no lo reinicia): Snorlax sale, vuelve y Rage Fist sigue a 150 BP -> Mew 51.
+    {
+        ScriptedRng rng({0, 23, 15, 23, 15, 0, 23, 15});
+        Battle b(d, std::vector<BattlePokemon>{Mon("snorlax", 50, {"splash", "ragefist"}), Mon("pikachu", 50, {"splash"})},
+                 std::vector<BattlePokemon>{Mon("mew", 50, {"doublekick", "splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(0).hp == 167);
+        CHECK(b.Get(0).timesAttacked == 2);
+        b.ChooseSwitch(0, 1);
+        b.ChooseMove(1, 1);
+        b.Step();
+        CHECK(b.ActiveIndex(0) == 1);
+        CHECK(b.TeamMember(0, 0).timesAttacked == 2);
+        b.ChooseSwitch(0, 0);
+        b.ChooseMove(1, 1);
+        b.Step();
+        CHECK(b.ActiveIndex(0) == 0);
         b.ChooseMove(0, 1);
         b.ChooseMove(1, 1);
         b.Step();
