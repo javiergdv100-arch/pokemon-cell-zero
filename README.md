@@ -34,7 +34,7 @@ Aquí vamos subiendo todo lo que creamos para el juego: modelos, materiales, spr
 
 ![Logo animado de Pokémon Cell Zero](docs/logo_animado.gif)
 
-*Logo animado (GIF, 36 fotogramas en bucle): el modelo girando 360°. También en `docs/logo_animado.gif`, `models/logo/renders/logo_animado.gif` y en el Escritorio (`logo_pokemon_cell_zero.gif`).*
+*Logo animado (GIF, 48 fotogramas en bucle, SIN giro): el logo fijo con los materiales y la iluminación animados — luces de color orbitando, emisión de los cristales respirando, núcleo latiendo, chispas parpadeando y fragmentos flotando. También en `docs/logo_animado.gif`, `models/logo/renders/logo_animado.gif` y en el Escritorio (`logo_pokemon_cell_zero.gif`).*
 
 ![Boceto del logo](docs/boceto_logo.png)
 
@@ -43,7 +43,7 @@ Emblema de cristal hecho en Blender con materiales procedurales (sin imágenes) 
 - **Diseño:** racimo vertical de cristales en punta sobre fondo gris oscuro (sin halo de agua): 8 puntas grandes al fondo (turquesa arriba, zafiro/azul profundo abajo y derecha, esmeralda y menta a la izquierda), segunda corona de 8 cristales girada 22,5°, 15 astillas medianas que rompen la silueta, corona frontal de 8 cristales, estrella interior, núcleo blanco-verde con destellos en cruz, 40 chispas y 9 fragmentos flotantes.
 - **Materiales:** Glass + Emission mezclados por fresnel (aristas encendidas), grietas finas Voronoi, *Starry* (Voronoi F1) para el polvo de estrellas del zafiro, rampas de color por radio, variación de paleta con ruido 3D y grano de escarcha (bump); núcleo y chispas emisivos; luces de estudio clave/relleno/contra + luces de color verde y azul; Bloom en el compositor.
 - **Boceto inicial:** `boceto.py` → `renders/boceto.png` (esquema 2D de la primera idea: 8 rombos, corona interior girada 22.5°, núcleo, halo y gotas).
-- **Salidas:** `renders/logo_2048.png`, `renders/logo_transparent.png` (fondo transparente), `renders/logo_animado.gif` (giro 360°: `render_anim.py`), `logo.glb`; copias para web en `docs/logo.png` (512), `docs/logo_1024.png`, `docs/logo_256.png`, `docs/logo_animado.gif`.
+- **Salidas:** `renders/logo_2048.png`, `renders/logo_transparent.png` (fondo transparente), `renders/logo_animado.gif` (materiales y luces animados, sin giro: `render_anim.py`), `logo.glb`; copias para web en `docs/logo.png` (512), `docs/logo_1024.png`, `docs/logo_256.png`, `docs/logo_animado.gif`.
 
 Regenerar:
 
