@@ -25,8 +25,14 @@ struct SpeciesData {
 
 struct SecondaryData {
     int chance = 0;
-    std::string status; // "par","brn","psn","tox","slp","frz" o ""
-    bool HasEffect() const { return chance > 0 && !status.empty(); }
+    std::string status;         // "par","brn","psn","tox","slp","frz" o ""
+    std::string volatileStatus; // "flinch","confusion",...
+    std::map<std::string, int> boosts;     // etapas al objetivo
+    std::map<std::string, int> selfBoosts; // etapas al usuario
+    bool HasEffect() const {
+        return chance > 0 &&
+               (!status.empty() || !volatileStatus.empty() || !boosts.empty() || !selfBoosts.empty());
+    }
 };
 
 struct MoveData {
@@ -41,7 +47,12 @@ struct MoveData {
     bool ignoreImmunity = false; // true: ignora inmunidad de tipo (por defecto en movimientos de estado salvo Onda Trueno)
     std::vector<std::string> ignoreImmunityTypes; // tipos cuya inmunidad ignora (p. ej. "ground" en Thousand Arrows)
     std::string status; // estado primario que aplica ("brn","par","psn","tox","slp","frz") o ""
+    std::string volatileStatus; // volatil primario que aplica (p. ej. "confusion") o ""
     std::map<std::string, int> boosts; // atk/def/spa/spd/spe/accuracy/evasion -> etapas
+    std::map<std::string, int> selfBoosts; // move.self.boosts (al usuario tras golpear; p. ej. Close Combat, Overheat)
+    int healNum = 0, healDen = 1;      // heal [num, den] (Recover...) o 0 si no cura
+    int fixedDamage = -1;              // -1 no; -2 = nivel del usuario (Seismic Toss); >=0 valor fijo (Dragon Rage)
+    bool defrost = false;              // flags.defrost (Scald, Flame Wheel...): puede usarse congelado y lo cura
     SecondaryData secondary;
     std::string shortDescEn;
     std::string isNonstandard;
