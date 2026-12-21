@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Portada · Pokémon Cell Zero</title>
+<link rel="stylesheet" href="pc.css">
+<style>
+  html, body { margin: 0; background: #040c09; }
+  .cover {
+    position: relative;
+    width: 1280px;
+    height: 640px;
+    overflow: hidden;
+    color: #e9f3d2;
+    font-family: var(--font-mono);
+    background: radial-gradient(85% 95% at 76% 42%, #1b4d3a 0%, #0d2b21 36%, #071712 66%, #040c09 100%);
+  }
+  .cover::before {
+    content: "";
+    position: absolute; inset: 0;
+    background-image:
+      linear-gradient(rgba(160, 255, 190, .05) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(160, 255, 190, .05) 1px, transparent 1px);
+    background-size: 32px 32px;
+    mask-image: linear-gradient(180deg, rgba(0, 0, 0, .95), rgba(0, 0, 0, .18));
+    -webkit-mask-image: linear-gradient(180deg, rgba(0, 0, 0, .95), rgba(0, 0, 0, .18));
+  }
+  #stars, #hills { position: absolute; inset: 0; pointer-events: none; }
+  #hills { top: auto; height: 150px; }
+  .glow {
+    position: absolute;
+    right: 210px; top: 60px;
+    width: 660px; height: 560px;
+    background: radial-gradient(closest-side, rgba(130, 235, 130, .30), rgba(130, 235, 130, 0) 72%);
+    filter: blur(8px);
+    pointer-events: none;
+  }
+  .left { position: absolute; left: 56px; top: 56px; width: 560px; }
+  .kicker {
+    font-size: 14px;
+    letter-spacing: 5.5px;
+    color: #8fd35a;
+    font-weight: 700;
+    margin-bottom: 24px;
+  }
+  .kicker b { color: #e6f7b0; }
+  canvas.logo { display: block; image-rendering: pixelated; filter: drop-shadow(0 0 18px rgba(150, 240, 110, .14)); }
+  #logoMon { margin-left: -4px; margin-bottom: 14px; }
+  #logoTitle { margin-left: -6px; }
+  .tagline {
+    margin-top: 28px;
+    font-size: 17px;
+    line-height: 1.6;
+    color: #cfe3bd;
+    letter-spacing: .3px;
+    max-width: 500px;
+  }
+  .tagline b { color: #f2ffd9; }
+  .chips { display: flex; gap: 10px; margin-top: 26px; flex-wrap: wrap; }
+  .chip {
+    font-size: 12px;
+    letter-spacing: 1.6px;
+    font-weight: 700;
+    padding: 7px 11px;
+    border: 1px solid #3f6b45;
+    border-radius: 6px;
+    color: #c9eea0;
+    background: rgba(10, 30, 22, .55);
+  }
+  .foot {
+    position: absolute;
+    left: 56px;
+    bottom: 34px;
+    font-size: 12.5px;
+    letter-spacing: 1.6px;
+    color: #7fa375;
+  }
+  .foot b { color: #b9e455; }
+  .badge-v {
+    position: absolute;
+    right: 26px; top: 22px;
+    font-size: 12px;
+    letter-spacing: 2px;
+    color: #9ccf7c;
+    border: 1px solid #35603f;
+    padding: 6px 10px;
+    border-radius: 6px;
+    background: rgba(5, 18, 12, .6);
+    font-weight: 700;
+  }
+  .right {
+    position: absolute;
+    right: 26px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 640px;
+    height: 486px;
+  }
+  .right .scaler { transform: scale(.635); transform-origin: top left; width: 980px; }
+  /* el ordenador en modo portada: sin OSD ni pie de foto */
+  .cover-mode .crt-osd, .cover-mode .crt-caption { display: none !important; }
+  .cover-mode .crt-content img#scr-img { display: block; padding: 3%; }
+  .cover-mode .crt-content img#scr-img { animation: none; }
+</style>
+</head>
+<body>
+<div class="cover" id="cover">
+  <div id="stars"></div>
+  <div id="hills"></div>
+  <div class="glow"></div>
+
+  <div class="left">
+    <div class="kicker">FAN GAME · <b>2.5D</b> · PIXEL ART · LOW POLY</div>
+    <canvas id="logoMon" class="logo"></canvas>
+    <canvas id="logoTitle" class="logo"></canvas>
+    <div class="tagline">Hierba alta <b>low-poly</b> con Geometry Nodes y texturas pixel <b>procedurales</b> de Blender, sprites clásicos y un mundo por construir.</div>
+    <div class="chips">
+      <span class="chip">BLENDER 5.2</span>
+      <span class="chip">GEOMETRY NODES</span>
+      <span class="chip">PIXEL ART</span>
+      <span class="chip">LOW POLY</span>
+    </div>
+  </div>
+
+  <div class="right">
+    <div class="scaler"><div id="pc-mount"></div></div>
+  </div>
+
+  <div class="foot">github.com/<b>javiergdv100-arch</b>/pokemon-cell-zero</div>
+  <div class="badge-v">v0.1.0</div>
+</div>
+
+<script src="pc.js"></script>
+<script>
+(function () {
+  // ----- estrellas pixel -----
+  var stars = document.getElementById("stars");
+  var seed = 7;
+  function rnd() { seed = (seed * 1664525 + 1013904223) % 4294967296; return seed / 4294967296; }
+  for (var i = 0; i < 80; i++) {
+    var s = document.createElement("div");
+    var sz = rnd() < 0.2 ? 4 : 2;
+    s.style.cssText = "position:absolute;left:" + Math.round(rnd() * 1270) + "px;top:" + Math.round(rnd() * 520) + "px;" +
+      "width:" + sz + "px;height:" + sz + "px;background:" + (rnd() < 0.25 ? "#e2f78f" : "#9fe07a") + ";opacity:" + (0.18 + rnd() * 0.5).toFixed(2) + ";";
+    stars.appendChild(s);
+  }
+
+  // ----- colinas pixel -----
+  var hills = document.getElementById("hills");
+  var cols = 64, colW = 1280 / cols;
+  for (var c = 0; c < cols; c++) {
+    var hgt = 26 + 24 * Math.sin(c * 0.28) + 16 * Math.sin(c * 0.09 + 1.7);
+    hgt = Math.max(10, Math.round(hgt / 10) * 10);
+    var d = document.createElement("div");
+    d.style.cssText = "position:absolute;bottom:0;left:" + Math.floor(c * colW) + "px;width:" + (Math.ceil(colW) + 1) + "px;height:" + hgt + "px;" +
+      "background:linear-gradient(180deg,#0c2b22 0%,#071813 100%);" +
+      (c % 3 === 0 ? "box-shadow:inset 0 10px 0 rgba(90,190,120,.08);" : "");
+    hills.appendChild(d);
+  }
+
+  // ----- logos pixel (texto rasterizado a bloques) -----
+  function pixelText(canvas, text, o) {
+    var px = o.px, block = o.block;
+    var font = o.weight + " " + px + 'px "Arial Black", "Segoe UI Black", Impact, Arial, sans-serif';
+    var tmp = document.createElement("canvas").getContext("2d");
+    tmp.font = font;
+    var wpx = Math.ceil(tmp.measureText(text).width) + 4;
+    var hpx = Math.ceil(px * 1.12);
+    var sw = Math.ceil(wpx / block), sh = Math.ceil(hpx / block);
+    var small = document.createElement("canvas");
+    small.width = sw; small.height = sh;
+    var s = small.getContext("2d");
+    s.scale(1 / block, 1 / block);
+    s.font = font;
+    s.textBaseline = "top";
+    s.fillStyle = "#fff";
+    s.fillText(text, 2, px * 0.02);
+    var data = s.getImageData(0, 0, sw, sh).data;
+    canvas.width = sw * block;
+    canvas.height = sh * block;
+    var out = canvas.getContext("2d");
+    function on(x, y) {
+      if (x < 0 || y < 0 || x >= sw || y >= sh) return false;
+      return data[(y * sw + x) * 4 + 3] > 105;
+    }
+    // sombra
+    for (var y = 0; y < sh; y++) for (var x = 0; x < sw; x++) if (on(x, y)) {
+      out.fillStyle = o.shadow || "#03100b";
+      out.fillRect((x + 1) * block, (y + 1) * block, block, block);
+    }
+    // relleno
+    for (var y2 = 0; y2 < sh; y2++) for (var x2 = 0; x2 < sw; x2++) if (on(x2, y2)) {
+      var col = typeof o.color === "function" ? o.color(x2, y2, sw, sh) : o.color;
+      out.fillStyle = col;
+      out.fillRect(x2 * block, y2 * block, block, block);
+    }
+  }
+
+  pixelText(document.getElementById("logoMon"), "POKÉMON", {
+    px: 80, block: 5, weight: 900, color: "#dff58c", shadow: "#1b3a14"
+  });
+  pixelText(document.getElementById("logoTitle"), "CELL ZERO", {
+    px: 90, block: 6, weight: 900,
+    color: function (x, y, sw, sh) {
+      var t = x / sw;
+      // CELL en crema, ZERO en verde
+      var sep = 0.455;
+      if (t < sep) return "#f3f7e2";
+      if (t < sep + 0.02) return "#9ad24a";
+      return (y < 3) ? "#d7f78a" : "#b9e455";
+    },
+    shadow: "#03100b"
+  });
+
+  // ----- ordenador -----
+  PCZero.mount(document.getElementById("pc-mount"), { cover: true, src: "../models/hierba/renders/04_campo_25d.png" });
+})();
+</script>
+</body>
+</html>
