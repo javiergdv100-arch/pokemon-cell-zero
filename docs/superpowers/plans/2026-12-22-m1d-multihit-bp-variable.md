@@ -59,14 +59,18 @@
   tirada de precisión (fuera de M1d).
 - **Potencia variable:** `EffectiveBasePower` por id (Low Kick/Grass Knot con `weighthg`; Heavy
   Slam/Heat Crash con ratio de `weighthg`; Stored Power/Power Trip con etapas positivas 1..7;
-  Eruption/Water Spout `floor(150×hp/maxhp)` mín 1; Hard Press fórmula exacta de Showdown). El resto
-  de movimientos dañinos con `basePower: 0` no soportados (Gyro Ball, Flail, OHKO, Counter…) emiten
-  `Failed "nobp"` tras la precisión, sin crítico ni tirada de daño.
+  Eruption/Water Spout/Dragon Energy `floor(150×hp/maxhp)` mín 1; Hard Press fórmula exacta de
+  Showdown). El resto de movimientos dañinos con `basePower: 0` no soportados (Gyro Ball, Flail,
+  OHKO, Counter…; 34 en total) emiten `Failed "nobp"` tras la precisión, sin crítico ni tirada de
+  daño (test `unsupported_zero_bp_moves`). Weather Ball/Terrain Pulse tienen `basePower: 50` y se
+  resuelven con ese BP fijo (solo correcto sin clima/terreno; documentado).
 - **Sondas nuevas:** `double_iron_bash`, `double_iron_bash_ko`, `twineedle` (vs Blastoise, sin
   Synchronize), `fire_fang_ko`, `fire_fang_flinch_only`, `bullet_seed_ko`, `scaleshot`,
-  `clangingscales`, `coil_stored_power`, `power_trip`, `waterspout`, `heat_crash`, `low_kick_light`;
+  `clangingscales`, `coil_stored_power`, `power_trip`, `waterspout`, `heat_crash`, `low_kick_light`
+  y `dragon_energy` (añadida en revisión: 150/175 → 128 BP → Snorlax 190);
   `heavy_slam_big` se corrigió a cola `[0,23,15]` (sin crítico) → Mew 125.
-- **Resultado:** 46 tests, 375 comprobaciones, 0 fallos.
+- **Resultado:** 48 tests, 391 comprobaciones, 0 fallos (incluye `switch_resets_accuracy_boosts` y
+  `unsupported_zero_bp_moves`).
 - **Sigue fuera:** movimientos con `multiaccuracy` (Population Bomb, Triple Kick, Triple Axel),
   `onHit`/volátiles no soportados, modificadores de peso por habilidad/objeto, etapas de
   precisión/evasión en la tirada de acierto, habilidades/objetos/clima/trampas/dobles/Mega-Tera-Z-Dinamax.

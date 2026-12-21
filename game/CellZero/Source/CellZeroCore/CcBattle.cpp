@@ -269,7 +269,7 @@ int EffectiveBasePower(const CcData& data, const BattlePokemon& att, const Battl
     if (mv.id == "storedpower" || mv.id == "powertrip") {
         return mv.basePower + 20 * PositiveBoosts(att);
     }
-    if (mv.id == "eruption" || mv.id == "waterspout") {
+    if (mv.id == "eruption" || mv.id == "waterspout" || mv.id == "dragonenergy") {
         const int maxHp = att.stats[StatHp];
         int bp = maxHp > 0 ? static_cast<int>((static_cast<long long>(mv.basePower) * att.hp) / maxHp) : 0;
         return bp < 1 ? 1 : bp;

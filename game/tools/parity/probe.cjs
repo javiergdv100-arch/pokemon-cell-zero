@@ -315,6 +315,13 @@ const SCENARIOS = {
     { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] },
     { choices: [["p1", "move 2"], ["p2", "move 2"]], queue: [0, 23, 15] },
   ]],
+  dragon_energy: [{
+    p1: [{ species: "Mew", level: 50, moves: ["splash", "dragonenergy"] }],
+    p2: [{ species: "Snorlax", level: 50, moves: ["tackle", "splash"] }],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] },
+    { choices: [["p1", "move 2"], ["p2", "move 2"]], queue: [0, 23, 15] },
+  ]],
   hard_press: [{
     p1: [{ species: "Mew", level: 50, moves: ["seismictoss", "hardpress"] }],
     p2: [{ species: "Snorlax", level: 50, moves: ["splash"] }],

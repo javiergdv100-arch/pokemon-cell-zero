@@ -1490,6 +1490,22 @@ TEST(variable_bp_hp_and_boosts) {
         CHECK(b.Get(1).hp == 190);
         CHECK(rng.Empty());
     }
+    // Sonda dragon_energy: mismo callback que Eruption (150×PS/maxPS): T2 150/175 -> 128 BP -> Snorlax 190
+    {
+        ScriptedRng rng({0, 23, 15, 0, 23, 15});
+        Battle b(d, std::vector<BattlePokemon>{Mon("mew", 50, {"splash", "dragonenergy"})},
+                 std::vector<BattlePokemon>{Mon("snorlax", 50, {"tackle", "splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(0).hp == 150);
+        b.ChooseMove(0, 1);
+        b.ChooseMove(1, 1);
+        b.Step();
+        CHECK(b.Get(1).hp == 190);
+        CHECK(rng.Empty());
+    }
     // Sonda waterspout: a PS lleno 150 BP -> Snorlax 183
     {
         ScriptedRng rng({0, 23, 15});
@@ -1518,6 +1534,50 @@ TEST(variable_bp_hp_and_boosts) {
         CHECK(b.Get(1).hp == 143);
         CHECK(rng.Empty());
     }
+}
+
+TEST(switch_resets_accuracy_boosts) {
+    CcData& d = D();
+    // Coil sube Atk, Def y precision; al cambiar se pierden todas las etapas (incluidas precision/evasion) sin tiradas.
+    ScriptedRng rng({});
+    Battle b(d, std::vector<BattlePokemon>{Mon("mew", 50, {"coil", "splash"}), Mon("pikachu", 50, {"splash"})},
+             std::vector<BattlePokemon>{Mon("snorlax", 50, {"splash"})}, rng);
+    b.Start();
+    b.ChooseMove(0, 0);
+    b.ChooseMove(1, 0);
+    b.Step();
+    CHECK(b.Get(0).boosts[StatAtk] == 1);
+    CHECK(b.Get(0).boosts[StatAccuracy] == 1);
+    b.ChooseSwitch(0, 1);
+    b.ChooseMove(1, 0);
+    b.Step();
+    CHECK(b.ActiveIndex(0) == 1);
+    CHECK(b.TeamMember(0, 0).boosts[StatAtk] == 0);
+    CHECK(b.TeamMember(0, 0).boosts[StatDef] == 0);
+    CHECK(b.TeamMember(0, 0).boosts[StatAccuracy] == 0);
+    CHECK(b.TeamMember(0, 0).boosts[StatEvasion] == 0);
+    CHECK(rng.Empty());
+}
+
+TEST(unsupported_zero_bp_moves) {
+    CcData& d = D();
+    // Gyro Ball (basePower 0, callback no soportado): tras la precision falla con "nobp", sin critico ni tirada de dano.
+    ScriptedRng rng({0});
+    Battle b(d, std::vector<BattlePokemon>{Mon("mew", 50, {"gyroball"})},
+             std::vector<BattlePokemon>{Mon("snorlax", 50, {"splash"})}, rng);
+    b.Start();
+    b.ChooseMove(0, 0);
+    b.ChooseMove(1, 0);
+    b.Step();
+    bool nobp = false;
+    for (const Event& e : b.Events()) {
+        if (e.type == EventType::Failed && e.text == "nobp" && e.moveId == "gyroball" && e.side == 0) nobp = true;
+    }
+    CHECK(nobp);
+    CHECK(CountEvents(b, EventType::Damage) == 0);
+    CHECK(CountEvents(b, EventType::Crit) == 0);
+    CHECK(b.Get(1).hp == 235);
+    CHECK(rng.Empty());
 }
 
 int main(int argc, char** argv) {

@@ -65,7 +65,7 @@ en el otro monitor, usar el script o moverla cuando ya esté colocada.
 daño y combates individuales con equipos y cambios; RNG inyectable y eventos).
 
 ```powershell
-# Compilar y pasar los tests (46 tests, 375 comprobaciones; usa MSVC via vcvars64)
+# Compilar y pasar los tests (48 tests, 391 comprobaciones; usa MSVC via vcvars64)
 .\game\tools\core_tests\build.ps1
 
 # Sonda de paridad con Showdown real (RNG guionizado): saca los números dorados
@@ -112,9 +112,11 @@ node game\tools\parity\probe.cjs
   - potencia variable: Low Kick/Grass Knot (peso del rival en hectogramos: ≥2000→120, ≥1000→100,
     ≥500→80, ≥250→60, ≥100→40, si no 20), Heavy Slam/Heat Crash (ratio de pesos ≥5→120, ≥4→100,
     ≥3→80, ≥2→60, si no 40), Stored Power/Power Trip (`20 + 20 ×` etapas positivas, incluidas
-    precisión/evasión), Eruption/Water Spout (`floor(base × PS/maxPS)`, mín 1) y Hard Press (fórmula
-    exacta de Showdown con `floor(hp×4096/maxHP)`, mín 1); el resto de movimientos con `basePower: 0`
-    de potencia variable/fija especial no soportados fallan con `Failed "nobp"` (sin crítico/daño);
+    precisión/evasión), Eruption/Water Spout/Dragon Energy (`floor(base × PS/maxPS)`, mín 1) y Hard
+    Press (fórmula exacta de Showdown con `floor(hp×4096/maxHP)`, mín 1); los movimientos con
+    `basePower: 0` de potencia variable/fija especial no soportados (Gyro Ball, Electro Ball,
+    Flail/Reversal, OHKO, Counter/Mirror Coat, Endeavor, Super Fang…) fallan con `Failed "nobp"` tras
+    la precisión y sin crítico ni tirada de daño;
   - `selfBoost` (Scale Shot, Clanging Scales, Clangorous Soulblaze): se aplica al usuario una vez tras
     acertar el movimiento, sin tirada;
   - las etapas de precisión/evasión se registran en `boosts[]` (`StatAccuracy`/`StatEvasion`, −6..+6,
@@ -129,14 +131,18 @@ node game\tools\parity\probe.cjs
   2×11 + psn + residual→113; Fire Fang 35 + brn→186 + flinch; Triple Arrows 96→139 + Def −1;
   Scale Shot 5 golpes→165 + Def −1/Vel +1; Low Kick/Grass Knot 107/193; Heavy Slam/Heat Crash→125 y
   Heavy Slam pequeño 213; Stored Power con Danza Espada 202 y con Coil (precisión cuenta) 193; Power
-  Trip 171; Eruption 150/175→128 BP→190; Water Spout→183; Hard Press 185/235→78 BP→143).
+  Trip 171; Eruption 150/175→128 BP→190; Dragon Energy 150/175→128 BP→190; Water Spout→183; Hard
+  Press 185/235→78 BP→143).
 - **Aún fuera (M1e+):** habilidades, objetos, clima/terreno/trampas, Mega/Tera/Z/Dinamax, crítico que
   ignora boosts, STAB Tera, dobles, y el envoltorio Unreal (módulo `CellZeroCore` + tests de
-  automatización). En v0 aún no se calculan: movimientos con precisión por golpe
-  (`multiaccuracy`: Population Bomb, Triple Kick, Triple Axel), potencia variable no listada arriba
-  (Gyro Ball, Electro Ball, Flail/Reversal, Beat Up, Crush Grip, Dragon Energy, Weather Ball,
-  Terrain Pulse… y daño especial como OHKO, Counter/Mirror Coat, Endeavor, Super Fang…, que fallan con
-  `nobp`), efectos de secundarios con `volatileStatus` distinto de confusión/flinch (Protección,
+  automatización). En v0 aún no se calculan: movimientos con `multiaccuracy` (Population Bomb,
+  Triple Kick, Triple Axel: una sola tirada de precisión y potencia plana; Triple Kick/Axel no escalan
+  10/20/30 ni 20/40/60 por golpe), otros callbacks de potencia variable no listados arriba (Hex,
+  Facade, Acrobatics, Avalanche… siguen con su BP estático; Weather Ball/Terrain Pulse usan 50 BP
+  fijo, correcto solo mientras no haya clima/terreno) y los 34 movimientos dañinos con `basePower: 0`
+  sin soporte (Gyro Ball, Electro Ball, Flail/Reversal, OHKO, Counter/Mirror Coat, Endeavor, Super
+  Fang…), que fallan con `nobp`; efectos de secundarios con `volatileStatus` distinto de
+  confusión/flinch (Protección,
   Sustituto, Trampa…), condiciones `onTry` específicas (p. ej. Dream Eater pide rival dormido), las
   etapas de precisión/evasión en la tirada de acierto, modificadores de peso por habilidad/objeto,
   `secondaries[]` con `onHit` propio, ni el reinicio de etapa de tóxico al salir está validado contra
