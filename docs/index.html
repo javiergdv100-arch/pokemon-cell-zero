@@ -2,20 +2,98 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Pokémon Cell Zero · Ordenador CZ-79</title>
-<meta http-equiv="refresh" content="0; url=ordenador.html">
-<link rel="canonical" href="ordenador.html">
+<link rel="stylesheet" href="pc.css">
 <style>
-  html, body { margin: 0; height: 100%; background: #050d0a; color: #b9e455; font-family: "Courier New", monospace; }
-  .wrap { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; letter-spacing: 3px; }
-  a { color: #e9f3d2; }
+  html, body { margin: 0; min-height: 100%; }
+  body {
+    background:
+      radial-gradient(90% 70% at 50% 0%, #12322a 0%, #0a1c16 45%, #050d0a 100%);
+    background-attachment: fixed;
+    color: #cfe3bd;
+    font-family: var(--font-mono);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    min-height: 100vh;
+    padding: 26px 16px 34px;
+    box-sizing: border-box;
+    overflow-x: hidden;
+  }
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    background-image:
+      linear-gradient(rgba(150, 255, 190, .045) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(150, 255, 190, .045) 1px, transparent 1px);
+    background-size: 32px 32px;
+    mask-image: radial-gradient(80% 70% at 50% 40%, #000 30%, transparent 100%);
+    -webkit-mask-image: radial-gradient(80% 70% at 50% 40%, #000 30%, transparent 100%);
+  }
+  .hud-top {
+    font-size: 13px;
+    letter-spacing: 5px;
+    color: #7fb35a;
+    margin-bottom: 22px;
+    text-transform: uppercase;
+    font-weight: 700;
+  }
+  .hud-top b { color: #dff58c; }
+  #stage { width: 980px; max-width: 100%; }
+  .hint {
+    margin-top: 24px;
+    font-size: 12.5px;
+    color: #8fae83;
+    letter-spacing: .5px;
+    text-align: center;
+    line-height: 2;
+    max-width: 900px;
+  }
+  .hint kbd {
+    display: inline-block;
+    padding: 1px 6px;
+    border: 1px solid #4c6b45;
+    border-bottom-width: 2px;
+    border-radius: 4px;
+    background: #0e1f17;
+    color: #d5f0a8;
+    font: 700 11px var(--font-mono);
+  }
+  .hint b { color: #c9eea0; }
 </style>
 </head>
 <body>
-  <div class="wrap">
-    <div>POKÉMON CELL ZERO · CARGANDO TERMINAL CZ-79…</div>
-    <div><a href="ordenador.html">Entrar al ordenador →</a></div>
+  <div class="hud-top">POKÉMON <b>CELL ZERO</b> · TERMINAL CZ-79</div>
+  <div id="stage"><div id="pc-mount"></div></div>
+  <div class="hint">
+    <kbd>1</kbd>–<kbd>5</kbd> cambian de categoría · <kbd>←</kbd> <kbd>→</kbd> o <kbd>Espacio</kbd> pasan diapositiva · <kbd>Enter</kbd> aleatorio<br>
+    o clica las teclas del ordenador · <b>STOP</b> / <b>RUN</b> o el piloto <b>PWR</b> encienden y apagan la pantalla
   </div>
-  <script>location.replace("ordenador.html");</script>
+  <script src="pc.js"></script>
+  <script>
+    (function () {
+      var mountEl = document.getElementById("pc-mount");
+      var stage = document.getElementById("stage");
+      PCZero.mount(mountEl);
+      function fit() {
+        var s = Math.min(1, (window.innerWidth - 28) / 980);
+        if (s < 1) {
+          mountEl.style.transformOrigin = "top left";
+          mountEl.style.transform = "scale(" + s + ")";
+          mountEl.style.width = "980px";
+          stage.style.height = Math.round(760 * s) + "px";
+        } else {
+          mountEl.style.transform = "";
+          mountEl.style.width = "";
+          stage.style.height = "";
+        }
+      }
+      window.addEventListener("resize", fit);
+      fit();
+    })();
+  </script>
 </body>
 </html>

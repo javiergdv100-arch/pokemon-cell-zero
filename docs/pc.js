@@ -5,8 +5,8 @@
 (function () {
   "use strict";
 
-  var R = "../models/hierba/renders/";
-  var SPR = "../assets/sprites/";
+  var R = "modelos/";
+  var SPR = "galeria/";
 
   var CATS = [
     {
@@ -23,57 +23,57 @@
     {
       key: "2", name: "SPRITES", kind: "strip",
       items: [
-        { t: "Pikachu", d: "Sprite animado frontal", src: SPR + "sprites/Front/PIKACHU.png" },
-        { t: "Charizard", d: "Sprite animado frontal", src: SPR + "sprites/Front/CHARIZARD.png" },
-        { t: "Venusaur", d: "Sprite animado frontal", src: SPR + "sprites/Front/VENUSAUR.png" },
-        { t: "Blastoise", d: "Sprite animado frontal", src: SPR + "sprites/Front/BLASTOISE.png" },
-        { t: "Gengar", d: "Sprite animado frontal", src: SPR + "sprites/Front/GENGAR.png" },
-        { t: "Lucario", d: "Sprite animado frontal", src: SPR + "sprites/Front/LUCARIO.png" },
-        { t: "Gardevoir", d: "Sprite animado frontal", src: SPR + "sprites/Front/GARDEVOIR.png" },
-        { t: "Dragonite", d: "Sprite animado frontal", src: SPR + "sprites/Front/DRAGONITE.png" },
-        { t: "Snorlax", d: "Sprite animado frontal", src: SPR + "sprites/Front/SNORLAX.png" },
-        { t: "Mew", d: "Sprite animado frontal", src: SPR + "sprites/Front/MEW.png" }
+        { t: "Pikachu", d: "Sprite animado frontal", src: SPR + "sprites/PIKACHU.png" },
+        { t: "Charizard", d: "Sprite animado frontal", src: SPR + "sprites/CHARIZARD.png" },
+        { t: "Venusaur", d: "Sprite animado frontal", src: SPR + "sprites/VENUSAUR.png" },
+        { t: "Blastoise", d: "Sprite animado frontal", src: SPR + "sprites/BLASTOISE.png" },
+        { t: "Gengar", d: "Sprite animado frontal", src: SPR + "sprites/GENGAR.png" },
+        { t: "Lucario", d: "Sprite animado frontal", src: SPR + "sprites/LUCARIO.png" },
+        { t: "Gardevoir", d: "Sprite animado frontal", src: SPR + "sprites/GARDEVOIR.png" },
+        { t: "Dragonite", d: "Sprite animado frontal", src: SPR + "sprites/DRAGONITE.png" },
+        { t: "Snorlax", d: "Sprite animado frontal", src: SPR + "sprites/SNORLAX.png" },
+        { t: "Mew", d: "Sprite animado frontal", src: SPR + "sprites/MEW.png" }
       ]
     },
     {
       key: "3", name: "ENTRENADORES", kind: "pixel",
       items: [
-        { t: "Héroe", d: "Entrenador · 80×80 px", src: SPR + "sprites-trainers/front/hero.png" },
-        { t: "Heroína", d: "Entrenadora · 80×80 px", src: SPR + "sprites-trainers/front/heroine.png" },
-        { t: "Rojo", d: "Entrenador · 80×80 px", src: SPR + "sprites-trainers/front/red.png" },
-        { t: "Azul", d: "Entrenador · 80×80 px", src: SPR + "sprites-trainers/front/blue.png" },
-        { t: "Lance", d: "Entrenador · 80×80 px", src: SPR + "sprites-trainers/front/lance.png" },
-        { t: "Steven", d: "Entrenador · 80×80 px", src: SPR + "sprites-trainers/front/steven.png" },
-        { t: "Brock", d: "Entrenador · 80×80 px", src: SPR + "sprites-trainers/front/brock.png" },
-        { t: "Misty", d: "Entrenadora · 80×80 px", src: SPR + "sprites-trainers/front/misty.png" }
+        { t: "Héroe", d: "Entrenador · 80×80 px", src: SPR + "trainers/hero.png" },
+        { t: "Heroína", d: "Entrenadora · 80×80 px", src: SPR + "trainers/heroine.png" },
+        { t: "Rojo", d: "Entrenador · 80×80 px", src: SPR + "trainers/red.png" },
+        { t: "Azul", d: "Entrenador · 80×80 px", src: SPR + "trainers/blue.png" },
+        { t: "Lance", d: "Entrenador · 80×80 px", src: SPR + "trainers/lance.png" },
+        { t: "Steven", d: "Entrenador · 80×80 px", src: SPR + "trainers/steven.png" },
+        { t: "Brock", d: "Entrenador · 80×80 px", src: SPR + "trainers/brock.png" },
+        { t: "Misty", d: "Entrenadora · 80×80 px", src: SPR + "trainers/misty.png" }
       ]
     },
     {
       key: "4", name: "ESCENARIOS", kind: "img",
       items: [
-        { t: "Bosque", d: "Escenario de combate · 800×480", src: SPR + "escenarios/otros/bg-forest.jpg" },
-        { t: "Pradera", d: "Escenario de combate · 800×480", src: SPR + "escenarios/otros/bg-meadow.jpg" },
-        { t: "Playa", d: "Escenario de combate · 800×480", src: SPR + "escenarios/otros/bg-beach.jpg" },
-        { t: "Ciudad", d: "Escenario de combate · 800×480", src: SPR + "escenarios/otros/bg-city.jpg" },
-        { t: "Biblioteca", d: "Escenario de combate · 800×480", src: SPR + "escenarios/otros/bg-library.png" },
-        { t: "Alto Mando · Drake", d: "Escenario de combate · 800×480", src: SPR + "escenarios/otros/bg-elite4drake.png" },
-        { t: "Pilar del Cielo", d: "Escenario de combate · 800×480", src: SPR + "escenarios/otros/bg-skypillar.jpg" },
-        { t: "Mar de Hoenn", d: "Escenario de combate · 800×480", src: SPR + "escenarios/otros/bg-orassea.png" }
+        { t: "Bosque", d: "Escenario de combate · 800×480", src: SPR + "escenarios/bg-forest.jpg" },
+        { t: "Pradera", d: "Escenario de combate · 800×480", src: SPR + "escenarios/bg-meadow.jpg" },
+        { t: "Playa", d: "Escenario de combate · 800×480", src: SPR + "escenarios/bg-beach.jpg" },
+        { t: "Ciudad", d: "Escenario de combate · 800×480", src: SPR + "escenarios/bg-city.jpg" },
+        { t: "Biblioteca", d: "Escenario de combate · 800×480", src: SPR + "escenarios/bg-library.png" },
+        { t: "Alto Mando · Drake", d: "Escenario de combate · 800×480", src: SPR + "escenarios/bg-elite4drake.png" },
+        { t: "Pilar del Cielo", d: "Escenario de combate · 800×480", src: SPR + "escenarios/bg-skypillar.jpg" },
+        { t: "Mar de Hoenn", d: "Escenario de combate · 800×480", src: SPR + "escenarios/bg-orassea.png" }
       ]
     },
     {
       key: "5", name: "OBJETOS", kind: "pixel",
       items: [
-        { t: "Master Ball", d: "Objeto · 30×30 px", src: SPR + "sprites-master/items/master-ball.png" },
-        { t: "Ultra Ball", d: "Objeto · 30×30 px", src: SPR + "sprites-master/items/ultra-ball.png" },
-        { t: "Great Ball", d: "Objeto · 30×30 px", src: SPR + "sprites-master/items/great-ball.png" },
-        { t: "Poké Ball", d: "Objeto · 30×30 px", src: SPR + "sprites-master/items/poke-ball.png" },
-        { t: "Caramelo Raro", d: "Objeto · 30×30 px", src: SPR + "sprites-master/items/rare-candy.png" },
-        { t: "Poción", d: "Objeto · 30×30 px", src: SPR + "sprites-master/items/potion.png" },
-        { t: "Repartir Exp", d: "Objeto · 30×30 px", src: SPR + "sprites-master/items/exp-share.png" },
-        { t: "Amuleto Iris", d: "Objeto · 30×30 px", src: SPR + "sprites-master/items/shiny-charm.png" },
-        { t: "Piedra Trueno", d: "Objeto · 30×30 px", src: SPR + "sprites-master/items/thunder-stone.png" },
-        { t: "Anillo Z", d: "Objeto · 30×30 px", src: SPR + "sprites-master/items/z-ring.png" }
+        { t: "Master Ball", d: "Objeto · 30×30 px", src: SPR + "items/master-ball.png" },
+        { t: "Ultra Ball", d: "Objeto · 30×30 px", src: SPR + "items/ultra-ball.png" },
+        { t: "Great Ball", d: "Objeto · 30×30 px", src: SPR + "items/great-ball.png" },
+        { t: "Poké Ball", d: "Objeto · 30×30 px", src: SPR + "items/poke-ball.png" },
+        { t: "Caramelo Raro", d: "Objeto · 30×30 px", src: SPR + "items/rare-candy.png" },
+        { t: "Poción", d: "Objeto · 30×30 px", src: SPR + "items/potion.png" },
+        { t: "Repartir Exp", d: "Objeto · 30×30 px", src: SPR + "items/exp-share.png" },
+        { t: "Amuleto Iris", d: "Objeto · 30×30 px", src: SPR + "items/shiny-charm.png" },
+        { t: "Piedra Trueno", d: "Objeto · 30×30 px", src: SPR + "items/thunder-stone.png" },
+        { t: "Anillo Z", d: "Objeto · 30×30 px", src: SPR + "items/z-ring.png" }
       ]
     }
   ];

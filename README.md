@@ -11,11 +11,10 @@ Aquí vamos subiendo todo lo que creamos para el juego: modelos, materiales, spr
 
 ![Ordenador CZ-79 de Pokémon Cell Zero](docs/ordenador_preview.png)
 
-**`docs/ordenador.html`** es un ordenador retro falso hecho con HTML/CSS/JS (sin dependencias): enciende la pantalla y cambia entre **modelos 3D, sprites animados, entrenadores, escenarios y objetos** del proyecto.
+**`docs/index.html`** es un ordenador retro falso hecho con HTML/CSS/JS (sin dependencias): enciende la pantalla y cambia entre **modelos 3D, sprites animados, entrenadores, escenarios y objetos** del proyecto.
 
-- **En línea (GitHub Pages):** https://javiergdv100-arch.github.io/pokemon-cell-zero/
-  → https://javiergdv100-arch.github.io/pokemon-cell-zero/ordenador.html
-- **En local:** abre `docs/ordenador.html` en el navegador (doble clic; funciona sin conexión).
+- **En línea (GitHub Pages):** https://javiergdv100-arch.github.io/pokemon-cell-zero/ — funciona directamente ahí, sin redirección.
+- **En local:** abre `docs/index.html` en el navegador (doble clic; funciona sin conexión).
 - **Controles:** teclas <kbd>1</kbd>–<kbd>5</kbd> cambian de categoría · <kbd>←</kbd> <kbd>→</kbd> o <kbd>Espacio</kbd> pasan diapositiva · <kbd>Enter</kbd> pone uno al azar · también puedes **clicar las teclas del ordenador** (`RUN`, `STOP`, flechas, `◄ ►`…) · el piloto **PWR** enciende y apaga la pantalla.
 
 ## Estructura
@@ -24,7 +23,7 @@ Aquí vamos subiendo todo lo que creamos para el juego: modelos, materiales, spr
 |---|---|
 | `models/hierba/` | Modelo 3D de hierba alta estilo Pokémon 2.5D · `HierbaPokemon.blend`, renders y script generador |
 | `assets/sprites/` | Colección de sprites: Pokémon (front/back/shiny/icons/footprints), entrenadores, escenarios, objetos, medallas y tipos · incluye `index.html` como visor |
-| `docs/` | Portada (`portada.png`), ordenador retro interactivo (`ordenador.html`, `pc.css`, `pc.js`) y su captura |
+| `docs/` | Portada (`portada.png`), ordenador retro interactivo (`index.html`, `pc.css`, `pc.js`), su captura y `modelos/` + `galeria/` para que Pages sea autocontenido |
 
 ## Modelo de hierba (`models/hierba`)
 
