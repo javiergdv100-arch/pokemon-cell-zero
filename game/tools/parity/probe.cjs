@@ -131,6 +131,34 @@ const SCENARIOS = {
     p1: [{ species: "Pikachu", level: 50, moves: ["howl"] }],
     p2: [{ species: "Snorlax", level: 50, moves: ["splash"] }],
   }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0] }]],
+  // Cambio voluntario: T1 Blastoise (98) Tackle -> Charmander 66; Charmander Scratch -> Blastoise 144.
+  // T2 p1 cambia a Pikachu y Tackle de Blastoise (ya colocado) golpea al que entra: Pikachu 83/110.
+  switch_in: [{
+    p1: [{ species: "Charmander", level: 50, moves: ["scratch"] }, { species: "Pikachu", level: 50, moves: ["thunderbolt"] }],
+    p2: [{ species: "Blastoise", level: 50, moves: ["tackle"] }, { species: "Snorlax", level: 50, moves: ["tackle"] }],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15, 0, 23, 15] },
+    { choices: [["p1", "switch 2"], ["p2", "move 1"]], queue: [0, 23, 15, 9] },
+  ]],
+  // KO y reemplazo: T1 Pikachu debilita a Blastoise L5; T2 SOLO el cambio forzado de p2 (sin tiradas);
+  // T3 turno normal con Snorlax L5 dentro: Trueno lo debilita -> gana p1.
+  ko_replace: [{
+    p1: [{ species: "Pikachu", level: 50, moves: ["thunderbolt"] }, { species: "Charmander", level: 50, moves: ["scratch"] }],
+    p2: [{ species: "Blastoise", level: 5, moves: ["splash"] }, { species: "Snorlax", level: 5, moves: ["splash"] }],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15, 99] },
+    { choices: [["p2", "switch 2"]], queue: [] },
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15, 99] },
+  ]],
+  // Critico con critRatio 2 (Stone Edge -> 1/8): primer raw 0 critica; raw 1 no
+  stoneedge_crit: [{
+    p1: [{ species: "Mew", level: 50, moves: ["stoneedge"] }],
+    p2: [{ species: "Snorlax", level: 50, moves: ["splash"] }],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 0, 15] }]],
+  stoneedge_nocrit: [{
+    p1: [{ species: "Mew", level: 50, moves: ["stoneedge"] }],
+    p2: [{ species: "Snorlax", level: 50, moves: ["splash"] }],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 1, 15] }]],
 };
 
 if (require.main === module) {

@@ -247,6 +247,7 @@ async function main() {
       priority: m.priority,
       target: m.target,
       ignoreImmunity: m.ignoreImmunity, // bool (true en movimientos de estado salvo Onda Trueno) u objeto {tipo: true}
+      critRatio: m.critRatio,
       shortDescEn: m.shortDesc || "",
     };
     for (const k of ["flags", "secondary", "secondaries", "boosts", "status", "volatileStatus", "drain", "recoil", "multihit", "zMove"]) {
@@ -255,6 +256,7 @@ async function main() {
     }
     if (m.isZ) o.isZ = true;
     if (m.isMax) o.isMax = true;
+    if (m.willCrit !== undefined) o.willCrit = m.willCrit;
     if (m.isNonstandard) o.isNonstandard = m.isNonstandard;
     moves.push(o);
   }

@@ -587,6 +587,211 @@ TEST(boost_stage_caps) {
     CHECK(b.Get(1).boosts[StatAtk] == -6);
 }
 
+// ---------------------------------------------------------------- M1b: equipos, cambios, empates, critRatio
+
+TEST(switch_voluntary) {
+    CcData& d = D();
+    // Sonda switch_in: T1 Blastoise Tackle->Charmander 89 y Scratch->Blastoise 144;
+    // T2 cambio a Pikachu, Tackle de Blastoise golpea al que entra: Pikachu 83/110.
+    ScriptedRng rng({0, 23, 15, 0, 23, 15, 0, 23, 15});
+    Battle b(d, std::vector<BattlePokemon>{Mon("charmander", 50, {"scratch"}), Mon("pikachu", 50, {"thunderbolt"})},
+             std::vector<BattlePokemon>{Mon("blastoise", 50, {"tackle"}), Mon("snorlax", 50, {"tackle"})}, rng);
+    b.Start();
+    CHECK(b.TeamSize(0) == 2 && b.TeamSize(1) == 2);
+    CHECK(b.ActiveIndex(0) == 0 && b.ActiveIndex(1) == 0);
+    CHECK(b.TeamMember(0, 1).speciesId == "pikachu");
+    b.ChooseMove(0, 0);
+    b.ChooseMove(1, 0);
+    b.Step();
+    CHECK(b.Get(0).hp == 89);
+    CHECK(b.Get(1).hp == 144);
+    b.ChooseSwitch(0, 1);
+    b.ChooseMove(1, 0);
+    b.Step();
+    CHECK(b.ActiveIndex(0) == 1);
+    CHECK(b.Get(0).speciesId == "pikachu");
+    CHECK(b.Get(0).hp == 83);
+    CHECK(b.Get(1).hp == 144);
+    CHECK(!b.Events().empty() && b.Events()[0].type == EventType::Switched && b.Events()[0].side == 0 && b.Events()[0].value == 1);
+    CHECK(b.FindEvent(EventType::Damage) != nullptr);
+    CHECK(rng.Empty());
+}
+
+TEST(ko_and_replacement) {
+    CcData& d = D();
+    // Sonda ko_replace: T1 Trueno debilita a Blastoise L5; T2 solo reemplazo (0 tiradas); T3 Trueno debilita a Snorlax L5 -> gana p1.
+    ScriptedRng rng({0, 23, 15, 99, 0, 23, 15, 99});
+    Battle b(d, std::vector<BattlePokemon>{Mon("pikachu", 50, {"thunderbolt"}), Mon("charmander", 50, {"scratch"})},
+             std::vector<BattlePokemon>{Mon("blastoise", 5, {"splash"}), Mon("snorlax", 5, {"splash"})}, rng);
+    b.Start();
+    b.ChooseMove(0, 0);
+    b.ChooseMove(1, 0);
+    b.Step();
+    CHECK(b.Get(1).hp == 0 && b.Get(1).fainted);
+    CHECK(b.TeamMember(1, 0).fainted);
+    CHECK(b.Winner() == -1);
+    CHECK(b.NeedsReplacement(1) && !b.NeedsReplacement(0));
+    const int turnAfterKo = b.TurnCount();
+    // T2: solo el bando 1 elige cambio; el bando 0 no necesita elegir nada
+    b.ChooseSwitch(1, 1);
+    CHECK(b.BothChosen());
+    b.Step();
+    CHECK(b.ActiveIndex(1) == 1);
+    CHECK(b.Get(1).speciesId == "snorlax");
+    CHECK(b.Get(1).hp == 32);
+    CHECK(!b.NeedsReplacement(1));
+    CHECK(b.TurnCount() == turnAfterKo); // el reemplazo no cuenta como turno
+    CHECK(rng.Remaining() == 4);         // T1 gasto 4 (incluida la tirada secundaria tras el KO); el reemplazo 0
+    CHECK(b.FindEvent(EventType::Switched) != nullptr);
+    // T3: turno normal; Trueno debilita a Snorlax L5 -> gana bando 0
+    b.ChooseMove(0, 0);
+    b.ChooseMove(1, 0);
+    b.Step();
+    CHECK(b.Get(1).hp == 0);
+    CHECK(b.Winner() == 0);
+    CHECK(rng.Empty());
+    CHECK(b.TurnCount() == turnAfterKo + 1);
+    // Con ganador decidido, Step no hace nada
+    b.ChooseMove(0, 0);
+    b.ChooseMove(1, 0);
+    b.Step();
+    CHECK(rng.Empty());
+}
+
+TEST(replacement_clears_other_side_choice) {
+    CcData& d = D();
+    ScriptedRng rng({0, 23, 15, 99}); // T1: Trueno debilita a Blastoise L5
+    Battle b(d, std::vector<BattlePokemon>{Mon("pikachu", 50, {"thunderbolt"}), Mon("charmander", 50, {"scratch"})},
+             std::vector<BattlePokemon>{Mon("blastoise", 5, {"splash"}), Mon("snorlax", 5, {"splash"}), Mon("charmander", 5, {"scratch"})}, rng);
+    b.Start();
+    b.ChooseMove(0, 0);
+    b.ChooseMove(1, 0);
+    b.Step();
+    CHECK(b.NeedsReplacement(1));
+    // El driver elige tambien para el bando 0 durante el paso de reemplazo: esa eleccion NO debe sobrevivir
+    b.ChooseMove(0, 0);
+    b.ChooseSwitch(1, 1);
+    CHECK(b.BothChosen());
+    b.Step();
+    CHECK(b.ActiveIndex(1) == 1);
+    CHECK(!b.HasChosen(0));
+    CHECK(!b.HasChosen(1));
+    // Turno siguiente: solo elige el bando 1 -> no se puede avanzar ni se dispara el Trueno del bando 0
+    b.ChooseSwitch(1, 2);
+    CHECK(!b.BothChosen());
+    b.Step();
+    CHECK(b.TurnCount() == 1);
+    CHECK(b.Get(0).pp[0] == 14); // solo el Trueno del T1
+    CHECK(b.ActiveIndex(1) == 1);
+    CHECK(rng.Empty());
+}
+
+TEST(switch_choices_invalid) {
+    CcData& d = D();
+    ScriptedRng rng({0, 23, 15, 0, 23, 15});
+    Battle b(d, std::vector<BattlePokemon>{Mon("charmander", 50, {"scratch"}), Mon("pikachu", 50, {"thunderbolt"})},
+             std::vector<BattlePokemon>{Mon("blastoise", 50, {"tackle"})}, rng);
+    b.Start();
+    // Cambiar al activo (indice 0) no es valido -> no se puede avanzar
+    b.ChooseSwitch(0, 0);
+    b.ChooseMove(1, 0);
+    CHECK(!b.BothChosen());
+    b.Step();
+    CHECK(b.TurnCount() == 0 && rng.Remaining() == 6);
+    // Indice fuera de rango
+    b.ChooseSwitch(0, 5);
+    CHECK(!b.BothChosen());
+    // Cambio valido a Pikachu; el rival sigue con su move elegido
+    b.ChooseSwitch(0, 1);
+    CHECK(b.BothChosen());
+    b.Step();
+    CHECK(b.ActiveIndex(0) == 1);
+    CHECK(b.TurnCount() == 1);
+}
+
+TEST(speed_tie) {
+    CcData& d = D();
+    // Dos Pikachu identicos con Trueno. Primera tirada: Random(2). Con 1 -> va primero el bando 1.
+    {
+        ScriptedRng rng({1, 0, 23, 15, 99, 0, 23, 15, 99});
+        Battle b(d, std::vector<BattlePokemon>{Mon("pikachu", 50, {"thunderbolt"})},
+                 std::vector<BattlePokemon>{Mon("pikachu", 50, {"thunderbolt"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        const Event* mv = b.FindEvent(EventType::MoveUsed);
+        CHECK(mv != nullptr && mv->side == 1);
+        // Trueno de Electrico a Electrico (0.5x): base 41 -> roll 15 = 34 -> STAB 51 -> /2 = 25 -> 110-25 = 85
+        CHECK(b.Get(0).hp == 85);
+        CHECK(b.Get(1).hp == 85);
+        CHECK(rng.Empty());
+    }
+    // Con 0 -> va primero el bando 0
+    {
+        ScriptedRng rng({0, 0, 23, 15, 99, 0, 23, 15, 99});
+        Battle b(d, std::vector<BattlePokemon>{Mon("pikachu", 50, {"thunderbolt"})},
+                 std::vector<BattlePokemon>{Mon("pikachu", 50, {"thunderbolt"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        const Event* mv = b.FindEvent(EventType::MoveUsed);
+        CHECK(mv != nullptr && mv->side == 0);
+        CHECK(rng.Empty());
+    }
+}
+
+TEST(stoneedge_critratio_and_willcrit) {
+    CcData& d = D();
+    // Sonda stoneedge_crit: precisión 80 (roll 0), crit 1/8 (raw 0), daño 15 -> Snorlax 154/235
+    {
+        ScriptedRng rng({0, 0, 15});
+        Battle b(d, std::vector<BattlePokemon>{Mon("mew", 50, {"stoneedge"})},
+                 std::vector<BattlePokemon>{Mon("snorlax", 50, {"splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).hp == 154);
+        CHECK(b.FindEvent(EventType::Crit) != nullptr);
+        CHECK(rng.Empty());
+    }
+    // Sonda stoneedge_nocrit: raw 1 -> no crit (1 < 1 falso) -> Snorlax 181/235
+    {
+        ScriptedRng rng({0, 1, 15});
+        Battle b(d, std::vector<BattlePokemon>{Mon("mew", 50, {"stoneedge"})},
+                 std::vector<BattlePokemon>{Mon("snorlax", 50, {"splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).hp == 181);
+        CHECK(b.FindEvent(EventType::Crit) == nullptr);
+        CHECK(rng.Empty());
+    }
+    // Frost Breath: willCrit -> critico sin tirada de critico; cola [acc 90, daño 15] = 2 tiradas
+    {
+        BattlePokemon mew = Mon("mew", 50, {"frostbreath"});
+        BattlePokemon snor = Mon("snorlax", 50, {"splash"});
+        InitBattlePokemon(d, mew);
+        InitBattlePokemon(d, snor);
+        const MoveData& fb = d.Move("frostbreath");
+        CHECK(fb.willCrit == 1);
+        CHECK(CalcDamage(d, mew, snor, fb, true, 15) == 33);
+        ScriptedRng rng({0, 15});
+        Battle b(d, std::vector<BattlePokemon>{Mon("mew", 50, {"frostbreath"})},
+                 std::vector<BattlePokemon>{Mon("snorlax", 50, {"splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).hp == 235 - 33);
+        CHECK(b.FindEvent(EventType::Crit) != nullptr);
+        CHECK(rng.Empty());
+    }
+}
+
 int main(int argc, char** argv) {
     if (argc < 2) {
         std::printf("Uso: CellZeroCoreTests <ruta a game/CellZero/Data>\n");
