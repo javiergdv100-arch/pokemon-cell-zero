@@ -123,6 +123,9 @@ ok(M.triplekick?.multihit === 3 && M.tripleaxel?.multihit === 3 && M.populationb
 const ignoreEva = moves.filter((m) => m.ignoreEvasion === true).map((m) => m.id).sort();
 ok(JSON.stringify(ignoreEva) === JSON.stringify(["chipaway", "darkestlariat", "nihillight", "sacredsword"]), `ignoreEvasion = ${JSON.stringify(ignoreEva)}`);
 ok(M.sacredsword?.ignoreEvasion === true && M.tackle?.ignoreEvasion === undefined, `sacredsword ignoreEvasion = ${JSON.stringify(M.sacredsword?.ignoreEvasion)}`);
+const ignoreDef = moves.filter((m) => m.ignoreDefensive === true).map((m) => m.id).sort();
+ok(JSON.stringify(ignoreDef) === JSON.stringify(["chipaway", "darkestlariat", "nihillight", "sacredsword"]), `ignoreDefensive = ${JSON.stringify(ignoreDef)}`);
+ok(M.sacredsword?.ignoreDefensive === true && M.tackle?.ignoreDefensive !== true, `sacredsword ignoreDefensive = ${JSON.stringify(M.sacredsword?.ignoreDefensive)}`);
 ok(moves.every((m) => m.nameEn && m.nameEs), "hay movimientos sin nameEn/nameEs");
 ok(dupCount(moves.map((m) => m.id)) === 0, `moves: hay ${dupCount(moves.map((m) => m.id))} ids duplicados`);
 const hpVariants = moves.filter((m) => m.id.startsWith("hiddenpower"));
