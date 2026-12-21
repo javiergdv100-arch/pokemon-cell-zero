@@ -1,0 +1,609 @@
+// Tests de CellZeroCore v0 (M1a). Los numeros *parity* salen de Showdown real (game/tools/parity/probe.cjs).
+#include "CcBattle.h"
+#include "CcData.h"
+#include "CcJson.h"
+
+#include <cstdio>
+#include <functional>
+#include <string>
+#include <vector>
+
+using namespace cc;
+
+static std::string gDataDir;
+static int gChecks = 0;
+static int gFailures = 0;
+
+struct TestCase {
+    std::string name;
+    std::function<void()> fn;
+};
+static std::vector<TestCase>& Tests() {
+    static std::vector<TestCase> t;
+    return t;
+}
+struct Registrar {
+    Registrar(const char* name, std::function<void()> fn) { Tests().push_back({name, std::move(fn)}); }
+};
+
+#define TEST(name)                                                   \
+    static void Test_##name();                                       \
+    static Registrar Reg_##name(#name, Test_##name);                 \
+    static void Test_##name()
+
+#define CHECK(cond)                                                            \
+    do {                                                                       \
+        ++gChecks;                                                             \
+        if (!(cond)) {                                                         \
+            ++gFailures;                                                       \
+            std::printf("  FALLO %s:%d: %s\n", __FILE__, __LINE__, #cond);     \
+        }                                                                      \
+    } while (0)
+
+static CcData& D() {
+    static CcData data = LoadCcData(gDataDir);
+    return data;
+}
+
+static BattlePokemon Mon(const char* species, int level, std::vector<std::string> moves, const char* nature = "") {
+    BattlePokemon p;
+    p.speciesId = species;
+    p.level = level;
+    p.natureId = nature;
+    for (size_t i = 0; i < moves.size() && i < 4; ++i) p.moveIds[i] = moves[i];
+    return p;
+}
+
+// ---------------------------------------------------------------- datos
+
+TEST(json_parser) {
+    Json j = ParseJson("{\"a\":[1,true,null,\"x\\u00e9\"],\"b\":-2.5,\"c\":{\"k\":\"v\"}}");
+    CHECK(j.At("a").AsArray().size() == 4);
+    CHECK(j.At("a").AsArray()[1].AsBool());
+    CHECK(j.At("a").AsArray()[2].IsNull());
+    CHECK(j.At("a").AsArray()[3].AsString() == "x\xC3\xA9");
+    CHECK(j.At("b").AsNumber() == -2.5);
+    CHECK(j.At("c").At("k").AsString() == "v");
+    bool threw = false;
+    try {
+        ParseJson("{bad}");
+    } catch (const std::exception&) {
+        threw = true;
+    }
+    CHECK(threw);
+    threw = false;
+    try {
+        ParseJson("{\"a\":1} basura");
+    } catch (const std::exception&) {
+        threw = true;
+    }
+    CHECK(threw);
+}
+
+TEST(data_loads) {
+    CcData& d = D();
+    CHECK(d.types.size() == 19);
+    CHECK(d.species.size() == 1416);
+    CHECK(d.moves.size() == 951);
+    CHECK(d.natures.size() == 25);
+    CHECK(d.abilities.size() == 317);
+    CHECK(d.items.size() == 581);
+
+    const SpeciesData& pikachu = d.Species("pikachu");
+    CHECK(pikachu.nameEs == "Pikachu");
+    CHECK(pikachu.types.size() == 1 && pikachu.types[0] == "electric");
+    CHECK(pikachu.baseStats.hp == 35 && pikachu.baseStats.spe == 90);
+
+    const MoveData& scratch = d.Move("scratch");
+    CHECK(scratch.nameEs == "Ara\xC3\xB1" "azo");
+    CHECK(scratch.basePower == 40 && scratch.hasAccuracy && scratch.accuracy == 100 && scratch.pp == 35);
+    CHECK(scratch.category == "Physical" && scratch.type == "normal" && scratch.target == "normal");
+
+    const MoveData& swift = d.Move("swift");
+    CHECK(!swift.hasAccuracy); // accuracy: true en Showdown
+
+    const MoveData& tb = d.Move("thunderbolt");
+    CHECK(tb.secondary.chance == 10 && tb.secondary.status == "par");
+
+    const MoveData& growl = d.Move("growl");
+    CHECK(growl.boosts.size() == 1 && growl.boosts.at("atk") == -1);
+
+    const MoveData& sd = d.Move("swordsdance");
+    CHECK(sd.target == "self" && sd.boosts.at("atk") == 2);
+
+    const MoveData& tw = d.Move("thunderwave");
+    CHECK(tw.status == "par" && tw.hasAccuracy && tw.accuracy == 90);
+
+    const MoveData& wisp = d.Move("willowisp");
+    CHECK(wisp.status == "brn" && wisp.hasAccuracy && wisp.accuracy == 85);
+}
+
+// ---------------------------------------------------------------- stats y tipos
+
+TEST(stats) {
+    CcData& d = D();
+    BattlePokemon p = Mon("pikachu", 50, {"thunderbolt"});
+    InitBattlePokemon(d, p);
+    CHECK(p.stats[StatHp] == 110 && p.stats[StatAtk] == 75 && p.stats[StatDef] == 60);
+    CHECK(p.stats[StatSpa] == 70 && p.stats[StatSpd] == 70 && p.stats[StatSpe] == 110);
+    CHECK(p.hp == 110 && p.pp[0] == 15);
+
+    BattlePokemon b = Mon("blastoise", 50, {"surf"});
+    InitBattlePokemon(d, b);
+    CHECK(b.stats[StatHp] == 154 && b.stats[StatAtk] == 103 && b.stats[StatDef] == 120);
+    CHECK(b.stats[StatSpa] == 105 && b.stats[StatSpd] == 125 && b.stats[StatSpe] == 98);
+
+    BattlePokemon modest = Mon("pikachu", 50, {"thunderbolt"}, "modest");
+    InitBattlePokemon(d, modest);
+    CHECK(modest.stats[StatSpa] == 77 && modest.stats[StatAtk] == 67);
+
+    BattlePokemon zard = Mon("charizard", 50, {"flamethrower"});
+    InitBattlePokemon(d, zard);
+    CHECK(zard.stats[StatHp] == 153 && zard.stats[StatAtk] == 104 && zard.stats[StatDef] == 98);
+    CHECK(zard.stats[StatSpa] == 129 && zard.stats[StatSpd] == 105 && zard.stats[StatSpe] == 120);
+
+    BattlePokemon snorlax = Mon("snorlax", 50, {"tackle"});
+    InitBattlePokemon(d, snorlax);
+    CHECK(snorlax.stats[StatHp] == 235 && snorlax.stats[StatAtk] == 130 && snorlax.stats[StatDef] == 85);
+    CHECK(snorlax.stats[StatSpa] == 85 && snorlax.stats[StatSpd] == 130 && snorlax.stats[StatSpe] == 50);
+}
+
+TEST(types) {
+    CcData& d = D();
+    CHECK(TypeEffectiveness(d, "electric", {"water"}) == 2.0);
+    CHECK(TypeEffectiveness(d, "water", {"electric"}) == 1.0);
+    CHECK(TypeEffectiveness(d, "normal", {"ghost", "poison"}) == 0.0);
+    CHECK(TypeEffectiveness(d, "fire", {"grass", "steel"}) == 4.0);
+    CHECK(TypeEffectiveness(d, "electric", {"ground"}) == 0.0);
+    CHECK(TypeEffectiveness(d, "ice", {"dragon", "flying"}) == 4.0);
+    CHECK(TypeEffectiveness(d, "fighting", {"ghost"}) == 0.0);
+}
+
+// ---------------------------------------------------------------- dano (paridad Showdown)
+
+TEST(damage_parity) {
+    CcData& d = D();
+    BattlePokemon pikachu = Mon("pikachu", 50, {"thunderbolt"});
+    BattlePokemon blastoise = Mon("blastoise", 50, {"surf"});
+    InitBattlePokemon(d, pikachu);
+    InitBattlePokemon(d, blastoise);
+    const MoveData& tb = d.Move("thunderbolt");
+    const MoveData& surf = d.Move("surf");
+    CHECK(CalcDamage(d, pikachu, blastoise, tb, false, 15) == 60);
+    CHECK(CalcDamage(d, pikachu, blastoise, tb, false, 0) == 72);
+    CHECK(CalcDamage(d, pikachu, blastoise, tb, true, 15) == 90);
+    CHECK(CalcDamage(d, blastoise, pikachu, surf, false, 15) == 76);
+    CHECK(CalcDamage(d, blastoise, pikachu, surf, false, 0) == 91);
+
+    // Quemadura: Tackle de Snorlax quemado contra Charizard = 15 (sin quemar = 31)
+    BattlePokemon zard = Mon("charizard", 50, {"willowisp"});
+    BattlePokemon snorlax = Mon("snorlax", 50, {"tackle"});
+    InitBattlePokemon(d, zard);
+    InitBattlePokemon(d, snorlax);
+    const MoveData& tackle = d.Move("tackle");
+    CHECK(CalcDamage(d, snorlax, zard, tackle, false, 15) == 31);
+    snorlax.status = Status::Burn;
+    CHECK(CalcDamage(d, snorlax, zard, tackle, false, 15) == 15);
+    snorlax.status = Status::None;
+
+    // +2 Ataque: Scratch de Charmander a Snorlax = 26 (sin boost = 13)
+    BattlePokemon charmander = Mon("charmander", 50, {"scratch"});
+    InitBattlePokemon(d, charmander);
+    const MoveData& scratch = d.Move("scratch");
+    CHECK(CalcDamage(d, charmander, snorlax, scratch, false, 15) == 13);
+    charmander.boosts[StatAtk] = 2;
+    CHECK(CalcDamage(d, charmander, snorlax, scratch, false, 15) == 26);
+
+    // Charge de estado no hace dano
+    CHECK(CalcDamage(d, zard, snorlax, d.Move("willowisp"), false, 15) == 0);
+}
+
+// ---------------------------------------------------------------- turnos (paridad Showdown)
+
+TEST(turn_bolt_roll15) {
+    CcData& d = D();
+    ScriptedRng rng({0, 23, 15, 99, 0, 23, 15});
+    Battle b(d, Mon("pikachu", 50, {"thunderbolt"}), Mon("blastoise", 50, {"surf"}), rng);
+    b.Start();
+    b.ChooseMove(0, 0);
+    b.ChooseMove(1, 0);
+    b.Step();
+    CHECK(b.Get(0).hp == 34);
+    CHECK(b.Get(1).hp == 94);
+    CHECK(b.Get(0).pp[0] == 14);
+    CHECK(b.Get(1).pp[0] == 14);
+    CHECK(rng.Empty());
+    CHECK(b.TurnCount() == 1);
+    CHECK(b.Winner() == -1);
+    CHECK(b.FindEvent(EventType::Crit) == nullptr);
+    const Event* eff = b.FindEvent(EventType::Effectiveness);
+    CHECK(eff != nullptr && eff->mult == 2.0);
+    int dmgCount = 0;
+    for (const Event& e : b.Events()) {
+        if (e.type == EventType::Damage) ++dmgCount;
+    }
+    CHECK(dmgCount == 2);
+}
+
+TEST(turn_bolt_roll0) {
+    CcData& d = D();
+    ScriptedRng rng({0, 23, 0, 99, 0, 23, 0});
+    Battle b(d, Mon("pikachu", 50, {"thunderbolt"}), Mon("blastoise", 50, {"surf"}), rng);
+    b.Start();
+    b.ChooseMove(0, 0);
+    b.ChooseMove(1, 0);
+    b.Step();
+    CHECK(b.Get(0).hp == 19);
+    CHECK(b.Get(1).hp == 82);
+    CHECK(rng.Empty());
+}
+
+TEST(turn_bolt_crit) {
+    CcData& d = D();
+    ScriptedRng rng({0, 0, 15, 99, 0, 23, 15});
+    Battle b(d, Mon("pikachu", 50, {"thunderbolt"}), Mon("blastoise", 50, {"surf"}), rng);
+    b.Start();
+    b.ChooseMove(0, 0);
+    b.ChooseMove(1, 0);
+    b.Step();
+    CHECK(b.Get(0).hp == 34);
+    CHECK(b.Get(1).hp == 64);
+    CHECK(b.FindEvent(EventType::Crit) != nullptr);
+    CHECK(rng.Empty());
+}
+
+TEST(turn_wisp_burn) {
+    CcData& d = D();
+    ScriptedRng rng({0, 0, 23, 15});
+    Battle b(d, Mon("charizard", 50, {"willowisp"}), Mon("snorlax", 50, {"tackle"}), rng);
+    b.Start();
+    b.ChooseMove(0, 0);
+    b.ChooseMove(1, 0);
+    b.Step();
+    CHECK(b.Get(1).status == Status::Burn);
+    CHECK(b.Get(1).hp == 221);   // 235 - 14 de residuo de quemadura
+    CHECK(b.Get(0).hp == 138);   // 153 - 15 (Tackle quemado)
+    CHECK(b.FindEvent(EventType::StatusApplied) != nullptr);
+    const Event* sd = b.FindEvent(EventType::StatusDamage);
+    CHECK(sd != nullptr && sd->value == 14 && sd->side == 1);
+    CHECK(rng.Empty());
+}
+
+TEST(turn_wisp_miss) {
+    CcData& d = D();
+    ScriptedRng rng({99, 0, 23, 15});
+    Battle b(d, Mon("charizard", 50, {"willowisp"}), Mon("snorlax", 50, {"tackle"}), rng);
+    b.Start();
+    b.ChooseMove(0, 0);
+    b.ChooseMove(1, 0);
+    b.Step();
+    CHECK(b.FindEvent(EventType::Miss) != nullptr);
+    CHECK(b.Get(1).status == Status::None);
+    CHECK(b.Get(1).hp == 235);
+    CHECK(b.Get(0).hp == 122);
+    CHECK(rng.Empty());
+}
+
+TEST(turn_dance_two_turns) {
+    CcData& d = D();
+    ScriptedRng rng({0, 23, 15, 0, 23, 15, 0, 23, 15});
+    Battle b(d, Mon("charmander", 50, {"swordsdance", "scratch"}), Mon("snorlax", 50, {"tackle"}), rng);
+    b.Start();
+    // Turno 1: Danza Espada + Placaje de Snorlax
+    b.ChooseMove(0, 0);
+    b.ChooseMove(1, 0);
+    b.Step();
+    CHECK(b.Get(0).boosts[StatAtk] == 2);
+    CHECK(b.Get(0).hp == 66);
+    CHECK(b.Get(1).hp == 235);
+    CHECK(b.FindEvent(EventType::Boost) != nullptr);
+    // Turno 2: Arañazo con +2 + Placaje
+    b.ChooseMove(0, 1);
+    b.ChooseMove(1, 0);
+    b.Step();
+    CHECK(b.Get(1).hp == 209);
+    CHECK(b.Get(0).hp == 18);
+    CHECK(rng.Empty());
+}
+
+TEST(priority_order) {
+    CcData& d = D();
+    // Snorlax (lento) con Quick Attack (prioridad +1) va antes que Tackle de Blastoise
+    ScriptedRng rng({0, 23, 15, 0, 23, 15});
+    Battle b(d, Mon("blastoise", 50, {"tackle"}), Mon("snorlax", 50, {"quickattack"}), rng);
+    b.Start();
+    b.ChooseMove(0, 0);
+    b.ChooseMove(1, 0);
+    b.Step();
+    const Event* mv = b.FindEvent(EventType::MoveUsed);
+    CHECK(mv != nullptr && mv->moveId == "quickattack" && mv->side == 1);
+    CHECK(b.Get(0).hp == 129);
+    CHECK(b.Get(1).hp == 216);
+    CHECK(rng.Empty());
+}
+
+TEST(immunity_before_accuracy) {
+    CcData& d = D();
+    // Onda Trueno (Electrico) a Sandshrew (Tierra): inmune SIN gastar tiradas; Scratch de Sandshrew (0,23,15) -> Pikachu 86
+    {
+        ScriptedRng rng({0, 23, 15});
+        Battle b(d, Mon("pikachu", 50, {"thunderwave"}), Mon("sandshrew", 50, {"scratch"}), rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).status == Status::None);
+        CHECK(b.Get(0).hp == 86);
+        CHECK(rng.Empty());
+        bool immune = false;
+        for (const Event& e : b.Events()) {
+            if (e.type == EventType::Failed && e.text == "typeimmune") immune = true;
+        }
+        CHECK(immune);
+    }
+    // Tackle (Normal) a Gengar (Fantasma): inmune y 0 tiradas (Gengar hace Splash, que no gasta nada)
+    {
+        ScriptedRng rng({});
+        Battle b(d, Mon("pikachu", 50, {"tackle"}), Mon("gengar", 50, {"splash"}), rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(rng.Empty());
+        CHECK(b.Get(1).hp == 135);
+        CHECK(b.Get(1).status == Status::None);
+    }
+}
+
+TEST(status_moves_ignore_type_immunity) {
+    CcData& d = D();
+    // Growl (Normal, ignoreImmunity=true) baja Ataque a Gengar (Fantasma): solo gasta la tirada de precision 100
+    ScriptedRng rng({0});
+    Battle b(d, Mon("mew", 50, {"growl"}), Mon("gengar", 50, {"splash"}), rng);
+    b.Start();
+    b.ChooseMove(0, 0);
+    b.ChooseMove(1, 0);
+    b.Step();
+    CHECK(b.Get(1).boosts[StatAtk] == -1);
+    CHECK(b.Get(0).boosts[StatAtk] == 0);
+    CHECK(rng.Empty());
+}
+
+TEST(fourslash_resist_rounding) {
+    CcData& d = D();
+    BattlePokemon mew = Mon("mew", 50, {"aerialace"});
+    BattlePokemon aron = Mon("aron", 50, {"splash"});
+    InitBattlePokemon(d, mew);
+    InitBattlePokemon(d, aron);
+    CHECK(aron.stats[StatHp] == 125);
+    const MoveData& aa = d.Move("aerialace");
+    CHECK(!aa.hasAccuracy); // Aerial Ace siempre acierta
+    // 0.25x = dos trunc(dmg/2) seguidos (Showdown): 23 -> 11 -> 5
+    CHECK(CalcDamage(d, mew, aron, aa, false, 15) == 5);
+    // critico (pre-tipo 39): 39 -> 19 -> 9
+    CHECK(CalcDamage(d, mew, aron, aa, true, 7) == 9);
+    ScriptedRng rng({23, 15});
+    Battle b(d, Mon("mew", 50, {"aerialace"}), Mon("aron", 50, {"splash"}), rng);
+    b.Start();
+    b.ChooseMove(0, 0);
+    b.ChooseMove(1, 0);
+    b.Step();
+    CHECK(b.Get(1).hp == 120);
+    CHECK(rng.Empty());
+}
+
+TEST(paralysis_after_boosts) {
+    CcData& d = D();
+    BattlePokemon vap = Mon("vaporeon", 50, {"tackle"});
+    InitBattlePokemon(d, vap);
+    CHECK(vap.stats[StatSpe] == 85);
+    vap.status = Status::Paralysis;
+    vap.boosts[StatSpe] = 0;
+    CHECK(BoostedStat(d, vap, StatSpe) == 42);
+    vap.boosts[StatSpe] = 2;
+    CHECK(BoostedStat(d, vap, StatSpe) == 85);
+    vap.boosts[StatSpe] = 3;
+    CHECK(BoostedStat(d, vap, StatSpe) == 106);
+    vap.boosts[StatSpe] = -3;
+    CHECK(BoostedStat(d, vap, StatSpe) == 17);
+    CHECK(BoostedStat(d, vap, -1) == 0);
+}
+
+TEST(boost_targets_singles) {
+    CcData& d = D();
+    // Howl (target "allies") sube el Ataque del usuario, no del rival
+    {
+        ScriptedRng rng({});
+        Battle b(d, Mon("pikachu", 50, {"howl"}), Mon("snorlax", 50, {"splash"}), rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(0).boosts[StatAtk] == 1);
+        CHECK(b.Get(1).boosts[StatAtk] == 0);
+        CHECK(rng.Empty());
+    }
+    // Coaching (target "adjacentAlly") no tiene objetivo en individuales: falla sin tocar boosts
+    {
+        ScriptedRng rng({});
+        Battle b(d, Mon("pikachu", 50, {"coaching"}), Mon("snorlax", 50, {"splash"}), rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(0).boosts[StatAtk] == 0 && b.Get(1).boosts[StatAtk] == 0);
+        CHECK(b.Get(0).boosts[StatDef] == 0 && b.Get(1).boosts[StatDef] == 0);
+        bool noTarget = false;
+        for (const Event& e : b.Events()) {
+            if (e.type == EventType::Failed && e.text == "notarget") noTarget = true;
+        }
+        CHECK(noTarget);
+    }
+}
+
+TEST(toxic_scaling) {
+    CcData& d = D();
+    ScriptedRng rng({0, 0, 0});
+    Battle b(d, Mon("snorlax", 50, {"toxic"}), Mon("blastoise", 50, {"splash"}), rng);
+    b.Start();
+    const int expected[3] = {145, 127, 100}; // 154 - 9, - 18, - 27 (1/16, 2/16, 3/16)
+    for (int t = 0; t < 3; ++t) {
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).status == Status::BadlyPoisoned);
+        CHECK(b.Get(1).hp == expected[t]);
+    }
+    CHECK(rng.Empty());
+}
+
+TEST(residual_order_and_winner) {
+    CcData& d = D();
+    // Ambos quemados a 1 PS: el mas rapido (Pikachu 110) cae primero -> gana Snorlax (bando 0)
+    {
+        ScriptedRng rng({});
+        Battle b(d, Mon("snorlax", 50, {"splash"}), Mon("pikachu", 50, {"splash"}), rng);
+        b.Start();
+        b.Mutable(0).status = Status::Burn;
+        b.Mutable(0).hp = 1;
+        b.Mutable(1).status = Status::Burn;
+        b.Mutable(1).hp = 1;
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Winner() == 0);
+        CHECK(b.Get(1).fainted && !b.Get(0).fainted);
+    }
+    // Veneno (orden 9) va antes que quemadura (orden 10): Snorlax (lento) envenenado cae primero -> gana Pikachu (bando 1)
+    {
+        ScriptedRng rng({});
+        Battle b(d, Mon("snorlax", 50, {"splash"}), Mon("pikachu", 50, {"splash"}), rng);
+        b.Start();
+        b.Mutable(0).status = Status::Poison;
+        b.Mutable(0).hp = 1;
+        b.Mutable(1).status = Status::Burn;
+        b.Mutable(1).hp = 1;
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Winner() == 1);
+        CHECK(b.Get(0).fainted && !b.Get(1).fainted);
+    }
+}
+
+TEST(status_immunities) {
+    CcData& d = D();
+    // Onda Trueno a un Electrico: pasa el tipo, pero Electrico no se paraliza
+    {
+        ScriptedRng rng({0, 0, 23, 15});
+        Battle b(d, Mon("pikachu", 50, {"thunderwave"}), Mon("pikachu", 50, {"scratch"}), rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).status == Status::None);
+        CHECK(rng.Empty());
+    }
+    // Will-O-Wisp a Charizard (Fuego): no se quema
+    {
+        ScriptedRng rng({0, 0, 23, 15});
+        Battle b(d, Mon("charizard", 50, {"willowisp"}), Mon("charmander", 50, {"scratch"}), rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).status == Status::None);
+        bool statusImmune = false;
+        for (const Event& e : b.Events()) {
+            if (e.type == EventType::Failed && e.text == "statusimmune") statusImmune = true;
+        }
+        CHECK(statusImmune);
+        CHECK(rng.Empty());
+    }
+}
+
+TEST(paralysis_speed_and_fullpara) {
+    CcData& d = D();
+    // T1: Charmander (85) Arañazo a Snorlax (222); Snorlax (50) Onda Trueno paraliza a Charmander (velocidad 42).
+    // T2: Snorlax (50 > 42) va primero y Placaje deja a Charmander a 66; Charmander se queda totalmente paralizado.
+    ScriptedRng rng({0, 23, 15, 0, 0, 23, 15, 0});
+    Battle b(d, Mon("charmander", 50, {"scratch"}), Mon("snorlax", 50, {"thunderwave", "tackle"}), rng);
+    b.Start();
+    b.ChooseMove(0, 0);
+    b.ChooseMove(1, 0);
+    b.Step();
+    CHECK(b.Get(1).hp == 222);
+    CHECK(b.Get(0).status == Status::Paralysis);
+    CHECK(BoostedStat(d, b.Get(0), StatSpe) == 42);
+    b.ChooseMove(0, 0);
+    b.ChooseMove(1, 1);
+    b.Step();
+    CHECK(b.Get(0).hp == 66);
+    CHECK(b.Get(1).hp == 222);
+    bool fullPara = false;
+    for (const Event& e : b.Events()) {
+        if (e.type == EventType::Failed && e.text == "fullyparalyzed" && e.side == 0) fullPara = true;
+    }
+    CHECK(fullPara);
+    CHECK(rng.Empty());
+}
+
+TEST(poison_residual) {
+    CcData& d = D();
+    // Blastoise Tackle -> Snorlax 207; Snorlax Polvo Veneno -> Blastoise envenenado; residuo 154/8 = 19 -> 135
+    ScriptedRng rng({0, 23, 15, 0});
+    Battle b(d, Mon("snorlax", 50, {"poisonpowder"}), Mon("blastoise", 50, {"tackle"}), rng);
+    b.Start();
+    b.ChooseMove(0, 0);
+    b.ChooseMove(1, 0);
+    b.Step();
+    CHECK(b.Get(0).hp == 216);
+    CHECK(b.Get(1).status == Status::Poison);
+    CHECK(b.Get(1).hp == 135);
+    const Event* sd = b.FindEvent(EventType::StatusDamage);
+    CHECK(sd != nullptr && sd->value == 19 && sd->side == 1);
+    CHECK(rng.Empty());
+}
+
+TEST(boost_stage_caps) {
+    CcData& d = D();
+    // Growl repetido no pasa de -6; a -6 el Ataque de Snorlax (130) queda en 65? (130*2/8=32)
+    ScriptedRng rng({0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0});
+    Battle b(d, Mon("pikachu", 50, {"growl"}), Mon("snorlax", 50, {"splash"}), rng);
+    b.Start();
+    for (int i = 0; i < 6; ++i) {
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+    }
+    CHECK(b.Get(1).boosts[StatAtk] == -6);
+    // 130 con -6 = 130*2/(2+6) = 32
+    CHECK(BoostedStat(d, b.Get(1), StatAtk) == 32);
+    // Septima vez: BoostFailed
+    b.ChooseMove(0, 0);
+    b.ChooseMove(1, 0);
+    b.Step();
+    CHECK(b.FindEvent(EventType::BoostFailed) != nullptr);
+    CHECK(b.Get(1).boosts[StatAtk] == -6);
+}
+
+int main(int argc, char** argv) {
+    if (argc < 2) {
+        std::printf("Uso: CellZeroCoreTests <ruta a game/CellZero/Data>\n");
+        return 2;
+    }
+    gDataDir = argv[1];
+    std::printf("CellZeroCoreTests (%zu tests)\n", Tests().size());
+    for (const TestCase& t : Tests()) {
+        const int before = gFailures;
+        try {
+            t.fn();
+        } catch (const std::exception& ex) {
+            ++gFailures;
+            std::printf("  EXCEPCION en %s: %s\n", t.name.c_str(), ex.what());
+        }
+        std::printf("[%s] %s\n", gFailures == before ? "OK  " : "FAIL", t.name.c_str());
+    }
+    std::printf("\n%zu tests, %d comprobaciones, %d fallos\n", Tests().size(), gChecks, gFailures);
+    return gFailures == 0 ? 0 : 1;
+}

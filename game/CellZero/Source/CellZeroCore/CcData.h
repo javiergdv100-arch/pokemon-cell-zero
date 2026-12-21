@@ -1,0 +1,94 @@
+#pragma once
+
+// Datos de juego de Cell Zero (JSON v0 generado en game/CellZero/Data).
+
+#include <map>
+#include <string>
+#include <vector>
+
+namespace cc {
+
+struct StatBlock {
+    int hp = 0, atk = 0, def = 0, spa = 0, spd = 0, spe = 0;
+};
+
+struct SpeciesData {
+    std::string id, nameEn, nameEs;
+    int num = 0;
+    std::vector<std::string> types; // ids en minusculas ("electric")
+    StatBlock baseStats;
+    std::map<std::string, std::string> abilities; // "0","1","H","S" -> nombre EN
+    double weightkg = 0.0;
+    int gen = 0;
+    std::string forme, baseSpecies, isNonstandard;
+};
+
+struct SecondaryData {
+    int chance = 0;
+    std::string status; // "par","brn","psn","tox","slp","frz" o ""
+    bool HasEffect() const { return chance > 0 && !status.empty(); }
+};
+
+struct MoveData {
+    std::string id, nameEn, nameEs, type, category; // type minuscula; category: "Physical"/"Special"/"Status"
+    int num = 0;
+    int basePower = 0;
+    bool hasAccuracy = false; // false = accuracy true (siempre acierta)
+    int accuracy = 0;
+    int pp = 0;
+    int priority = 0;
+    std::string target; // "normal","self","allAdjacentFoes","allies","adjacentAlly",...
+    bool ignoreImmunity = false; // true: ignora inmunidad de tipo (por defecto en movimientos de estado salvo Onda Trueno)
+    std::vector<std::string> ignoreImmunityTypes; // tipos cuya inmunidad ignora (p. ej. "ground" en Thousand Arrows)
+    std::string status; // estado primario que aplica ("brn","par","psn","tox","slp","frz") o ""
+    std::map<std::string, int> boosts; // atk/def/spa/spd/spe/accuracy/evasion -> etapas
+    SecondaryData secondary;
+    std::string shortDescEn;
+    std::string isNonstandard;
+    bool isZ = false, isMax = false;
+
+    bool IsDamaging() const { return category == "Physical" || category == "Special"; }
+    bool TargetsSelf() const { return target == "self"; }
+};
+
+struct TypeData {
+    std::string id, nameEn, nameEs;
+    std::map<std::string, double> damageTaken; // tipo atacante (id) -> multiplicador
+};
+
+struct NatureData {
+    std::string id, nameEn, nameEs, plus, minus; // plus/minus: "atk","def","spa","spd","spe" o ""
+};
+
+struct AbilityData {
+    std::string id, nameEn, nameEs, shortDescEn, isNonstandard;
+    int num = 0;
+};
+
+struct ItemData {
+    std::string id, nameEn, nameEs, shortDescEn, isNonstandard;
+    int num = 0;
+    std::map<std::string, std::string> megaStone;
+    bool hasZMove = false;
+    std::string zMoveName, zMoveType, zMoveFrom;
+};
+
+struct CcData {
+    std::map<std::string, SpeciesData> species;
+    std::map<std::string, MoveData> moves;
+    std::map<std::string, TypeData> types;
+    std::map<std::string, NatureData> natures;
+    std::map<std::string, AbilityData> abilities;
+    std::map<std::string, ItemData> items;
+
+    const SpeciesData& Species(const std::string& id) const;
+    const MoveData& Move(const std::string& id) const;
+    const TypeData& Type(const std::string& id) const;
+    const NatureData* Nature(const std::string& id) const; // nullptr si id vacio o desconocido
+};
+
+// Carga species.json, moves.json, types.json, natures.json, abilities.json e items.json de dataDir.
+// Lanza std::runtime_error si algo falta o esta mal formado.
+CcData LoadCcData(const std::string& dataDir);
+
+} // namespace cc

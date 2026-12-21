@@ -72,6 +72,17 @@ if (scr) {
   ok(scr.nameEs === "Arañazo", `scratch nameEs = ${scr.nameEs}`);
 }
 ok(!!M.terablast, "falta terablast");
+ok(M.scratch?.target === "normal", `scratch target = ${M.scratch?.target}`);
+ok(M.swordsdance?.target === "self", `swordsdance target = ${M.swordsdance?.target}`);
+ok(/^(allAdjacent|normal)/.test(M.growl?.target || ""), `growl target = ${M.growl?.target}`);
+ok(moves.every((m) => typeof m.target === "string" && m.target.length > 0), "hay movimientos sin target");
+ok(moves.every((m) => typeof m.ignoreImmunity === "boolean" || (m.ignoreImmunity && typeof m.ignoreImmunity === "object")), "falta ignoreImmunity en algun movimiento");
+ok(M.thunderwave?.ignoreImmunity === false, `thunderwave ignoreImmunity = ${M.thunderwave?.ignoreImmunity}`);
+ok(M.growl?.ignoreImmunity === true, `growl ignoreImmunity = ${M.growl?.ignoreImmunity}`);
+ok(M.tackle?.ignoreImmunity === false, `tackle ignoreImmunity = ${M.tackle?.ignoreImmunity}`);
+ok(M.thousandarrows?.ignoreImmunity?.Ground === true, `thousandarrows ignoreImmunity = ${JSON.stringify(M.thousandarrows?.ignoreImmunity)}`);
+ok(M.howl?.target === "allies", `howl target = ${M.howl?.target}`);
+ok(M.coaching?.target === "adjacentAlly", `coaching target = ${M.coaching?.target}`);
 ok(moves.every((m) => m.nameEn && m.nameEs), "hay movimientos sin nameEn/nameEs");
 ok(dupCount(moves.map((m) => m.id)) === 0, `moves: hay ${dupCount(moves.map((m) => m.id))} ids duplicados`);
 const hpVariants = moves.filter((m) => m.id.startsWith("hiddenpower"));
