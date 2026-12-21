@@ -128,12 +128,15 @@ double TypeEffectiveness(const CcData& data, const std::string& moveType, const 
 }
 
 int BoostedStat(const CcData&, const BattlePokemon& p, int statIdx) {
-    if (statIdx <= StatHp || statIdx >= StatCount) return p.stats[statIdx];
+    if (statIdx < 0 || statIdx >= StatCount) return 0;
+    if (statIdx <= StatHp) return p.stats[statIdx];
     int v = p.stats[statIdx];
-    if (statIdx == StatSpe && p.status == Status::Paralysis) v = v / 2;
     const int stage = p.boosts[statIdx];
-    if (stage >= 0) return v * (2 + stage) / 2;
-    return v * 2 / (2 - stage);
+    if (stage >= 0) v = v * (2 + stage) / 2;
+    else v = v * 2 / (2 - stage);
+    // Como Showdown: primero las etapas y despues la paralisis (x0.5 truncado)
+    if (statIdx == StatSpe && p.status == Status::Paralysis) v = (v * 50) / 100;
+    return v;
 }
 
 int ModifyDamage(int value, int mod4096) {
@@ -162,14 +165,15 @@ int CalcDamage(const CcData& data, const BattlePokemon& attacker, const BattlePo
     if (stab) dmg = ModifyDamage(dmg, 6144);
 
     const SpeciesData& defSp = data.Species(defender.speciesId);
-    const double eff = TypeEffectiveness(data, move.type, defSp.types);
-    if (eff <= 0.0) return 0;
-    int effMod = 4096;
-    if (eff >= 4.0) effMod = 16384;
-    else if (eff >= 2.0) effMod = 8192;
-    else if (eff <= 0.25) effMod = 1024;
-    else if (eff <= 0.5) effMod = 2048;
-    dmg = ModifyDamage(dmg, effMod);
+    // Tipo por cada tipo del defensor: x2 multiplica; x0.5 divide truncando (doble resistencia = dos /2, como Showdown)
+    for (const std::string& dt : defSp.types) {
+        const TypeData& td = data.Type(dt);
+        auto it = td.damageTaken.find(move.type);
+        const double m = (it != td.damageTaken.end()) ? it->second : 1.0;
+        if (m <= 0.0) return 0;
+        if (m >= 1.5) dmg *= 2;
+        else if (m < 1.0) dmg /= 2;
+    }
 
     if (physical && attacker.status == Status::Burn) dmg = ModifyDamage(dmg, 2048); // quemadura
 
@@ -263,6 +267,29 @@ bool Battle::ApplyStatus(int targetSide, Status st) {
     return true;
 }
 
+namespace {
+
+// Objetivo del movimiento en individuales: bando objetivo (usuario o rival) o -1 si no tiene objetivo.
+int ResolveTargetSide(const std::string& target, int userSide) {
+    if (target == "self" || target == "allies" || target == "allyTeam" || target == "adjacentAllyOrSelf") {
+        return userSide;
+    }
+    if (target == "adjacentAlly") return -1;
+    return 1 - userSide;
+}
+
+bool IgnoresTypeImmunity(const MoveData& mv, const std::vector<std::string>& defTypes) {
+    if (mv.ignoreImmunity) return true;
+    for (const std::string& t : defTypes) {
+        if (std::find(mv.ignoreImmunityTypes.begin(), mv.ignoreImmunityTypes.end(), t) != mv.ignoreImmunityTypes.end()) {
+            return true;
+        }
+    }
+    return false;
+}
+
+} // namespace
+
 void Battle::ResolveAction(int side, int idx) {
     if (winner >= 0) return;
     BattlePokemon& att = pokemon[side];
@@ -300,6 +327,20 @@ void Battle::ResolveAction(int side, int idx) {
     used.moveId = mv.id;
     Emit(used);
 
+    // Inmunidad de tipo ANTES de la tirada de precision (como hitStepTypeImmunity de Showdown).
+    // Los movimientos de estado ignoran la inmunidad de tipo salvo si ignoreImmunity es false (Onda Trueno).
+    const SpeciesData& defSp = data.Species(def.speciesId);
+    if (!IgnoresTypeImmunity(mv, defSp.types) && TypeEffectiveness(data, mv.type, defSp.types) <= 0.0) {
+        Event e;
+        e.type = EventType::Failed;
+        e.side = side;
+        e.otherSide = foe;
+        e.moveId = mv.id;
+        e.text = "typeimmune";
+        Emit(e);
+        return;
+    }
+
     // Precision: como Showdown, siempre se tira si la precision es numerica (incluida 100)
     if (mv.hasAccuracy) {
         const int accRoll = rng.Random(100);
@@ -316,20 +357,9 @@ void Battle::ResolveAction(int side, int idx) {
 
     if (mv.IsDamaging()) {
         if (def.fainted) return;
-        const SpeciesData& defSp = data.Species(def.speciesId);
-        const double eff = TypeEffectiveness(data, mv.type, defSp.types);
-        if (eff <= 0.0) {
-            Event e;
-            e.type = EventType::Effectiveness;
-            e.side = foe;
-            e.otherSide = side;
-            e.moveId = mv.id;
-            e.mult = 0.0;
-            Emit(e);
-            return;
-        }
         const bool crit = (rng.Random(24) < 1);
         const int roll = rng.Random(16);
+        const double eff = TypeEffectiveness(data, mv.type, defSp.types);
         const int dmg = CalcDamage(data, att, def, mv, crit, roll);
 
         if (crit) {
@@ -379,23 +409,20 @@ void Battle::ResolveAction(int side, int idx) {
     }
 
     // --- Movimientos de estado ---
-    if (!mv.TargetsSelf()) {
-        const double eff = TypeEffectiveness(data, mv.type, data.Species(def.speciesId).types);
-        if (eff <= 0.0) {
-            Event e;
-            e.type = EventType::Failed;
-            e.side = side;
-            e.otherSide = foe;
-            e.moveId = mv.id;
-            e.text = "typeimmune";
-            Emit(e);
-            return;
-        }
+    const int tgt = ResolveTargetSide(mv.target, side);
+    if (tgt < 0) {
+        Event e;
+        e.type = EventType::Failed;
+        e.side = side;
+        e.otherSide = foe;
+        e.moveId = mv.id;
+        e.text = "notarget";
+        Emit(e);
+        return;
     }
 
     bool didSomething = false;
     if (!mv.boosts.empty()) {
-        const int tgt = mv.TargetsSelf() ? side : foe;
         BattlePokemon& t = pokemon[tgt];
         for (const auto& kv : mv.boosts) {
             const int si = StatIndexFromName(kv.first);
@@ -430,7 +457,6 @@ void Battle::ResolveAction(int side, int idx) {
     if (!mv.status.empty()) {
         const Status st = StatusFromCode(mv.status);
         if (st != Status::None) {
-            const int tgt = mv.TargetsSelf() ? side : foe;
             if (ApplyStatus(tgt, st)) didSomething = true;
         }
     }
@@ -446,26 +472,58 @@ void Battle::ResolveAction(int side, int idx) {
 }
 
 void Battle::ApplyEndOfTurn() {
+    // Residuos como Showdown: por onResidualOrder (psn/tox 9 antes que brn 10) y, a igualdad, el mas rapido primero.
+    struct Tick {
+        int side;
+        int order;
+        int speed;
+    };
+    std::vector<Tick> ticks;
     for (int s = 0; s < 2; ++s) {
-        BattlePokemon& p = pokemon[s];
+        const BattlePokemon& p = pokemon[s];
+        if (p.fainted) continue;
+        int order = 0;
+        if (p.status == Status::Poison || p.status == Status::BadlyPoisoned) order = 9;
+        else if (p.status == Status::Burn) order = 10;
+        if (order == 0) continue;
+        ticks.push_back({s, order, BoostedStat(data, p, StatSpe)});
+    }
+    std::stable_sort(ticks.begin(), ticks.end(), [](const Tick& a, const Tick& b) {
+        if (a.order != b.order) return a.order < b.order;
+        return a.speed > b.speed;
+    });
+    for (const Tick& tk : ticks) {
+        if (winner >= 0) break;
+        BattlePokemon& p = pokemon[tk.side];
         if (p.fainted) continue;
         int dmg = 0;
         switch (p.status) {
-            case Status::Burn: dmg = p.stats[StatHp] / 16; break;
-            case Status::Poison: dmg = p.stats[StatHp] / 8; break;
-            case Status::BadlyPoisoned:
-                dmg = p.stats[StatHp] * p.statusCounter / 16;
-                p.statusCounter++;
+            case Status::Burn:
+                dmg = p.stats[StatHp] / 16;
                 break;
-            default: break;
+            case Status::Poison:
+                dmg = p.stats[StatHp] / 8;
+                break;
+            case Status::BadlyPoisoned: {
+                // Showdown: max(floor(maxHp/16), 1) * etapa, con la etapa limitada a 15
+                int unit = p.stats[StatHp] / 16;
+                if (unit < 1) unit = 1;
+                int stage = p.statusCounter;
+                if (stage < 1) stage = 1;
+                if (stage > 15) stage = 15;
+                dmg = unit * stage;
+                if (p.statusCounter < 15) p.statusCounter++;
+                break;
+            }
+            default:
+                break;
         }
-        if (dmg <= 0) continue;
         if (dmg < 1) dmg = 1;
         p.hp -= dmg;
         if (p.hp < 0) p.hp = 0;
         Event e;
         e.type = EventType::StatusDamage;
-        e.side = s;
+        e.side = tk.side;
         e.status = p.status;
         e.value = dmg;
         Emit(e);
@@ -473,10 +531,9 @@ void Battle::ApplyEndOfTurn() {
             p.fainted = true;
             Event f;
             f.type = EventType::Faint;
-            f.side = s;
+            f.side = tk.side;
             Emit(f);
             CheckWinner();
-            break;
         }
     }
 }

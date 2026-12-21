@@ -246,6 +246,7 @@ async function main() {
       pp: m.pp,
       priority: m.priority,
       target: m.target,
+      ignoreImmunity: m.ignoreImmunity, // bool (true en movimientos de estado salvo Onda Trueno) u objeto {tipo: true}
       shortDescEn: m.shortDesc || "",
     };
     for (const k of ["flags", "secondary", "secondaries", "boosts", "status", "volatileStatus", "drain", "recoil", "multihit", "zMove"]) {

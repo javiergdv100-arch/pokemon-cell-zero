@@ -322,24 +322,177 @@ TEST(priority_order) {
     CHECK(rng.Empty());
 }
 
-TEST(status_immunities) {
+TEST(immunity_before_accuracy) {
     CcData& d = D();
-    // Onda Trueno (electrico) no afecta a Sandshrew (tierra)
+    // Onda Trueno (Electrico) a Sandshrew (Tierra): inmune SIN gastar tiradas; Scratch de Sandshrew (0,23,15) -> Pikachu 86
     {
-        ScriptedRng rng({0, 0, 23, 15});
+        ScriptedRng rng({0, 23, 15});
         Battle b(d, Mon("pikachu", 50, {"thunderwave"}), Mon("sandshrew", 50, {"scratch"}), rng);
         b.Start();
         b.ChooseMove(0, 0);
         b.ChooseMove(1, 0);
         b.Step();
         CHECK(b.Get(1).status == Status::None);
+        CHECK(b.Get(0).hp == 86);
+        CHECK(rng.Empty());
         bool immune = false;
         for (const Event& e : b.Events()) {
             if (e.type == EventType::Failed && e.text == "typeimmune") immune = true;
         }
         CHECK(immune);
+    }
+    // Tackle (Normal) a Gengar (Fantasma): inmune y 0 tiradas (Gengar hace Splash, que no gasta nada)
+    {
+        ScriptedRng rng({});
+        Battle b(d, Mon("pikachu", 50, {"tackle"}), Mon("gengar", 50, {"splash"}), rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(rng.Empty());
+        CHECK(b.Get(1).hp == 135);
+        CHECK(b.Get(1).status == Status::None);
+    }
+}
+
+TEST(status_moves_ignore_type_immunity) {
+    CcData& d = D();
+    // Growl (Normal, ignoreImmunity=true) baja Ataque a Gengar (Fantasma): solo gasta la tirada de precision 100
+    ScriptedRng rng({0});
+    Battle b(d, Mon("mew", 50, {"growl"}), Mon("gengar", 50, {"splash"}), rng);
+    b.Start();
+    b.ChooseMove(0, 0);
+    b.ChooseMove(1, 0);
+    b.Step();
+    CHECK(b.Get(1).boosts[StatAtk] == -1);
+    CHECK(b.Get(0).boosts[StatAtk] == 0);
+    CHECK(rng.Empty());
+}
+
+TEST(fourslash_resist_rounding) {
+    CcData& d = D();
+    BattlePokemon mew = Mon("mew", 50, {"aerialace"});
+    BattlePokemon aron = Mon("aron", 50, {"splash"});
+    InitBattlePokemon(d, mew);
+    InitBattlePokemon(d, aron);
+    CHECK(aron.stats[StatHp] == 125);
+    const MoveData& aa = d.Move("aerialace");
+    CHECK(!aa.hasAccuracy); // Aerial Ace siempre acierta
+    // 0.25x = dos trunc(dmg/2) seguidos (Showdown): 23 -> 11 -> 5
+    CHECK(CalcDamage(d, mew, aron, aa, false, 15) == 5);
+    // critico (pre-tipo 39): 39 -> 19 -> 9
+    CHECK(CalcDamage(d, mew, aron, aa, true, 7) == 9);
+    ScriptedRng rng({23, 15});
+    Battle b(d, Mon("mew", 50, {"aerialace"}), Mon("aron", 50, {"splash"}), rng);
+    b.Start();
+    b.ChooseMove(0, 0);
+    b.ChooseMove(1, 0);
+    b.Step();
+    CHECK(b.Get(1).hp == 120);
+    CHECK(rng.Empty());
+}
+
+TEST(paralysis_after_boosts) {
+    CcData& d = D();
+    BattlePokemon vap = Mon("vaporeon", 50, {"tackle"});
+    InitBattlePokemon(d, vap);
+    CHECK(vap.stats[StatSpe] == 85);
+    vap.status = Status::Paralysis;
+    vap.boosts[StatSpe] = 0;
+    CHECK(BoostedStat(d, vap, StatSpe) == 42);
+    vap.boosts[StatSpe] = 2;
+    CHECK(BoostedStat(d, vap, StatSpe) == 85);
+    vap.boosts[StatSpe] = 3;
+    CHECK(BoostedStat(d, vap, StatSpe) == 106);
+    vap.boosts[StatSpe] = -3;
+    CHECK(BoostedStat(d, vap, StatSpe) == 17);
+    CHECK(BoostedStat(d, vap, -1) == 0);
+}
+
+TEST(boost_targets_singles) {
+    CcData& d = D();
+    // Howl (target "allies") sube el Ataque del usuario, no del rival
+    {
+        ScriptedRng rng({});
+        Battle b(d, Mon("pikachu", 50, {"howl"}), Mon("snorlax", 50, {"splash"}), rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(0).boosts[StatAtk] == 1);
+        CHECK(b.Get(1).boosts[StatAtk] == 0);
         CHECK(rng.Empty());
     }
+    // Coaching (target "adjacentAlly") no tiene objetivo en individuales: falla sin tocar boosts
+    {
+        ScriptedRng rng({});
+        Battle b(d, Mon("pikachu", 50, {"coaching"}), Mon("snorlax", 50, {"splash"}), rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(0).boosts[StatAtk] == 0 && b.Get(1).boosts[StatAtk] == 0);
+        CHECK(b.Get(0).boosts[StatDef] == 0 && b.Get(1).boosts[StatDef] == 0);
+        bool noTarget = false;
+        for (const Event& e : b.Events()) {
+            if (e.type == EventType::Failed && e.text == "notarget") noTarget = true;
+        }
+        CHECK(noTarget);
+    }
+}
+
+TEST(toxic_scaling) {
+    CcData& d = D();
+    ScriptedRng rng({0, 0, 0});
+    Battle b(d, Mon("snorlax", 50, {"toxic"}), Mon("blastoise", 50, {"splash"}), rng);
+    b.Start();
+    const int expected[3] = {145, 127, 100}; // 154 - 9, - 18, - 27 (1/16, 2/16, 3/16)
+    for (int t = 0; t < 3; ++t) {
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).status == Status::BadlyPoisoned);
+        CHECK(b.Get(1).hp == expected[t]);
+    }
+    CHECK(rng.Empty());
+}
+
+TEST(residual_order_and_winner) {
+    CcData& d = D();
+    // Ambos quemados a 1 PS: el mas rapido (Pikachu 110) cae primero -> gana Snorlax (bando 0)
+    {
+        ScriptedRng rng({});
+        Battle b(d, Mon("snorlax", 50, {"splash"}), Mon("pikachu", 50, {"splash"}), rng);
+        b.Start();
+        b.Mutable(0).status = Status::Burn;
+        b.Mutable(0).hp = 1;
+        b.Mutable(1).status = Status::Burn;
+        b.Mutable(1).hp = 1;
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Winner() == 0);
+        CHECK(b.Get(1).fainted && !b.Get(0).fainted);
+    }
+    // Veneno (orden 9) va antes que quemadura (orden 10): Snorlax (lento) envenenado cae primero -> gana Pikachu (bando 1)
+    {
+        ScriptedRng rng({});
+        Battle b(d, Mon("snorlax", 50, {"splash"}), Mon("pikachu", 50, {"splash"}), rng);
+        b.Start();
+        b.Mutable(0).status = Status::Poison;
+        b.Mutable(0).hp = 1;
+        b.Mutable(1).status = Status::Burn;
+        b.Mutable(1).hp = 1;
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Winner() == 1);
+        CHECK(b.Get(0).fainted && !b.Get(1).fainted);
+    }
+}
+
+TEST(status_immunities) {
+    CcData& d = D();
     // Onda Trueno a un Electrico: pasa el tipo, pero Electrico no se paraliza
     {
         ScriptedRng rng({0, 0, 23, 15});

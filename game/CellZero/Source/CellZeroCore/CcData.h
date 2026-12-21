@@ -37,7 +37,9 @@ struct MoveData {
     int accuracy = 0;
     int pp = 0;
     int priority = 0;
-    std::string target; // "normal","self","allAdjacentFoes",...
+    std::string target; // "normal","self","allAdjacentFoes","allies","adjacentAlly",...
+    bool ignoreImmunity = false; // true: ignora inmunidad de tipo (por defecto en movimientos de estado salvo Onda Trueno)
+    std::vector<std::string> ignoreImmunityTypes; // tipos cuya inmunidad ignora (p. ej. "ground" en Thousand Arrows)
     std::string status; // estado primario que aplica ("brn","par","psn","tox","slp","frz") o ""
     std::map<std::string, int> boosts; // atk/def/spa/spd/spe/accuracy/evasion -> etapas
     SecondaryData secondary;

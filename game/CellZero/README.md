@@ -73,17 +73,26 @@ node game\tools\parity\probe.cjs
 ```
 
 - **Cubierto:** carga de datos v0; stats Gen 9 (IV/EV/naturaleza); efectividad de tipos; fórmula de
-  daño Gen 9 (base, crítico ×1,5, randomizer 85–100, STAB, tipos, quemadura; modificadores con
-  redondeo mitad-hacia-abajo como Showdown); turnos individuales con prioridad/velocidad (parálisis a
-  la mitad), PP, precisión (tirada `random(100) < acc`), crítico (`random(24) < 1`), secundarios de
-  estado (`random(100) < chance`), estados brn/par/psn/tox con inmunidades de tipo, parálisis 25 % de
-  no atacar, residuos (quemadura 1/16, veneno 1/8, tóxico creciente) y boosts −6..+6 (según `target`).
+  daño Gen 9 (base, crítico ×1,5, randomizer 85–100, STAB, tipos con resistencia 0,5×/0,25× truncando
+  como Showdown —dos `/2` en doble resistencia—, quemadura; modificadores mitad-hacia-abajo); turnos
+  individuales con prioridad/velocidad (etapas antes de la parálisis ×0,5), PP, **inmunidad de tipo
+  comprobada antes de la tirada de precisión** (sin gastar tiradas), precisión (`random(100) < acc`),
+  crítico base (`random(24) < 1`), secundarios de estado (`random(100) < chance`), estados
+  brn/par/psn/tox con inmunidades de tipo, parálisis 25 % de no atacar, residuos en orden Showdown
+  (veneno/tóxico orden 9 antes que quemadura 10; a igualdad, el más rápido; tóxico =
+  `max(PS/16,1) × etapa`, tope 15) y boosts −6..+6 con objetivos resueltos para individuales
+  (`self`/`allies`/`allyTeam`/`adjacentAllyOrSelf` → usuario; `adjacentAlly` falla; resto → rival).
+  Los movimientos de estado ignoran la inmunidad de tipo salvo `ignoreImmunity: false` (Onda Trueno).
 - **Paridad:** los números de daño/turno de los tests salen de `probe.cjs` ejecutando Showdown
   `0.11.11` real con cola de tiradas guionizada (p. ej. Pikachu L50 Trueno→Blastoise L50: 60 con roll
-  15, 72 con roll 0, 90 crítico; Surf→Pikachu 76/91; Tackle de Snorlax quemado 15 vs 31).
+  15, 72 con roll 0, 90 crítico; Surf→Pikachu 76/91; Tackle de Snorlax quemado 15 vs 31; Mew Aerial
+  Ace→Aron 5; tóxico a Blastoise 145→127→100).
 - **Aún fuera (M1b+):** habilidades, objetos, clima/terreno/trampas, cambios, sueño/congelación/
   confusión, Mega/Tera/Z/Dinamax, empates de velocidad, crítico que ignora boosts, STAB Tera, dobles,
-  y el envoltorio Unreal (módulo `CellZeroCore` + tests de automatización).
+  y el envoltorio Unreal (módulo `CellZeroCore` + tests de automatización). En v0 el crítico es
+  siempre 1/24 (sin `critRatio`/`willCrit`), el secundario no se tira si el objetivo cae, los
+  secundarios de boosts/flinch y los movimientos de potencia variable o daño fijo aún no se calculan,
+  y un estado secundario fallido (ya tenía estado / inmune) no emite evento.
 - `game/tools/core_tests/.gitignore` ignora `bin/`; `game/tools/parity/.gitignore` ignora `.cache/`
   (la sonda instala `pokemon-showdown@0.11.11` ahí si no se le pasa `SD_CACHE`).
 

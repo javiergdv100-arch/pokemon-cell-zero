@@ -118,6 +118,15 @@ CcData LoadCcData(const std::string& dataDir) {
         m.pp = OptInt(o, "pp");
         m.priority = OptInt(o, "priority");
         m.target = OptString(o, "target");
+        if (const Json* ii = o.Find("ignoreImmunity")) {
+            if (ii->IsBool()) {
+                m.ignoreImmunity = ii->b;
+            } else if (ii->IsObject()) {
+                for (const auto& kv : ii->obj) {
+                    if (kv.second.AsBool()) m.ignoreImmunityTypes.push_back(ToLower(kv.first));
+                }
+            }
+        }
         m.status = ToLower(OptString(o, "status"));
         if (const Json* b = o.Find("boosts")) {
             for (const auto& kv : b->obj) m.boosts[ToLower(kv.first)] = static_cast<int>(kv.second.AsNumber());

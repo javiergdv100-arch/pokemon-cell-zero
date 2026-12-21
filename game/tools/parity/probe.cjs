@@ -101,6 +101,36 @@ const SCENARIOS = {
     { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15, 0] },
     { choices: [["p1", "move 1"], ["p2", "move 2"]], queue: [0, 23, 15, 0] },
   ]],
+  // Inmunidad de tipo ANTES de la tirada de precision: Onda Trueno a Sandshrew (Tierra) no gasta tiradas
+  twave_sandshrew: [{
+    p1: [{ species: "Pikachu", level: 50, moves: ["thunderwave"] }],
+    p2: [{ species: "Sandshrew", level: 50, moves: ["scratch"] }],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15, 9] }]],
+  // (la 4a tirada es la habilidad Static de Pikachu al recibir Scratch: random(10)=9, no paraliza)
+  // Los movimientos de estado ignoran la inmunidad de tipo por defecto: Gruñido (Normal) baja Ataque a Gengar (Fantasma)
+  growl_gengar: [{
+    p1: [{ species: "Mew", level: 50, moves: ["growl"] }],
+    p2: [{ species: "Gengar", level: 50, moves: ["splash"] }],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0] }]],
+  // Doble resistencia (0.25x): Mew Aerial Ace (Normal 60, accuracy true) contra Aron (Acero/Roca), sin crit y roll 15
+  aerial_aron: [{
+    p1: [{ species: "Mew", level: 50, moves: ["aerialace"] }],
+    p2: [{ species: "Aron", level: 50, moves: ["splash"] }],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [23, 15] }]],
+  // Toxico: Blastoise 154 PS recibe 1/16, 2/16, 3/16 (9, 18, 27) con residual 145 -> 127 -> 100
+  toxic_three_turns: [{
+    p1: [{ species: "Snorlax", level: 50, moves: ["toxic"] }],
+    p2: [{ species: "Blastoise", level: 50, moves: ["splash"] }],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0] },
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0] },
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0] },
+  ]],
+  // Howl (target "allies") sube el Ataque del usuario, no del rival
+  howl_allies: [{
+    p1: [{ species: "Pikachu", level: 50, moves: ["howl"] }],
+    p2: [{ species: "Snorlax", level: 50, moves: ["splash"] }],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0] }]],
 };
 
 if (require.main === module) {

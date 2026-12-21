@@ -31,7 +31,8 @@ struct BattlePokemon {
     std::array<int, 6> iv{31, 31, 31, 31, 31, 31};
     std::array<int, 6> ev{0, 0, 0, 0, 0, 0};
 
-    // Estado (lo inicializa Battle::Start; se puede preconfigurar status en tests)
+    // Estado: lo inicializa Battle::Start (stats/hp/pp/boosts/estado). Tras Start, Battle::Mutable(side)
+    // permite fijar estado/PS para cargar una partida o preparar casos de prueba.
     int stats[StatCount] = {0, 0, 0, 0, 0, 0};
     int hp = 0;
     int pp[4] = {0, 0, 0, 0};
@@ -111,6 +112,8 @@ public:
     bool BothChosen() const;
     void Step(); // resuelve el turno (los dos movimientos, residuos y fin de turno)
     const BattlePokemon& Get(int side) const { return pokemon[side]; }
+    // Acceso mutable tras Start para cargar estado guardado o preparar pruebas (no usar a mitad de turno).
+    BattlePokemon& Mutable(int side) { return pokemon[side]; }
     int TurnCount() const { return turnCount; }
     int Winner() const { return winner; } // -1 sin ganador
     const std::vector<Event>& Events() const { return events; }
