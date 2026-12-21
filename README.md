@@ -40,8 +40,8 @@ Emblema de cristal hecho en Blender con materiales procedurales (sin imágenes) 
 
 - **Diseño:** racimo vertical de cristales en punta sobre fondo gris oscuro (sin halo de agua): 8 puntas grandes al fondo (turquesa arriba, zafiro/azul profundo abajo y derecha, esmeralda y menta a la izquierda), segunda corona de 8 cristales girada 22,5°, 15 astillas medianas que rompen la silueta, corona frontal de 8 cristales, estrella interior, núcleo blanco-verde con destellos en cruz, 40 chispas y 9 fragmentos flotantes.
 - **Materiales:** Glass + Emission mezclados por fresnel (aristas encendidas), grietas finas Voronoi, *Starry* (Voronoi F1) para el polvo de estrellas del zafiro, rampas de color por radio, variación de paleta con ruido 3D y grano de escarcha (bump); núcleo y chispas emisivos; luces de estudio clave/relleno/contra + luces de color verde y azul; Bloom en el compositor.
-- **Boceto inicial:** `boceto.py` → `renders/boceto.png` (esquema 2D de la primera idea: 8 rombos, corona interior girada 22.5°, núcleo, halo y gotas).
-- **Salidas:** `renders/logo_2048.png`, `renders/logo_transparent.png` (fondo transparente), `renders/logo_animado.gif` (materiales y luces animados, sin giro: `render_anim.py`), `logo.glb`; copias para web en `docs/logo.png` (512), `docs/logo_1024.png`, `docs/logo_256.png`, `docs/logo_animado.gif`.
+- **Boceto:** `boceto.py` → `renders/boceto.png` (esquema 2D de la forma actual: puntas grandes, segunda corona girada 22.5°, 15 astillas, corona frontal, estrella interior, núcleo con destellos y fragmentos).
+- **Salidas:** `renders/logo_2048.png`, `renders/logo_transparent.png` (fondo transparente), `renders/logo_animado.gif` (**fondo transparente**, 48 fotogramas: flotación del cristal + motas moviéndose + materiales y luces animados, sin giro: `render_anim.py`), `logo.glb`; copias para web en `docs/logo.png` (512), `docs/logo_1024.png`, `docs/logo_256.png`, `docs/logo_animado.gif`.
 
 Regenerar:
 
