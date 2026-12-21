@@ -38,6 +38,9 @@ struct MoveData {
     int num = 0;
     int basePower = 0;
     int multihitMin = 1, multihitMax = 1; // 1 = un golpe; 2..n fijo; [2,5] aleatorio (muestra de 20 de Showdown)
+    bool multiaccuracy = false; // precision (y potencia en Triple Kick/Axel) por golpe de multi-golpe
+    bool ignoreEvasion = false; // ignora las etapas de evasion del objetivo (Sacred Sword, Chip Away...)
+    bool ignoreDefensive = false; // ignora las etapas de Def/SpD del objetivo (mismos 4 movimientos que ignoreEvasion)
     bool hasAccuracy = false; // false = accuracy true (siempre acierta)
     int accuracy = 0;
     int pp = 0;
