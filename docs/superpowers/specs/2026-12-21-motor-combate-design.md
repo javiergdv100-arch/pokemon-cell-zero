@@ -375,6 +375,20 @@ jugar. Todo esto se aplica en la configuración del proyecto desde M0.
 - **Juego:** build Windows 64-bit; objetivo 60 fps en GPU modesta y RAM baja. En M0 se mide
   el consumo real (editor en reposo y juego en combate) y se anota en el repo; si algo
   gasta de más, se recorta antes de seguir.
+- **Perfil de editor ya aplicado en este PC (21/12/2026):** en
+  `%LOCALAPPDATA%\UnrealEngine\5.9\Saved\Config\WindowsEditor\` (`EditorSettings.ini` +
+  `Engine.ini` nuevo; copia de seguridad en `backup-20261221\`): escalabilidad baja (sombras
+  1, postproceso 0, GI 0, reflejos 0, texturas/efectos/follaje/sombreado 1…), sin Lumen,
+  Nanite, ray tracing, VSM, Mesh Distance Fields ni Skin Cache; FXAA; tope de 60 fps;
+  compilación de shaders con solo ~30 % de los hilos (11 de 16 reservados); telemetría,
+  envío de informes, miniaturas en tiempo real y auto-reimport desactivados. Aplica a
+  cualquier proyecto que se abra en esta máquina.
+- **RHI (API gráfica) del juego:** **DirectX 12 (SM6)**, que es la ruta principal y mejor
+  probada de Unreal en Windows y la que mejor soporta esta GPU (RTX 4070 Laptop; DLSS y
+  features de NVIDIA). **Vulkan** se puede forzar con `-vulkan` y Unreal lo soporta en
+  Windows, pero es secundario y está menos probado en escritorio; para un juego de sprites
+  pixel + arena sencilla no aporta nada. Se deja DX12 (y DX11 como respaldo si algún PC
+  antiguo lo necesita); Vulkan solo como experimento opcional, nunca por defecto.
 
 ---
 
