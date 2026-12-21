@@ -100,18 +100,18 @@ proyecto que vendrá después y se apoyará en este motor.
 
 **Reglas y datos**
 - **Conjunto de reglas «Cell Zero» = `[Gen 9] National Dex AG` de Showdown + Dinamax/Gigantamax
-  («todo, sin vetos»)**: mecánicas de Gen 9 + **todo el contenido histórico** (especies y
-  formas, movimientos, habilidades y objetos de todas las generaciones) + **Mega Evolución**,
-  **Teracristalización** (incluida Stellar), **Z-movimientos** y **Dinamax/Gigantamax**
-  (mecánica de Gen 8) en el mismo combate + **sin cláusulas, vetos ni prohibiciones** (todo
-  vale; no es una liga competitiva: no se banea ninguna habilidad, Pokémon, movimiento ni
-  objeto).
+  («todo, sin vetos, sin las cuatro a la vez»)**: mecánicas de Gen 9 + **todo el contenido
+  histórico** (especies y formas, movimientos, habilidades y objetos de todas las
+  generaciones) + **Teracristalización** (incluida Stellar), **Z-movimientos** y, a elegir,
+  **Mega Evolución o Dinamax/Gigantamax** (excluyentes entre sí; ver §6.4) en el mismo
+  combate + **sin cláusulas, vetos ni prohibiciones** (todo vale; no es una liga competitiva:
+  no se banea ninguna habilidad, Pokémon, movimiento ni objeto).
 - Referencia de comportamiento y fuente de mecánicas: **Pokémon Showdown**
   (`smogon/pokemon-showdown`, proyecto abierto con licencia MIT), que mantiene las reglas
   actuales al día. Se usa como oráculo de pruebas (ver §8): `[Gen 9] National Dex AG` oficial
   sin modificar para todo lo demás, y la implementación de Gen 8 de Showdown para la parte de
-  Dinamax/Gigantamax. No existe ningún juego ni formato real con las cuatro mecánicas a la
-  vez: esa convivencia la define «Cell Zero» (ver §6.4).
+  Dinamax/Gigantamax. La exclusión Mega ↔ Dinamax es regla propia de «Cell Zero» (ver §6.4);
+  nadie tiene las cuatro a la vez.
 - Nombres localizados oficiales en **inglés y español** (fuente: datos de nombres oficiales
   de PokeAPI y/o los textos de Showdown; se validarán los nombres ES).
 - Todos los Pokémon disponibles; equipos de hasta 6.
@@ -213,13 +213,15 @@ PokemonCellZero/
   por formato.
 - **PvE**: sin vista previa del equipo rival (como en los juegos). **PvP**: vista previa y
   orden del equipo antes de empezar (como en los juegos / Showdown).
-- **Mega**: una por combate. **Tera**: una por combate (tipo elegido al usarla, incluido
-  Stellar). **Z-movimiento**: uno por combate (el Pokémon debe llevar su cristal Z equipado).
-  **Dinamax/Gigantamax**: uno por combate (3 turnos, PS doblados, movimientos Máximos; G-Max
-  si el Pokémon tiene factor G). Las cuatro mecánicas conviven en el mismo combate; Mega,
-  Tera y Z ya convivían en `[Gen 9] National Dex AG` y «Cell Zero» añade Dinamax encima. Cómo
-  se combinan entre ellas en un mismo Pokémon (p. ej. Tera + Dinamax) se fija en M1 y se
-  documenta; no hay juego oficial de referencia con las cuatro a la vez.
+- **Mega o Dinamax (excluyentes):** en cada combate se elige una de las dos. **Mega**: una
+  por combate. **Dinamax/Gigantamax**: uno por combate (3 turnos, PS doblados, movimientos
+  Máximos; G-Max si el Pokémon tiene factor G). Si se usa una, la otra queda bloqueada para el
+  resto del combate.
+- **Tera**: una por combate (tipo elegido al usarla, incluido Stellar). **Z-movimiento**: uno
+  por combate (el Pokémon debe llevar su cristal Z equipado). Tera y Z se pueden usar además
+  de la Mega o el Dinamax elegido.
+- **Resumen por combate: 1 Mega o 1 Dinamax + 1 Tera + 1 Z.** Cómo se combinan en un mismo
+  Pokémon (p. ej. Tera + Z, Mega + Tera…) se fija en M1 y se documenta.
 
 ### 6.5 Flujo del combate PvE (entrenadores)
 
@@ -431,9 +433,9 @@ motor.
 4. Animaciones: biblioteca procedural parametrizada por datos + overrides para icónicos.
 5. Sprites animados de Showdown si se pueden conseguir; si no, estáticos del repo + idle
    procedural.
-6. **Dentro las cuatro:** Mega (una por combate), Tera (una por combate, con Stellar),
-   Z-movimientos (uno por combate con su cristal Z) y Dinamax/Gigantamax (uno por combate,
-   3 turnos). Nada queda fuera del juego real.
+6. **Mecánicas:** Mega **o** Dinamax/Gigantamax (excluyentes: se elige una por combate; si
+   se usa una, la otra ya no se puede usar), más una Tera (con Stellar) y un Z-movimiento por
+   combate.
 7. EXP compartida para todo el equipo (como en el vídeo de referencia).
 8. Equipos de 6 por defecto; PvE sin vista previa rival; PvP con vista previa.
 9. IA con 3 niveles de dificultad.
