@@ -1,0 +1,27 @@
+{
+	"FileVersion": 3,
+	"EngineAssociation": "5.9",
+	"Category": "",
+	"Description": "Pokemon Cell Zero - motor de combate",
+	"Modules": [
+		{
+			"Name": "CellZero",
+			"Type": "Runtime",
+			"LoadingPhase": "Default"
+		}
+	],
+	"Plugins": [
+		{
+			"Name": "ModelContextProtocol",
+			"Enabled": true
+		},
+		{
+			"Name": "Mutable",
+			"Enabled": false
+		},
+		{
+			"Name": "MutableAgentSkills",
+			"Enabled": false
+		}
+	]
+}

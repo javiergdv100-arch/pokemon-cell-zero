@@ -19,7 +19,14 @@ dist/
 Saved/
 Intermediate/
 DerivedDataCache/
+Binaries/
+.vs/
 *.sln
+*.pdb
+*.VC.db
+
+# Herramientas locales
+.superpowers/
 
 # Sistema
 Thumbs.db
