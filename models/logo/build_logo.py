@@ -279,13 +279,13 @@ TURQ_EMIT = [(0.0, "#f2fffb"), (0.28, "#6affe0"), (0.54, "#1fe0c8"), (0.80, "#0f
 
 M_VERDE = mat_crystal(
     "M_Cristal_Verde", VERDE_BASE, VERDE_EMIT,
-    vein_scale=5.4, vein_width=0.05, vein_strength=1.25, base_fac=0.05, rim_fac=0.62, rim_power=2.2,
+    vein_scale=11.0, vein_width=0.02, vein_strength=0.12, base_fac=0.05, rim_fac=0.62, rim_power=2.2,
     rough=0.06, ior=1.48, emit_strength=3.3, frost=0.10, grad_max=1.18, inner_boost=0.16,
     alt_base=AZUL_BASE, alt_emit=AZUL_EMIT, alt_scale=1.35, alt_pos=(0.50, 0.70),
 )
 M_AZUL = mat_crystal(
     "M_Cristal_Azul", AZUL_BASE, AZUL_EMIT,
-    vein_scale=5.2, vein_width=0.05, vein_strength=1.05, starry=1.45, base_fac=0.05, rim_fac=0.52, rim_power=2.2,
+    vein_scale=11.0, vein_width=0.02, vein_strength=0.10, starry=1.45, base_fac=0.05, rim_fac=0.52, rim_power=2.2,
     rough=0.06, ior=1.48, emit_strength=3.0, frost=0.08, grad_max=1.10, inner_boost=0.12,
     alt_base=VERDE_BASE, alt_emit=VERDE_EMIT, alt_scale=2.1, alt_pos=(0.60, 0.80),
 )
@@ -293,13 +293,13 @@ M_ESTRELLA_VERDE = mat_crystal(
     "M_Cristal_Esmeralda",
     [(0.0, "#e8fff5"), (0.26, "#43f7b6"), (0.54, "#12c892"), (0.80, "#0b947a"), (1.0, "#0a6878")],
     [(0.0, "#ffffff"), (0.26, "#8affd0"), (0.54, "#27f8b0"), (0.80, "#10dcbe"), (1.0, "#0caad2")],
-    vein_scale=6.4, vein_width=0.05, vein_strength=1.25, base_fac=0.055, rim_fac=0.68, rim_power=2.2,
+    vein_scale=12.0, vein_width=0.02, vein_strength=0.12, base_fac=0.055, rim_fac=0.68, rim_power=2.2,
     rough=0.055, ior=1.5, emit_strength=3.5, frost=0.08, grad_max=1.16, inner_boost=0.18,
     alt_base=AZUL_BASE, alt_emit=AZUL_EMIT, alt_scale=2.3, alt_pos=(0.60, 0.80),
 )
 M_TURQUESA = mat_crystal(
     "M_Cristal_Turquesa", TURQ_BASE, TURQ_EMIT,
-    vein_scale=5.6, vein_width=0.05, vein_strength=1.05, starry=0.35, base_fac=0.05, rim_fac=0.6, rim_power=2.2,
+    vein_scale=11.0, vein_width=0.02, vein_strength=0.10, starry=0.35, base_fac=0.05, rim_fac=0.6, rim_power=2.2,
     rough=0.06, ior=1.48, emit_strength=3.1, frost=0.09, grad_max=1.14, inner_boost=0.14,
     alt_base=VERDE_BASE, alt_emit=VERDE_EMIT, alt_scale=1.8, alt_pos=(0.52, 0.72),
 )
@@ -308,7 +308,7 @@ M_HIELO_BRILLO = mat_crystal(
     "M_Hielo_Brillo",
     [(0.0, "#ebfcff"), (0.32, "#b8f3ff"), (0.64, "#6ed8ff"), (1.0, "#2a9ae8")],
     [(0.0, "#ffffff"), (0.34, "#c2f5ff"), (0.64, "#78ddff"), (1.0, "#3aaef5")],
-    vein_scale=4.5, vein_width=0.05, vein_strength=0.9, base_fac=0.08, rim_fac=0.7, rim_power=2.2,
+    vein_scale=10.0, vein_width=0.02, vein_strength=0.10, base_fac=0.08, rim_fac=0.7, rim_power=2.2,
     rough=0.07, ior=1.36, emit_strength=2.6, frost=0.10, grad_max=0.95, inner_boost=0.15,
 )
 M_LINEA = mat_emission("M_Linea_Luz", "#dcffe0", 3.0)
@@ -477,44 +477,99 @@ def sparkle_mesh(name, size, mat, loc, rot_z=0.0, ratio=0.20, thick=0.01):
 
 
 # ---------------------------------------------------------------------------
-# MONTAJE (segun boceto.py)
+# MONTAJE (diseno nuevo: racimo de cristales en punta, vertical, SIN halo de agua)
 # ---------------------------------------------------------------------------
-# 1) Salpicadura de hielo (halo detras)
-splash_blob("hielo_principal", 1.30, 9, 0.17, 0.06, M_HIELO, loc=(0.0, 0.0, -0.13), seed_phase=0.6)
-splash_blob("hielo_secundario", 1.18, 15, 0.11, 0.045, M_HIELO, loc=(0.03, -0.02, -0.16), rot_deg=25, seed_phase=2.2)
+M_MENTA = mat_crystal(
+    "M_Cristal_Menta",
+    [(0.0, "#f2ffe0"), (0.26, "#c4f78a"), (0.54, "#6fd96a"), (0.80, "#2a9a6a"), (1.0, "#0c5f66")],
+    [(0.0, "#fbfff0"), (0.26, "#dcffa8"), (0.54, "#8cf07e"), (0.80, "#38d68a"), (1.0, "#10a2b4")],
+    vein_scale=13.0, vein_width=0.016, vein_strength=0.07, base_fac=0.06, rim_fac=0.75, rim_power=2.3,
+    rough=0.06, ior=1.49, emit_strength=3.2, frost=0.05, grad_max=1.1, inner_boost=0.16,
+    alt_base=[(0.0, "#d6fff2"), (0.3, "#4ff0c8"), (0.6, "#18b4b4"), (1.0, "#0a6a86")],
+    alt_emit=[(0.0, "#f6fffb"), (0.3, "#86ffe6"), (0.6, "#22e0cc"), (1.0, "#0c9ad0")],
+    alt_scale=2.2, alt_pos=(0.56, 0.78),
+)
+M_PROFUNDO = mat_crystal(
+    "M_Cristal_Profundo",
+    [(0.0, "#9cc0ff"), (0.26, "#1d40e8"), (0.56, "#0c1ca6"), (0.82, "#060f62"), (1.0, "#03062e")],
+    [(0.0, "#d6e6ff"), (0.26, "#4f7cff"), (0.56, "#1d38ff"), (0.82, "#0e1cb4"), (1.0, "#060c6a")],
+    vein_scale=13.0, vein_width=0.016, vein_strength=0.07, starry=1.5, base_fac=0.06, rim_fac=0.7, rim_power=2.3,
+    rough=0.06, ior=1.5, emit_strength=2.8, frost=0.04, grad_max=1.15, inner_boost=0.14,
+    alt_base=[(0.0, "#ccfff0"), (0.3, "#2ae0c0"), (0.6, "#0f8fa6"), (1.0, "#07507a")],
+    alt_emit=[(0.0, "#f2fffb"), (0.3, "#6affe0"), (0.6, "#17d0d0"), (1.0, "#0a8cc8")],
+    alt_scale=2.4, alt_pos=(0.58, 0.80),
+)
 
-# 2) 8 cristales en rombo (capa exterior)
-OUTER = [
-    # ang, r1, halfw, mat, z
-    (90, 1.16, 0.29, M_ESTRELLA_VERDE, 0.085),
-    (45, 1.04, 0.27, M_HIELO_BRILLO, 0.070),
-    (0, 1.10, 0.28, M_AZUL, 0.075),
-    (315, 1.06, 0.28, M_AZUL, 0.070),
-    (270, 1.15, 0.29, M_AZUL, 0.060),
-    (225, 1.05, 0.27, M_TURQUESA, 0.070),
-    (180, 1.12, 0.28, M_ESTRELLA_VERDE, 0.080),
-    (135, 1.06, 0.28, M_VERDE, 0.075),
+
+def blade(name, ang, r0, r1, hw, ht, hb, mat, z, rm=0.48):
+    return kite_crystal(name, ang, r0, r1, hw, ht, hb, mat, z_off=z, rm_frac=rm)
+
+
+# --- CAPA 0: puntas grandes del fondo ---------------------------------------
+BACK = [
+    (90, 1.44, 0.30, M_TURQUESA, 0.035),
+    (45, 1.04, 0.25, M_AZUL, 0.030),
+    (0, 0.97, 0.24, M_AZUL, 0.030),
+    (315, 1.05, 0.26, M_AZUL, 0.030),
+    (270, 1.38, 0.31, M_PROFUNDO, 0.040),
+    (225, 1.02, 0.26, M_MENTA, 0.030),
+    (180, 0.95, 0.24, M_VERDE, 0.035),
+    (135, 1.06, 0.26, M_TURQUESA, 0.035),
 ]
-for ang, r1, hw, mat, zi in OUTER:
-    kite_crystal("rombo_ext_%03d" % int(ang), ang, 0.15, r1, hw, 0.145, 0.15, mat, z_off=zi, rm_frac=0.50)
+for ang, r1, hw, mat, zi in BACK:
+    blade("cristal_base_%03d" % int(ang), ang, 0.12, r1, hw, 0.135, 0.13, mat, zi, rm=0.46)
 
-# 3) Capa interior girada 22.5 (8 rombos mas pequenos)
-INNER_ANG = [22.5, 67.5, 112.5, 157.5, 202.5, 247.5, 292.5, 337.5]
-for i, ang in enumerate(INNER_ANG):
-    if ang in (67.5,):
-        mat = M_HIELO_BRILLO
-    elif ang in (22.5, 337.5, 292.5, 247.5):
-        mat = M_AZUL
-    elif ang in (202.5,):
-        mat = M_TURQUESA
-    elif ang in (112.5,):
-        mat = M_VERDE
-    else:
-        mat = M_ESTRELLA_VERDE
-    kite_crystal("rombo_int_%03d" % int(ang), ang, 0.10, 0.66, 0.175, 0.105, 0.11, mat, z_off=0.22, rm_frac=0.50)
+# --- CAPA 1: segunda corona girada ~22.5 -------------------------------------
+MID = [
+    (22.5, 1.00, 0.21, M_AZUL),
+    (67.5, 0.96, 0.21, M_TURQUESA),
+    (112.5, 0.93, 0.20, M_ESTRELLA_VERDE),
+    (157.5, 0.95, 0.20, M_VERDE),
+    (202.5, 0.92, 0.20, M_TURQUESA),
+    (247.5, 0.98, 0.21, M_PROFUNDO),
+    (292.5, 0.94, 0.20, M_AZUL),
+    (337.5, 0.96, 0.21, M_ESTRELLA_VERDE),
+]
+for ang, r1, hw, mat in MID:
+    blade("cristal_corona_%03d" % int(ang), ang, 0.10, r1, hw, 0.115, 0.10, mat, 0.115, rm=0.48)
 
-# 4) Estrella interior + nucleo + destellos
-star_gem("estrella_interior", 0.42, 0.33, 0.20, 0.075, 0.06, M_ESTRELLA_VERDE, rot_deg=0.0, loc=(0, 0, 0.285))
+# --- CAPA 2: astillas medianas (rompen la silueta) ---------------------------
+SPIKES = [
+    (12, 0.66, 0.135, M_ESTRELLA_VERDE, 0.165),
+    (56, 0.74, 0.145, M_AZUL, 0.170),
+    (79, 0.80, 0.150, M_MENTA, 0.160),
+    (101, 0.78, 0.150, M_ESTRELLA_VERDE, 0.165),
+    (124, 0.70, 0.140, M_VERDE, 0.170),
+    (147, 0.66, 0.135, M_TURQUESA, 0.165),
+    (170, 0.62, 0.130, M_MENTA, 0.175),
+    (193, 0.66, 0.135, M_VERDE, 0.170),
+    (216, 0.72, 0.140, M_TURQUESA, 0.165),
+    (238, 0.70, 0.140, M_AZUL, 0.170),
+    (260, 0.78, 0.150, M_PROFUNDO, 0.165),
+    (283, 0.70, 0.140, M_AZUL, 0.170),
+    (306, 0.72, 0.140, M_ESTRELLA_VERDE, 0.165),
+    (329, 0.66, 0.135, M_TURQUESA, 0.170),
+    (352, 0.60, 0.130, M_AZUL, 0.165),
+]
+for i, (ang, r1, hw, mat, zi) in enumerate(SPIKES):
+    blade("astilla_%02d" % i, ang, 0.08, r1, hw, 0.105, 0.09, mat, zi, rm=0.50)
+
+# --- CAPA 3: corona frontal brillante ----------------------------------------
+FRONT = [
+    (0, 0.50, 0.125, M_ESTRELLA_VERDE, 0.235),
+    (45, 0.52, 0.130, M_AZUL, 0.230),
+    (90, 0.56, 0.135, M_MENTA, 0.240),
+    (135, 0.50, 0.125, M_VERDE, 0.235),
+    (180, 0.46, 0.120, M_TURQUESA, 0.240),
+    (225, 0.50, 0.125, M_ESTRELLA_VERDE, 0.235),
+    (270, 0.52, 0.130, M_PROFUNDO, 0.230),
+    (315, 0.48, 0.122, M_TURQUESA, 0.240),
+]
+for i, (ang, r1, hw, mat, zi) in enumerate(FRONT):
+    blade("cristal_frente_%d" % i, ang, 0.05, r1, hw, 0.085, 0.085, mat, zi, rm=0.52)
+
+# --- Estrella interior + nucleo + destellos ----------------------------------
+star_gem("estrella_interior", 0.34, 0.27, 0.16, 0.065, 0.055, M_ESTRELLA_VERDE, rot_deg=22.5, loc=(0, 0, 0.29))
 
 bm = bmesh.new()
 bmesh.ops.create_icosphere(bm, subdivisions=2, radius=0.085)
@@ -522,32 +577,31 @@ me = bpy.data.meshes.new("halo_nucleo")
 bm.to_mesh(me); bm.free()
 me.materials.append(M_NUCLEO_VERDE)
 for p in me.polygons: p.use_smooth = True
-hn = bpy.data.objects.new("halo_nucleo", me); COLL.objects.link(hn); hn.location = (0, 0, 0.345)
+hn = bpy.data.objects.new("halo_nucleo", me); COLL.objects.link(hn); hn.location = (0, 0, 0.35)
 
 bm = bmesh.new()
-bmesh.ops.create_icosphere(bm, subdivisions=2, radius=0.052)
+bmesh.ops.create_icosphere(bm, subdivisions=2, radius=0.048)
 me = bpy.data.meshes.new("nucleo")
 bm.to_mesh(me); bm.free()
 me.materials.append(M_NUCLEO)
 for p in me.polygons: p.use_smooth = True
-nu = bpy.data.objects.new("nucleo", me); COLL.objects.link(nu); nu.location = (0, 0, 0.40)
+nu = bpy.data.objects.new("nucleo", me); COLL.objects.link(nu); nu.location = (0, 0, 0.405)
 
-sparkle_mesh("destello_central", 0.21, M_CHISPA, (0, 0, 0.415), rot_z=math.radians(0))
-sparkle_mesh("destello_b", 0.12, M_CHISPA, (0.17, 0.14, 0.40), rot_z=math.radians(20))
-sparkle_mesh("destello_c", 0.10, M_CHISPA, (-0.21, -0.10, 0.385), rot_z=math.radians(-15))
-sparkle_mesh("destello_d", 0.085, M_CHISPA, (-0.10, 0.23, 0.38), rot_z=math.radians(35))
-sparkle_mesh("destello_e", 0.085, M_CHISPA, (0.20, -0.20, 0.37), rot_z=math.radians(8))
-sparkle_mesh("destello_f", 0.10, M_CHISPA, (-0.30, 0.20, 0.33), rot_z=math.radians(12))
-sparkle_mesh("destello_g", 0.09, M_CHISPA, (0.30, 0.24, 0.32), rot_z=math.radians(-25))
+# destellos: cruz principal larga y fina + rayos diagonales + chispas
+sparkle_mesh("destello_central", 0.40, M_CHISPA, (0, 0, 0.42), rot_z=math.radians(0), ratio=0.085, thick=0.008)
+sparkle_mesh("destello_diag", 0.24, M_CHISPA, (0, 0, 0.415), rot_z=math.radians(45), ratio=0.10, thick=0.007)
+sparkle_mesh("destello_b", 0.13, M_CHISPA, (0.19, 0.16, 0.40), rot_z=math.radians(20))
+sparkle_mesh("destello_c", 0.10, M_CHISPA, (-0.24, -0.11, 0.385), rot_z=math.radians(-15))
+sparkle_mesh("destello_d", 0.095, M_CHISPA, (-0.11, 0.26, 0.38), rot_z=math.radians(35))
+sparkle_mesh("destello_e", 0.09, M_CHISPA, (0.22, -0.23, 0.37), rot_z=math.radians(8))
+sparkle_mesh("destello_f", 0.085, M_CHISPA, (-0.33, 0.22, 0.34), rot_z=math.radians(12))
+sparkle_mesh("destello_g", 0.085, M_CHISPA, (0.33, 0.26, 0.33), rot_z=math.radians(-25))
 
-# 5) Lineas de luz facetadas (rombos / cuadrados concentricos)
-# (aros de luz quitados: el boceto manda sin marco cuadrado)
-
-# 6) Chispas / polvo de estrellas
-for i in range(34):
+# --- Chispas / polvo de estrellas --------------------------------------------
+for i in range(40):
     a = rnd.uniform(0, 2 * math.pi)
-    rr = rnd.uniform(0.16, 1.18)
-    s = rnd.uniform(0.006, 0.015)
+    rr = rnd.uniform(0.12, 1.08)
+    s = rnd.uniform(0.005, 0.014)
     bm = bmesh.new()
     bmesh.ops.create_icosphere(bm, subdivisions=1, radius=s)
     me = bpy.data.meshes.new("chispa_%02d" % i)
@@ -555,28 +609,25 @@ for i in range(34):
     me.materials.append(M_CHISPA)
     ob = bpy.data.objects.new("chispa_%02d" % i, me)
     COLL.objects.link(ob)
-    ob.location = (rr * math.cos(a), rr * math.sin(a), rnd.uniform(0.14, 0.40))
+    ob.location = (rr * math.cos(a), rr * math.sin(a), rnd.uniform(0.16, 0.40))
 
-# 7) Fragmentos flotantes
-shard_mats = [M_HIELO_BRILLO, M_AZUL, M_ESTRELLA_VERDE, M_AZUL, M_VERDE, M_TURQUESA]
-for i in range(14):
-    a = 2 * math.pi * i / 14 + rnd.uniform(-0.16, 0.16)
-    rr = rnd.uniform(1.30, 1.68)
-    ln = rnd.uniform(0.05, 0.16)
-    wd = ln * rnd.uniform(0.30, 0.52)
-    hu = ln * rnd.uniform(0.5, 0.9)
-    sides = rnd.choice([4, 5, 6])
-    rot = (rnd.uniform(-1.0, 1.0), rnd.uniform(-1.0, 1.0), rnd.uniform(0, 6.28))
-    bipyramid("fragmento_%02d" % i, wd, hu, hu * rnd.uniform(0.6, 1.0), sides, shard_mats[i % len(shard_mats)],
-              loc=(rr * math.cos(a), rr * math.sin(a), rnd.uniform(-0.14, 0.30)), rot=rot)
-
-# 8) Gotas de hielo alrededor
-for i in range(5):
-    a = rnd.uniform(0, 2 * math.pi)
-    rr = rnd.uniform(1.30, 1.55)
-    splash_blob("gota_hielo_%02d" % i, rnd.uniform(0.04, 0.085), rnd.choice([4, 5]), 0.2, 0.02, M_HIELO_BRILLO,
-                loc=(rr * math.cos(a), rr * math.sin(a), rnd.uniform(-0.08, 0.02)),
-                rot_deg=rnd.uniform(0, 360), n=14, seed_phase=rnd.uniform(0, 3))
+# --- Fragmentos flotantes alrededor ------------------------------------------
+FLOAT = [
+    (28, 1.16, 0.075, 0.20, M_HIELO_BRILLO),
+    (72, 1.34, 0.10, 0.35, M_AZUL),
+    (108, 1.18, 0.06, 0.12, M_AZUL),
+    (150, 1.28, 0.085, 0.28, M_ESTRELLA_VERDE),
+    (198, 1.16, 0.065, -0.05, M_TURQUESA),
+    (242, 1.34, 0.095, 0.30, M_AZUL),
+    (286, 1.18, 0.07, 0.10, M_HIELO_BRILLO),
+    (322, 1.30, 0.085, 0.26, M_ESTRELLA_VERDE),
+    (352, 1.12, 0.06, 0.05, M_AZUL),
+]
+for i, (ang, rr, sz, zz, mat) in enumerate(FLOAT):
+    a = math.radians(ang)
+    rot = (rnd.uniform(-0.9, 0.9), rnd.uniform(-0.9, 0.9), rnd.uniform(0, 6.28))
+    bipyramid("fragmento_%02d" % i, sz * 0.52, sz, sz * 0.85, rnd.choice([4, 5, 6]), mat,
+              loc=(rr * math.cos(a), rr * math.sin(a), zz), rot=rot)
 
 # ---------------------------------------------------------------------------
 # ESCENA / LUCES / CAMARA / RENDER
@@ -586,8 +637,8 @@ from mathutils import Vector
 world = bpy.data.worlds.new("World")
 scene.world = world
 world.use_nodes = True
-world.node_tree.nodes["Background"].inputs[0].default_value = (0.004, 0.006, 0.009, 1.0)
-world.node_tree.nodes["Background"].inputs[1].default_value = 0.7
+world.node_tree.nodes["Background"].inputs[0].default_value = (0.052, 0.056, 0.06, 1.0)
+world.node_tree.nodes["Background"].inputs[1].default_value = 0.9
 
 
 def look_at(ob, target):
@@ -607,10 +658,11 @@ def add_area(name, loc, target, energy, color, size=3.0):
     return lo
 
 
-add_area("luz_clave", (-2.2, 2.4, 3.8), (0, 0, 0.1), 260.0, (0.9, 0.96, 1.0), 2.6)
-add_area("luz_relleno", (2.6, -1.6, 2.6), (0, 0, 0.1), 90.0, (0.6, 0.88, 1.0), 2.5)
-add_area("luz_trasera", (0.0, 2.8, -2.0), (0, 0, 0.1), 80.0, (0.45, 1.0, 0.75), 3.0)
-add_area("luz_contra", (0.0, 0.0, -2.2), (0, 0, 0.1), 90.0, (0.55, 0.95, 1.0), 4.0)
+add_area("luz_clave", (-2.2, 2.6, 3.8), (0, 0, 0.1), 300.0, (0.92, 0.97, 1.0), 2.4)
+add_area("luz_relleno", (2.8, -1.4, 2.6), (0, 0, 0.1), 110.0, (0.55, 0.85, 1.0), 2.5)
+add_area("luz_trasera", (-0.4, 2.9, -2.0), (0, 0, 0.1), 150.0, (0.4, 1.0, 0.72), 3.0)
+add_area("luz_contra", (0.0, 0.0, -2.2), (0, 0, 0.1), 110.0, (0.5, 0.92, 1.0), 4.0)
+add_area("luz_derecha", (2.4, -2.6, -0.8), (0, 0, 0.1), 140.0, (0.3, 0.55, 1.0), 2.5)
 
 
 def add_point(name, loc, energy, color, radius=0.25):
@@ -624,16 +676,16 @@ def add_point(name, loc, energy, color, radius=0.25):
     return lo
 
 
-add_point("luz_nucleo", (0.0, 0.0, 0.62), 12.0, (0.35, 1.0, 0.62))
-add_point("luz_azul", (0.75, -0.35, 0.75), 14.0, (0.25, 0.55, 1.0), 0.3)
+add_point("luz_nucleo", (0.0, 0.0, 0.62), 14.0, (0.4, 1.0, 0.68))
+add_point("luz_azul", (0.65, -0.45, 0.75), 14.0, (0.25, 0.55, 1.0), 0.3)
 
 camd = bpy.data.cameras.new("Cam")
 camd.type = "ORTHO"
-camd.ortho_scale = 4.15
+camd.ortho_scale = 3.45
 cam = bpy.data.objects.new("Cam", camd)
 scene.collection.objects.link(cam)
 scene.camera = cam
-cam.location = (0.0, 0.0, 6.0)
+cam.location = (0.0, -0.02, 6.0)
 cam.rotation_euler = (0, 0, 0)
 
 scene.render.engine = "CYCLES"
@@ -670,7 +722,7 @@ try:
     scene.view_settings.look = "None"
 except Exception as e:
     print("look:", e)
-scene.view_settings.exposure = -0.1
+scene.view_settings.exposure = -0.12
 
 try:
     g = bpy.data.node_groups.new("CompLogo", "CompositorNodeTree")
@@ -683,9 +735,9 @@ try:
         n_gl.inputs["Quality"].default_value = "High"
     except Exception as e:
         print("glare quality:", e)
-    n_gl.inputs["Threshold"].default_value = 1.4
-    n_gl.inputs["Size"].default_value = 0.5
-    n_gl.inputs["Strength"].default_value = 0.9
+    n_gl.inputs["Threshold"].default_value = 1.35
+    n_gl.inputs["Size"].default_value = 0.45
+    n_gl.inputs["Strength"].default_value = 0.8
     n_out = g.nodes.new("NodeGroupOutput")
     g.links.new(n_rl.outputs["Image"], n_gl.inputs["Image"])
     g.links.new(n_gl.outputs["Image"], n_out.inputs[0])
