@@ -1,0 +1,28 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Blender
+*.blend1
+*.blend2
+*.blend@
+
+# Node / web (para cuando llegue el juego)
+node_modules/
+dist/
+.env
+.env.*
+
+# Unreal / motores
+Saved/
+Intermediate/
+DerivedDataCache/
+*.sln
+
+# Sistema
+Thumbs.db
+desktop.ini
+.DS_Store
+*.log
