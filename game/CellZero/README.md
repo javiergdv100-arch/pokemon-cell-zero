@@ -58,14 +58,14 @@ en el otro monitor, usar el script o moverla cuando ya esté colocada.
 - `../../game/tools/launch_test_arena.ps1` — lanzador de la arena (opcionalmente en el monitor 2 o
   con captura).
 
-## CellZeroCore (M1a — C++ puro, sin Unreal)
+## CellZeroCore (M1a + M1b — C++ puro, sin Unreal)
 
 `game/CellZero/Source/CellZeroCore/` es el núcleo de reglas en C++20 estándar (sin headers de UE):
 `CcJson` (parser JSON mínimo), `CcData` (carga `Data/*.json`), `CcBattle` (estadísticas Gen 9, tipos,
-daño y turnos individuales básicos con RNG inyectable y eventos).
+daño y combates individuales con equipos y cambios; RNG inyectable y eventos).
 
 ```powershell
-# Compilar y pasar los tests (16 tests, 116 comprobaciones; usa MSVC via vcvars64)
+# Compilar y pasar los tests (29 tests, 214 comprobaciones; usa MSVC via vcvars64)
 .\game\tools\core_tests\build.ps1
 
 # Sonda de paridad con Showdown real (RNG guionizado): saca los números dorados

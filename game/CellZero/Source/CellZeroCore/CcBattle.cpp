@@ -637,14 +637,14 @@ void Battle::Step() {
     if (winner >= 0 || !BothChosen()) return;
     events.clear();
 
-    // --- Paso de reemplazo: solo cambian los bandos con el activo debilitado; no es turno ni gasta tiradas ---
+    // --- Paso de reemplazo: solo cambian los bandos con el activo debilitado; no es turno ni gasta tiradas.
+    // Se consumen las elecciones de AMBOS bandos: la del bando que no reemplaza no debe sobrevivir al paso. ---
     if (NeedsReplacement(0) || NeedsReplacement(1)) {
+        const Choice c[2] = {chosen[0], chosen[1]};
+        chosen[0] = Choice{};
+        chosen[1] = Choice{};
         for (int s = 0; s < 2; ++s) {
-            if (NeedsReplacement(s)) {
-                const int idx = chosen[s].index;
-                chosen[s] = Choice{};
-                SwitchIn(s, idx);
-            }
+            if (NeedsReplacement(s)) SwitchIn(s, c[s].index);
         }
         return;
     }

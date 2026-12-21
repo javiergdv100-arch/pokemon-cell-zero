@@ -658,6 +658,34 @@ TEST(ko_and_replacement) {
     CHECK(rng.Empty());
 }
 
+TEST(replacement_clears_other_side_choice) {
+    CcData& d = D();
+    ScriptedRng rng({0, 23, 15, 99}); // T1: Trueno debilita a Blastoise L5
+    Battle b(d, std::vector<BattlePokemon>{Mon("pikachu", 50, {"thunderbolt"}), Mon("charmander", 50, {"scratch"})},
+             std::vector<BattlePokemon>{Mon("blastoise", 5, {"splash"}), Mon("snorlax", 5, {"splash"}), Mon("charmander", 5, {"scratch"})}, rng);
+    b.Start();
+    b.ChooseMove(0, 0);
+    b.ChooseMove(1, 0);
+    b.Step();
+    CHECK(b.NeedsReplacement(1));
+    // El driver elige tambien para el bando 0 durante el paso de reemplazo: esa eleccion NO debe sobrevivir
+    b.ChooseMove(0, 0);
+    b.ChooseSwitch(1, 1);
+    CHECK(b.BothChosen());
+    b.Step();
+    CHECK(b.ActiveIndex(1) == 1);
+    CHECK(!b.HasChosen(0));
+    CHECK(!b.HasChosen(1));
+    // Turno siguiente: solo elige el bando 1 -> no se puede avanzar ni se dispara el Trueno del bando 0
+    b.ChooseSwitch(1, 2);
+    CHECK(!b.BothChosen());
+    b.Step();
+    CHECK(b.TurnCount() == 1);
+    CHECK(b.Get(0).pp[0] == 14); // solo el Trueno del T1
+    CHECK(b.ActiveIndex(1) == 1);
+    CHECK(rng.Empty());
+}
+
 TEST(switch_choices_invalid) {
     CcData& d = D();
     ScriptedRng rng({0, 23, 15, 0, 23, 15});
