@@ -383,12 +383,10 @@ jugar. Todo esto se aplica en la configuración del proyecto desde M0.
   compilación de shaders con solo ~30 % de los hilos (11 de 16 reservados); telemetría,
   envío de informes, miniaturas en tiempo real y auto-reimport desactivados. Aplica a
   cualquier proyecto que se abra en esta máquina.
-- **RHI (API gráfica) del juego:** preferencia del usuario: **Vulkan**. Unreal lo soporta en
-  Windows (se puede activar por proyecto o con `-vulkan`), aunque su ruta principal y más
-  probada en Windows es DirectX 12. Para un juego de sprites pixel + arena sencilla el
-  rendimiento será casi idéntico, así que en **M0 se prueban los dos** (misma escena con
-  `-vulkan` y con DX12): se miden fps, consumo y estabilidad; si Vulkan va igual o mejor y
-  sin cuelgues, **Vulkan queda por defecto**; si diera problemas, DX12. DX11 como respaldo
+- **RHI (API gráfica) del juego:** se elige por rendimiento real, no por corazonada: en **M0
+  se prueban Vulkan y DX12** con la misma escena (fps, consumo y estabilidad). Si Vulkan
+  aporta o va igual de fino, **Vulkan por defecto** (preferencia del usuario); si no aporta
+  nada o da problemas, **DX12** (ruta principal de Unreal en Windows). DX11 como respaldo
   para PCs antiguos.
 
 ---
