@@ -32,6 +32,10 @@ Aquí vamos subiendo todo lo que creamos para el juego: modelos, materiales, spr
 
 ## Logo (`models/logo`)
 
+![Logo animado de Pokémon Cell Zero](docs/logo_animado.gif)
+
+*Logo animado (GIF, 36 fotogramas en bucle): giro completo de 360° + pulso del núcleo. También en `docs/logo_animado.gif`, `models/logo/renders/logo_animado.gif` y en el Escritorio (`logo_pokemon_cell_zero.gif`).*
+
 ![Boceto del logo](docs/boceto_logo.png)
 
 Emblema de cristal hecho en Blender con materiales procedurales (sin imágenes) y renderizado con **Cycles + OptiX** y post Bloom:
@@ -39,12 +43,13 @@ Emblema de cristal hecho en Blender con materiales procedurales (sin imágenes) 
 - **Boceto:** `boceto.py` → `renders/boceto.png` (esquema 2D de la forma: 8 cristales en rombo, capa interior girada 22.5°, núcleo, halo de hielo y gotas).
 - **Geometría (1.752 tris):** 8 rombos facetados exteriores (esmeralda arriba/izquierda, zafiro con polvo de estrellas abajo/derecha, turquesa y cian en diagonales), capa interior de 8 rombos más pequeños girada 22.5°, estrella interior, núcleo + halo, destellos de 4 puntas, salpicadura de hielo translúcida, gotas y 14 fragmentos flotantes.
 - **Materiales:** Glass + Emission mezclados por fresnel, grietas Voronoi, `Starry` (Voronoi F1) para las motas de luz, rampas de color por radio, variación de paleta con ruido 3D, grano de escarcha (bump); halo con Transparent + Emission; luces de estudio (clave, relleno, contra) + luces de color del núcleo.
-- **Salidas:** `renders/logo_2048.png`, `renders/logo_transparent.png` (fondo transparente), `logo.glb`; copias para web en `docs/logo.png` (512), `docs/logo_1024.png`, `docs/logo_256.png`.
+- **Salidas:** `renders/logo_2048.png`, `renders/logo_transparent.png` (fondo transparente), `renders/logo_animado.gif` (animación: `render_anim.py`), `logo.glb`; copias para web en `docs/logo.png` (512), `docs/logo_1024.png`, `docs/logo_256.png`, `docs/logo_animado.gif`.
 
 Regenerar:
 
 ```powershell
 blender --background --factory-startup --python models/logo/build_logo.py -- final
+blender --background --factory-startup models/logo/LogoCellZero.blend --python models/logo/render_anim.py
 ```
 
 ## Modelo de hierba (`models/hierba`)
