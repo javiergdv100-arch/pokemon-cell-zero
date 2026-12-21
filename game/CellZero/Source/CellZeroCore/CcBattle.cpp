@@ -27,12 +27,12 @@ Status StatusFromCode(const std::string& code) {
 }
 
 const char* StatName(int statIdx) {
-    static const char* names[StatCount] = {"hp", "atk", "def", "spa", "spd", "spe"};
-    return (statIdx >= 0 && statIdx < StatCount) ? names[statIdx] : "";
+    static const char* names[BoostCount] = {"hp", "atk", "def", "spa", "spd", "spe", "accuracy", "evasion"};
+    return (statIdx >= 0 && statIdx < BoostCount) ? names[statIdx] : "";
 }
 
 int StatIndexFromName(const std::string& name) {
-    for (int i = 0; i < StatCount; ++i) {
+    for (int i = 0; i < BoostCount; ++i) {
         if (name == StatName(i)) return i;
     }
     return -1;
@@ -110,8 +110,8 @@ void InitBattlePokemon(const CcData& data, BattlePokemon& p) {
     const SpeciesData& sp = data.Species(p.speciesId);
     for (int i = 0; i < StatCount; ++i) {
         p.stats[i] = CalcBattleStat(data, sp, i, p.level, p.iv[i], p.ev[i], p.natureId);
-        p.boosts[i] = 0;
     }
+    for (int i = 0; i < BoostCount; ++i) p.boosts[i] = 0;
     p.hp = p.stats[StatHp];
     p.fainted = false;
     p.status = Status::None;
@@ -151,7 +151,7 @@ int ModifyDamage(int value, int mod4096) {
 }
 
 int CalcDamage(const CcData& data, const BattlePokemon& attacker, const BattlePokemon& defender,
-               const MoveData& move, bool crit, int roll) {
+               const MoveData& move, bool crit, int roll, int basePower) {
     if (!move.IsDamaging()) return 0;
     const bool physical = (move.category == "Physical");
     int A = BoostedStat(data, attacker, physical ? StatAtk : StatSpa);
@@ -160,7 +160,8 @@ int CalcDamage(const CcData& data, const BattlePokemon& attacker, const BattlePo
     if (D < 1) D = 1;
 
     const long long level = attacker.level;
-    long long base = ((2 * level / 5 + 2) * move.basePower * A) / D;
+    const int bp = basePower >= 0 ? basePower : move.basePower;
+    long long base = ((2 * level / 5 + 2) * bp * A) / D;
     base = base / 50 + 2;
     int dmg = static_cast<int>(base);
 
@@ -228,6 +229,60 @@ int CalcConfusionDamage(const CcData& data, const BattlePokemon& p, int roll) {
     int dmg = static_cast<int>(base);
     dmg = dmg * (100 - roll) / 100;
     return dmg < 1 ? 1 : dmg;
+}
+
+// Peso en hectogramos (weighthg de la especie, minimo 1; sin habilidades ni objetos).
+int SpeciesWeightHg(const CcData& data, const BattlePokemon& p) {
+    const int w = data.Species(p.speciesId).weighthg;
+    return w < 1 ? 1 : w;
+}
+
+// Etapas positivas (incluye precision/evasion), como pokemon.positiveBoosts() de Showdown.
+int PositiveBoosts(const BattlePokemon& p) {
+    int n = 0;
+    for (int i = StatAtk; i < BoostCount; ++i) {
+        if (p.boosts[i] > 0) n += p.boosts[i];
+    }
+    return n;
+}
+
+// Potencia efectiva de los movimientos de potencia variable implementados (M1d); el resto usa move.basePower.
+int EffectiveBasePower(const CcData& data, const BattlePokemon& att, const BattlePokemon& def, const MoveData& mv) {
+    if (mv.id == "lowkick" || mv.id == "grassknot") {
+        const int w = SpeciesWeightHg(data, def);
+        if (w >= 2000) return 120;
+        if (w >= 1000) return 100;
+        if (w >= 500) return 80;
+        if (w >= 250) return 60;
+        if (w >= 100) return 40;
+        return 20;
+    }
+    if (mv.id == "heavyslam" || mv.id == "heatcrash") {
+        const long long aw = SpeciesWeightHg(data, att);
+        const long long dw = SpeciesWeightHg(data, def);
+        if (aw >= dw * 5) return 120;
+        if (aw >= dw * 4) return 100;
+        if (aw >= dw * 3) return 80;
+        if (aw >= dw * 2) return 60;
+        return 40;
+    }
+    if (mv.id == "storedpower" || mv.id == "powertrip") {
+        return mv.basePower + 20 * PositiveBoosts(att);
+    }
+    if (mv.id == "eruption" || mv.id == "waterspout" || mv.id == "dragonenergy") {
+        const int maxHp = att.stats[StatHp];
+        int bp = maxHp > 0 ? static_cast<int>((static_cast<long long>(mv.basePower) * att.hp) / maxHp) : 0;
+        return bp < 1 ? 1 : bp;
+    }
+    if (mv.id == "hardpress") {
+        const int maxHp = def.stats[StatHp];
+        if (maxHp <= 0) return 1;
+        // Formula exacta de Showdown: floor(floor((100*(100*floor(hp*4096/maxHp)) + 2047)/4096)/100), minimo 1.
+        const long long q = (static_cast<long long>(def.hp) * 4096) / maxHp;
+        const int bp = static_cast<int>(((100LL * (100LL * q) + 2047) / 4096) / 100);
+        return bp < 1 ? 1 : bp;
+    }
+    return mv.basePower;
 }
 
 } // namespace
@@ -346,8 +401,8 @@ void Battle::CheckWinner() {
 void Battle::SwitchIn(int side, int teamIndex) {
     BattlePokemon& out = team[side][active[side]];
     if (!out.fainted) {
-        // Al salir se pierden las etapas, el toxico se reinicia y se limpian los volatiles (confusion, flinch).
-        for (int i = 0; i < StatCount; ++i) out.boosts[i] = 0;
+        // Al salir se pierden las etapas (incluidas precision/evasion), el toxico se reinicia y se limpian los volatiles.
+        for (int i = 0; i < BoostCount; ++i) out.boosts[i] = 0;
         if (out.status == Status::BadlyPoisoned) out.statusCounter = 1;
         out.confused = false;
         out.confusionTime = 0;
@@ -355,7 +410,7 @@ void Battle::SwitchIn(int side, int teamIndex) {
     }
     active[side] = teamIndex;
     BattlePokemon& in = team[side][active[side]];
-    for (int i = 0; i < StatCount; ++i) in.boosts[i] = 0;
+    for (int i = 0; i < BoostCount; ++i) in.boosts[i] = 0;
     in.confused = false;
     in.confusionTime = 0;
     in.flinch = false;
@@ -417,7 +472,7 @@ bool Battle::ApplyBoosts(int targetSide, const std::map<std::string, int>& boost
     bool changed = false;
     for (const auto& kv : boosts) {
         const int si = StatIndexFromName(kv.first);
-        if (si <= StatHp || si >= StatCount) continue;
+        if (si <= StatHp || si >= BoostCount) continue;
         const int delta = kv.second;
         const int before = t.boosts[si];
         int after = before + delta;
@@ -617,61 +672,118 @@ void Battle::ResolveAction(int side, int idx) {
             }
             return;
         }
-        // Critico como Showdown getDamage: willCrit definido -> ese valor sin tirada;
-        // si no, critRatio > 0 -> randomChance(1, critMult[critRatio]) con critMult gen 7+.
-        bool crit = false;
-        if (mv.willCrit >= 0) {
-            crit = (mv.willCrit == 1);
-        } else if (mv.critRatio > 0) {
-            static const int critMult[5] = {0, 24, 8, 2, 1};
-            const int r = mv.critRatio > 4 ? 4 : mv.critRatio;
-            crit = (rng.Random(critMult[r]) < 1);
+        // Potencia base: movimientos de potencia variable (Low Kick, Stored Power, Eruption...) o la de los datos.
+        const int bp = EffectiveBasePower(data, att, def, mv);
+        if (bp <= 0) {
+            // Potencia variable aun no soportada (Gyro Ball, Flail, Triple Kick...): falla sin critico ni tirada de dano
+            // (la tirada de precision ya se hizo, como en Showdown antes del calculo de potencia).
+            Event e;
+            e.type = EventType::Failed;
+            e.side = side;
+            e.otherSide = foe;
+            e.moveId = mv.id;
+            e.text = "nobp";
+            Emit(e);
+            return;
         }
-        const int roll = rng.Random(16);
+        // Numero de golpes: fijo (sin tirada) o [2,5] con la muestra de 20 de Showdown (7x2, 7x3, 3x4, 3x5) => Random(20).
+        int hits = 1;
+        if (mv.multihitMax > 1) {
+            if (mv.multihitMin == mv.multihitMax) {
+                hits = mv.multihitMin;
+            } else if (mv.multihitMin == 2 && mv.multihitMax == 5) {
+                const int r = rng.Random(20);
+                hits = r < 7 ? 2 : (r < 14 ? 3 : (r < 17 ? 4 : 5));
+            } else {
+                hits = rng.Random(mv.multihitMin, mv.multihitMax + 1);
+            }
+        }
         const double eff = TypeEffectiveness(data, mv.type, defSp.types);
-        const int dmg = CalcDamage(data, att, def, mv, crit, roll);
 
-        if (crit) {
-            Event e;
-            e.type = EventType::Crit;
-            e.side = foe;
-            e.otherSide = side;
-            e.moveId = mv.id;
-            Emit(e);
+        // secondaries[] (o el bloque secondary de respaldo): una tirada Random(100) por entrada y golpe, como
+        // Showdown (spreadMoveHit dentro de hitStepMoveHitLoop). El self del secundario se aplica aunque el
+        // objetivo caiga; el resto de efectos solo si sigue vivo.
+        auto runSecondaries = [&]() {
+            auto applySecondary = [&](const SecondaryData& sec) {
+                const int roll = rng.Random(100);
+                if (roll >= sec.chance) return;
+                if (!sec.status.empty() && def.hp > 0) {
+                    const Status st = StatusFromCode(sec.status);
+                    if (st != Status::None) ApplyStatus(foe, st);
+                }
+                if (def.hp > 0) {
+                    if (sec.volatileStatus == "flinch") {
+                        def.flinch = true;
+                    } else if (sec.volatileStatus == "confusion") {
+                        ApplyVolatileConfusion(foe);
+                    }
+                    if (!sec.boosts.empty()) ApplyBoosts(foe, sec.boosts, mv.id, side);
+                }
+                if (!sec.selfBoosts.empty() && !att.fainted) ApplyBoosts(side, sec.selfBoosts, mv.id, side);
+            };
+            if (!mv.secondaries.empty()) {
+                for (const SecondaryData& sec : mv.secondaries) applySecondary(sec);
+            } else if (mv.secondary.present) {
+                applySecondary(mv.secondary);
+            }
+        };
+
+        int totalActual = 0;
+        int hitsDone = 0;
+        for (int h = 0; h < hits; ++h) {
+            // Critico como Showdown getDamage: willCrit definido -> ese valor sin tirada;
+            // si no, critRatio > 0 -> randomChance(1, critMult[critRatio]) con critMult gen 7+.
+            bool crit = false;
+            if (mv.willCrit >= 0) {
+                crit = (mv.willCrit == 1);
+            } else if (mv.critRatio > 0) {
+                static const int critMult[5] = {0, 24, 8, 2, 1};
+                const int r = mv.critRatio > 4 ? 4 : mv.critRatio;
+                crit = (rng.Random(critMult[r]) < 1);
+            }
+            const int roll = rng.Random(16);
+            const int dmg = CalcDamage(data, att, def, mv, crit, roll, bp);
+
+            if (crit) {
+                Event e;
+                e.type = EventType::Crit;
+                e.side = foe;
+                e.otherSide = side;
+                e.moveId = mv.id;
+                Emit(e);
+            }
+            if (eff != 1.0) {
+                Event e;
+                e.type = EventType::Effectiveness;
+                e.side = foe;
+                e.otherSide = side;
+                e.moveId = mv.id;
+                e.mult = eff;
+                Emit(e);
+            }
+            const int hpBefore = def.hp;
+            def.hp -= dmg;
+            if (def.hp < 0) def.hp = 0;
+            totalActual += hpBefore - def.hp;
+            ++hitsDone;
+            Event d;
+            d.type = EventType::Damage;
+            d.side = foe;
+            d.otherSide = side;
+            d.moveId = mv.id;
+            d.value = dmg;
+            Emit(d);
+            // Self de nivel superior (Close Combat, Overheat, Diamond Storm...): Showdown tira Random(100)
+            // siempre que exista self.boosts; con self.chance solo se aplica si la tirada < chance.
+            if (!mv.selfBoosts.empty()) {
+                const int selfRoll = rng.Random(100);
+                if (mv.selfChance < 0 || selfRoll < mv.selfChance) ApplyBoosts(side, mv.selfBoosts, mv.id, side);
+            }
+            runSecondaries();
+            if (def.hp == 0) break; // el multi-golpe se corta al debilitar al objetivo
         }
-        if (eff != 1.0) {
-            Event e;
-            e.type = EventType::Effectiveness;
-            e.side = foe;
-            e.otherSide = side;
-            e.moveId = mv.id;
-            e.mult = eff;
-            Emit(e);
-        }
-        const int hpBefore = def.hp;
-        def.hp -= dmg;
-        if (def.hp < 0) def.hp = 0;
-        const int actual = hpBefore - def.hp;
-        Event d;
-        d.type = EventType::Damage;
-        d.side = foe;
-        d.otherSide = side;
-        d.moveId = mv.id;
-        d.value = dmg;
-        Emit(d);
-        // Self de nivel superior (Close Combat, Overheat, Diamond Storm...): Showdown tira Random(100)
-        // siempre que exista self.boosts; con self.chance solo se aplica si la tirada < chance.
-        if (!mv.selfBoosts.empty()) {
-            const int selfRoll = rng.Random(100);
-            if (mv.selfChance < 0 || selfRoll < mv.selfChance) ApplyBoosts(side, mv.selfBoosts, mv.id, side);
-        }
-        // Secundario: la tirada se hace SIEMPRE que exista el bloque secondary (aunque este vacio, como en Diamond Storm),
-        // tambien si el objetivo cae con el golpe.
-        int secondaryRoll = -1;
-        if (mv.secondary.HasRoll()) secondaryRoll = rng.Random(100);
-        const bool triggered = mv.secondary.HasEffect() && secondaryRoll < mv.secondary.chance;
-        // Efectos del secundario al usuario (secondary.self: Flame Charge, Charge Beam...) si se dispara.
-        if (triggered && !mv.secondary.selfBoosts.empty()) ApplyBoosts(side, mv.secondary.selfBoosts, mv.id, side);
+        // Descongelar al objetivo DESPUES del secundario (Showdown onDamagingHit): tipo Fuego o thawsTarget (Scald...).
+        if (def.hp > 0 && (mv.type == "fire" || mv.thawsTarget) && def.status == Status::Freeze) def.status = Status::None;
         if (def.hp == 0) {
             def.fainted = true;
             Event f;
@@ -679,24 +791,15 @@ void Battle::ResolveAction(int side, int idx) {
             f.side = foe;
             Emit(f);
             CheckWinner();
-        } else if (triggered) {
-            if (!mv.secondary.status.empty()) {
-                const Status st = StatusFromCode(mv.secondary.status);
-                if (st != Status::None) ApplyStatus(foe, st);
-            }
-            if (mv.secondary.volatileStatus == "flinch") {
-                def.flinch = true;
-            } else if (mv.secondary.volatileStatus == "confusion") {
-                ApplyVolatileConfusion(foe);
-            }
-            if (!mv.secondary.boosts.empty()) ApplyBoosts(foe, mv.secondary.boosts, mv.id, side);
         }
-        // Descongelar al objetivo DESPUES del secundario (Showdown onDamagingHit): tipo Fuego o thawsTarget (Scald...).
-        if (def.hp > 0 && (mv.type == "fire" || mv.thawsTarget) && def.status == Status::Freeze) def.status = Status::None;
+        // selfBoost (Scale Shot, Clanging Scales...): tras acertar el movimiento, una sola vez y sin tirada.
+        if (hitsDone > 0 && !mv.selfBoostBoosts.empty() && !att.fainted) {
+            ApplyBoosts(side, mv.selfBoostBoosts, mv.id, side);
+        }
         if (winner >= 0) return;
-        // Drenaje (Gen 5+: round(dano real * num / den)) y retroceso (clamp(round(...), 1)).
+        // Drenaje (Gen 5+: round(dano real * num / den)) y retroceso (clamp(round(...), 1)); dano real total.
         if (mv.drainNum > 0) {
-            const int heal = RoundRatio(static_cast<long long>(actual) * mv.drainNum, mv.drainDen);
+            const int heal = RoundRatio(static_cast<long long>(totalActual) * mv.drainNum, mv.drainDen);
             if (heal > 0) {
                 const int before = att.hp;
                 att.hp += heal;
@@ -714,7 +817,7 @@ void Battle::ResolveAction(int side, int idx) {
             }
         }
         if (mv.recoilNum > 0) {
-            int recoil = RoundRatio(static_cast<long long>(actual) * mv.recoilNum, mv.recoilDen);
+            int recoil = RoundRatio(static_cast<long long>(totalActual) * mv.recoilNum, mv.recoilDen);
             if (recoil < 1) recoil = 1;
             att.hp -= recoil;
             if (att.hp < 0) att.hp = 0;

@@ -1,9 +1,10 @@
 #pragma once
 
-// Motor de combate CellZeroCore (M1a + M1b + M1c): estadisticas Gen 9, tipos, dano, turnos
+// Motor de combate CellZeroCore (M1a-M1d): estadisticas Gen 9, tipos, dano, turnos
 // individuales con equipos, cambios, reemplazos, empates de velocidad, criticos con ratio,
-// estados (brn/par/psn/tox/slp/frz), confusion/flinch y efectos de movimiento basicos.
-// Sin habilidades/objetos/clima/trampas/Mega/Tera/Z/Dinamax (M1d+).
+// estados (brn/par/psn/tox/slp/frz), confusion/flinch, multi-golpe, secondaries[],
+// potencia variable y efectos de movimiento basicos.
+// Sin habilidades/objetos/clima/trampas/Mega/Tera/Z/Dinamax (M1e+).
 
 #include "CcData.h"
 
@@ -20,9 +21,10 @@ enum class Status : uint8_t { None = 0, Burn, Paralysis, Poison, BadlyPoisoned, 
 const char* StatusCode(Status s);               // "brn","par","psn","tox","slp","frz" o "" si None
 Status StatusFromCode(const std::string& code); // desconocido -> None
 
-// Indices de stat (mismo orden que stats[]/boosts[]/iv[]/ev[])
-enum StatIndex { StatHp = 0, StatAtk = 1, StatDef = 2, StatSpa = 3, StatSpd = 4, StatSpe = 5, StatCount = 6 };
-const char* StatName(int statIdx);              // "hp","atk","def","spa","spd","spe"
+// Indices de stat (mismo orden que stats[]/iv[]/ev[]). Las etapas (boosts[]) incluyen
+// tambien precision (StatAccuracy) y evasion (StatEvasion): BoostCount entradas.
+enum StatIndex { StatHp = 0, StatAtk = 1, StatDef = 2, StatSpa = 3, StatSpd = 4, StatSpe = 5, StatCount = 6, StatAccuracy = 6, StatEvasion = 7, BoostCount = 8 };
+const char* StatName(int statIdx);              // "hp","atk","def","spa","spd","spe","accuracy","evasion"
 int StatIndexFromName(const std::string& name); // -1 si no existe
 
 struct BattlePokemon {
@@ -40,7 +42,7 @@ struct BattlePokemon {
     int pp[4] = {0, 0, 0, 0};
     Status status = Status::None;
     int statusCounter = 0; // contador de toxico o turnos de sueno
-    int boosts[StatCount] = {0, 0, 0, 0, 0, 0};
+    int boosts[BoostCount] = {0, 0, 0, 0, 0, 0, 0, 0};
     bool fainted = false;
     bool confused = false; // volatil confusion
     int confusionTime = 0;
@@ -89,8 +91,9 @@ int BoostedStat(const CcData& data, const BattlePokemon& p, int statIdx);
 // Modificador de Showdown: (value * mod4096 + 2047) / 4096 (mitad hacia abajo)
 int ModifyDamage(int value, int mod4096);
 // Dano de un golpe con critico y tirada (0..15) fijados; 0 si inmunidad de tipo.
+// basePower >= 0 sustituye a move.basePower (movimientos de potencia variable).
 int CalcDamage(const CcData& data, const BattlePokemon& attacker, const BattlePokemon& defender,
-               const MoveData& move, bool crit, int roll);
+               const MoveData& move, bool crit, int roll, int basePower = -1);
 
 enum class EventType {
     MoveUsed, Miss, Crit, Effectiveness, Damage, StatusApplied, Boost, BoostFailed,

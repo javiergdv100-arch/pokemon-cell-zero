@@ -58,14 +58,14 @@ en el otro monitor, usar el script o moverla cuando ya esté colocada.
 - `../../game/tools/launch_test_arena.ps1` — lanzador de la arena (opcionalmente en el monitor 2 o
   con captura).
 
-## CellZeroCore (M1a + M1b + M1c — C++ puro, sin Unreal)
+## CellZeroCore (M1a–M1d — C++ puro, sin Unreal)
 
 `game/CellZero/Source/CellZeroCore/` es el núcleo de reglas en C++20 estándar (sin headers de UE):
 `CcJson` (parser JSON mínimo), `CcData` (carga `Data/*.json`), `CcBattle` (estadísticas Gen 9, tipos,
 daño y combates individuales con equipos y cambios; RNG inyectable y eventos).
 
 ```powershell
-# Compilar y pasar los tests (39 tests, 291 comprobaciones; usa MSVC via vcvars64)
+# Compilar y pasar los tests (48 tests, 391 comprobaciones; usa MSVC via vcvars64)
 .\game\tools\core_tests\build.ps1
 
 # Sonda de paridad con Showdown real (RNG guionizado): saca los números dorados
@@ -99,20 +99,55 @@ node game\tools\parity\probe.cjs
   (`clamp(round(daño_real × num/den), 1)`, evento `Recoil`) y curación (`heal`: falla con PS lleno,
   `round(maxHP × num/den)`, evento `Heal`); daño fijo (`damage: "level"` o número, sin crítico ni
   tirada de daño). Los movimientos de estado ignoran la inmunidad de tipo salvo `ignoreImmunity: false`
-  (Onda Trueno).
+  (Onda Trueno). **Multi-golpe, `secondaries[]` y potencia variable (M1d):**
+  - multi-golpe: número fijo sin tirada de conteo, o `[2,5]` con `Random(20)` tras la precisión y la
+    muestra de Showdown (`<7`→2, `<14`→3, `<17`→4, si no 5); por golpe crítico (`Random(critMult)`) y
+    daño (`Random(16)`); el bucle se corta al debilitar al objetivo (un solo `Faint`/`Winner`, sin
+    tiradas de más); el daño real total alimenta drenaje/retroceso;
+  - `secondaries[]`: una tirada `Random(100)` por entrada y golpe, en orden, se aplica si
+    `roll < chance` (sin `chance` en los datos = 100); manda sobre `secondary` (Showdown trae ambos
+    duplicados; `secondary` queda de respaldo si no hay `secondaries`). Con el objetivo debilitado se
+    tiran igualmente y solo se aplica el `self` del secundario. Double Iron Bash y Twineedle tiran su
+    secundario por golpe;
+  - potencia variable: Low Kick/Grass Knot (peso del rival en hectogramos: ≥2000→120, ≥1000→100,
+    ≥500→80, ≥250→60, ≥100→40, si no 20), Heavy Slam/Heat Crash (ratio de pesos ≥5→120, ≥4→100,
+    ≥3→80, ≥2→60, si no 40), Stored Power/Power Trip (`20 + 20 ×` etapas positivas, incluidas
+    precisión/evasión), Eruption/Water Spout/Dragon Energy (`floor(base × PS/maxPS)`, mín 1) y Hard
+    Press (fórmula exacta de Showdown con `floor(hp×4096/maxHP)`, mín 1); los movimientos con
+    `basePower: 0` de potencia variable/fija especial no soportados (Gyro Ball, Electro Ball,
+    Flail/Reversal, OHKO, Counter/Mirror Coat, Endeavor, Super Fang…) fallan con `Failed "nobp"` tras
+    la precisión y sin crítico ni tirada de daño;
+  - `selfBoost` (Scale Shot, Clanging Scales, Clangorous Soulblaze): se aplica al usuario una vez tras
+    acertar el movimiento, sin tirada;
+  - las etapas de precisión/evasión se registran en `boosts[]` (`StatAccuracy`/`StatEvasion`, −6..+6,
+    se reinician al salir) y cuentan para Stored Power/Power Trip; **aún no modifican la tirada de
+    precisión**.
 - **Paridad:** los números de daño/turno de los tests salen de `probe.cjs` ejecutando Showdown
   `0.11.11` real con cola de tiradas guionizada (p. ej. Pikachu L50 Trueno→Blastoise L50: 60 con roll
   15, 72 con roll 0, 90 crítico; Surf→Pikachu 76/91; Tackle de Snorlax quemado 15 vs 31; Mew Aerial
   Ace→Aron 5; tóxico a Blastoise 145→127→100; cambio a Pikachu recibiendo Tackle 83/110; KO y
-  reemplazo con Blastoise/Snorlax L5; Stone Edge 1/8 crítico 154 vs 181).
-- **Aún fuera (M1d+):** habilidades, objetos, clima/terreno/trampas, Mega/Tera/Z/Dinamax, crítico que
+  reemplazo con Blastoise/Snorlax L5; Stone Edge 1/8 crítico 154 vs 181; Bullet Seed 2×14→207 y
+  conteos 3/4/5→193/179/165; Double Kick 2×34→167; Double Iron Bash 2×33→169 + flinch; Twineedle
+  2×11 + psn + residual→113; Fire Fang 35 + brn→186 + flinch; Triple Arrows 96→139 + Def −1;
+  Scale Shot 5 golpes→165 + Def −1/Vel +1; Low Kick/Grass Knot 107/193; Heavy Slam/Heat Crash→125 y
+  Heavy Slam pequeño 213; Stored Power con Danza Espada 202 y con Coil (precisión cuenta) 193; Power
+  Trip 171; Eruption 150/175→128 BP→190; Dragon Energy 150/175→128 BP→190; Water Spout→183; Hard
+  Press 185/235→78 BP→143).
+- **Aún fuera (M1e+):** habilidades, objetos, clima/terreno/trampas, Mega/Tera/Z/Dinamax, crítico que
   ignora boosts, STAB Tera, dobles, y el envoltorio Unreal (módulo `CellZeroCore` + tests de
-  automatización). En v0 aún no se calculan: multi-golpe, potencia variable (Grass Knot, Low Kick…),
-  `secondaries[]` (solo se usa `secondary`), boosts de precisión/evasión (se ignoran), movimientos
-  volátiles distintos de confusión/flinch (Protección, Sustituto, Trampa…), condiciones `onTry`
-  específicas (p. ej. Dream Eater pide rival dormido), ni el reinicio de etapa de tóxico al salir está
-  validado contra Showdown; drenaje y retroceso no se aplican si el golpe decide el combate (regla del
-  plan M1c; Showdown sí los aplica).
+  automatización). En v0 aún no se calculan: movimientos con `multiaccuracy` (Population Bomb,
+  Triple Kick, Triple Axel: una sola tirada de precisión y potencia plana; Triple Kick/Axel no escalan
+  10/20/30 ni 20/40/60 por golpe), otros callbacks de potencia variable no listados arriba (Hex,
+  Facade, Acrobatics, Avalanche… siguen con su BP estático; Weather Ball/Terrain Pulse usan 50 BP
+  fijo, correcto solo mientras no haya clima/terreno) y los 34 movimientos dañinos con `basePower: 0`
+  sin soporte (Gyro Ball, Electro Ball, Flail/Reversal, OHKO, Counter/Mirror Coat, Endeavor, Super
+  Fang…), que fallan con `nobp`; efectos de secundarios con `volatileStatus` distinto de
+  confusión/flinch (Protección,
+  Sustituto, Trampa…), condiciones `onTry` específicas (p. ej. Dream Eater pide rival dormido), las
+  etapas de precisión/evasión en la tirada de acierto, modificadores de peso por habilidad/objeto,
+  `secondaries[]` con `onHit` propio, ni el reinicio de etapa de tóxico al salir está validado contra
+  Showdown; drenaje y retroceso no se aplican si el golpe decide el combate (regla del plan M1c;
+  Showdown sí los aplica).
 - `game/tools/core_tests/.gitignore` ignora `bin/`; `game/tools/parity/.gitignore` ignora `.cache/`
   (la sonda instala `pokemon-showdown@0.11.11` ahí si no se le pasa `SD_CACHE`).
 
