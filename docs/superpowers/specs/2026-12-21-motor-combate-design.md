@@ -389,6 +389,20 @@ jugar. Todo esto se aplica en la configuración del proyecto desde M0.
   nada o da problemas, **DX12** (ruta principal de Unreal en Windows). DX11 como respaldo
   para PCs antiguos.
 
+- **Contexto de ambición (para no cerrar puertas):** el juego final aspira a un mundo abierto
+  enorme (bloque posterior, escala «media Skyrim»). Este bloque solo hace el combate y su
+  perfil ligero está pensado para este portátil y el desarrollo del combate; el bloque de
+  mundo abierto tendrá su propio presupuesto de render (World Partition + HLOD, streaming,
+  LODs, y valorar Nanite/Lumen/DLSS si compensan) y podrá revisar estos ajustes. Lo que sí
+  queda fijado desde ya: `CellZeroCore` es independiente del render y del mundo, y el
+  pipeline de datos/sprites escala al mundo abierto (atlas/streaming, tablas compactas, nada
+  de assets gigantes por Pokémon).
+- **RHI con la vista puesta en el mundo abierto:** en Windows, Unreal tiene su ruta principal
+  y más probada en **DX12** (World Partition, Nanite, Lumen, DLSS/Frame Generation, etc.),
+  que es la que más conviene a un mundo enorme; Vulkan se prueba en M0 y solo se elegiría
+  para el mundo abierto si va igual o mejor y no nos deja sin las herramientas que hagan
+  falta. Decisión final: lo que digan las medidas.
+
 ---
 
 ## 7. Fases y criterios de aceptación
