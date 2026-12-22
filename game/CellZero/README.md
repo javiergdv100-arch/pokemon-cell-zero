@@ -61,11 +61,12 @@ en el otro monitor, usar el script o moverla cuando ya esté colocada.
 ## CellZeroCore (M1a–M1n — C++ puro, sin Unreal)
 
 `game/CellZero/Source/CellZeroCore/` es el núcleo de reglas en C++20 estándar (sin headers de UE):
-`CcJson` (parser JSON mínimo), `CcData` (carga `Data/*.json`), `CcBattle` (estadísticas Gen 9, tipos,
-daño y combates individuales con equipos y cambios; RNG inyectable y eventos).
+`CcJson` (parser y serializador JSON mínimo), `CcData` (carga `Data/*.json` y `meta.json`), `CcBattle`
+(estadísticas Gen 9, tipos, daño y combates individuales con equipos y cambios; RNG inyectable, eventos y
+serialización/restauración de la batalla).
 
 ```powershell
-# Compilar y pasar los tests (109 tests, 6.054 comprobaciones; usa MSVC via vcvars64)
+# Compilar y pasar los tests (120 tests, 7.015 comprobaciones; usa MSVC via vcvars64)
 .\game\tools\core_tests\build.ps1
 
 # Sonda de paridad con Showdown real (RNG guionizado): saca los números dorados
@@ -460,7 +461,10 @@ node game\tools\parity\random_battles.cjs --profile p0 --case 20261228 --cases 1
   residual de clima cortado al decidirse el combate, y acción del rival saltada si el activo rápido
   cae a mitad de turno (p. ej. por Casco Dentado). PP Ups: no se compara PP, el driver evita agotar
   el PP base del motor y trunca el caso si se agotara; empates de velocidad (`PRNG.shuffle`) se omiten
-  como `speed_tie`; `--roundtrip` queda pendiente de M1n-a (`Battle::Serialize/Restore`). Detalle,
+  como `speed_tie`. `--roundtrip` (M1n-a): en `Start()` y antes/después de cada `Step()` hace
+  `Serialize` → `Battle::Restore` (con un `ParityRng` nuevo cargado desde la instantánea) y comprueba
+  `Events()` vacío, `Serialize()` byte a byte igual y cola/overdraws del RNG iguales; la batalla continúa
+  desde la restaurada (las comprobaciones se cuentan en `roundtripChecks`). Detalle,
   casos mínimos y limitaciones en `docs/superpowers/plans/2026-12-22-m1n-paridad-arnes.md`.
   Habilidades L1 (M1g2): Hustle Tackle
   37 vs base 25 (Cinta Elegida 55) y Body Slam 100→80 (raw 79 acierta y hace 78, 80 falla); Fur Coat 11 vs
@@ -626,6 +630,23 @@ node game\tools\parity\random_battles.cjs --profile p0 --case 20261228 --cases 1
   Exchange, Pastel Veil…) se ejecutan al entrar/cambiar/reemplazo/pivote y en el residual; `Speed Boost` usa
   `newlySwitched` como sustituto de `activeTurns`; Well-Baked Body emite `Failed abilityimmune` también a +6
   (cosmético); el orden de `ModifyDamage` mantiene defensor → atacante → objeto → pantallas.
+- **Serialización y restauración (M1n-a):** `Battle::Serialize()` / `Battle::Restore(data, json, rng[, allowDataMismatch])`
+  con esquema JSON `cellzero.battle` v1 (claves ordenadas, `CcJson::JsonToString` compacto o `pretty`, determinista;
+  `engine.showdown` == `CcData::showdownVersion` leído de `meta.json`, y `dataHash` cuando exista — pendiente de
+  M1n-b). Incluye todo el estado mutable de `Battle`/`SideConds`/`BattlePokemon` (equipos, activos, `chosen`,
+  turno, ganador, clima/terreno con turnos, trampas con capas y orden, pantallas con turnos, pivote pendiente de
+  Chilly Reception, `pendingMove`/`turnMoveResult`/`actionSelfSwitch`, y los 36 campos de cada Pokémon con los
+  flags de M1g2/M1h2–M1h5) y el estado del RNG externo (`Prng`: estado de 64 bits en hex de 16; `ScriptedRng`:
+  cola restante + overdraws; un `IBattleRng` sin `Get/SetRngState` hace fallar `Serialize` con «RNG no
+  serializable»). `events` no se serializa (`Events()` vacío tras `Restore`). Validación estricta con
+  `std::runtime_error` (`SaveState v1: ruta: motivo`): formato/versión, motor, coherencia de ganador/PS/orden,
+  rangos e ids existentes en `CcData`; campos desconocidos ignorados; campos nuevos opcionales con valor por
+  defecto para no romper v1; RNG externo intacto si falla. Tests: `json_dump_roundtrip`, `prng_state_get_set`,
+  `rng_state_roundtrip`, `save_initial_and_determinism`, `save_roundtrip_prng_continues_identically`,
+  `save_roundtrip_scripted_continues_identically`, `save_roundtrip_preserves_all_fields`,
+  `save_roundtrip_mid_choice_and_replacement`, `save_roundtrip_probe_pivot`, `save_roundtrip_after_end` y
+  `save_restore_rejects_invalid` (120 tests, 7.015 comprobaciones; 11 nuevos). `--roundtrip` del arnés ya
+  disponible. Esquema, inventario y decisiones en `docs/superpowers/plans/2026-12-22-m1n-serializacion.md`.
 - `game/tools/core_tests/.gitignore` ignora `bin/`; `game/tools/parity/.gitignore` ignora `.cache/`
   (la sonda instala `pokemon-showdown@0.11.11` ahí si no se le pasa `SD_CACHE`).
 
