@@ -326,6 +326,7 @@ void InitBattlePokemon(const CcData& data, BattlePokemon& p) {
     p.hurtThisTurn = false;
     p.hitByFoeThisTurn = false;
     p.lastTurnMoveFailed = false;
+    p.lastTurnMoveSucceeded = false;
     p.swordBoostUsed = false;
     p.shieldBoostUsed = false;
     p.syrupUsed = false;
@@ -915,10 +916,14 @@ int CalcDamageImpl(const CcData& data, BattlePokemon& attacker, BattlePokemon& d
     if (attacker.abilityId == "sniper" && crit) attAbilityMod = 6144;
     if (attAbilityMod != 4096) mods.push_back({attSpeed, 7, seq++, attAbilityMod});
     // Defensor: baya de resistencia (subOrden Item 8). Se consume dentro del calculo de dano (solo con dano real).
-    if (const ResistBerryInfo* rb = ResistBerryItem(defender.itemId)) {
-        if (move.type == rb->type && (!rb->needsSE || typeEff > 1.0)) {
-            if (consumeItems) defender.itemId.clear();
-            mods.push_back({defSpeed, 8, seq++, 2048});
+    // M1a revision: si el golpe lo absorbe el sustituto no se aplica ni se consume (Showdown: !target.volatiles
+    // ['substitute'] en las 18 bayas y Chilan); con bypasssub el golpe va al Pokemon real y si aplica.
+    if (!ctx.hitSubstitute) {
+        if (const ResistBerryInfo* rb = ResistBerryItem(defender.itemId)) {
+            if (move.type == rb->type && (!rb->needsSE || typeEff > 1.0)) {
+                if (consumeItems) defender.itemId.clear();
+                mods.push_back({defSpeed, 8, seq++, 2048});
+            }
         }
     }
     // Atacante: objeto (subOrden Item 8) y Metronome (volatil condicion, subOrden Condition 2).
@@ -1962,6 +1967,7 @@ void Battle::SwitchIn(int side, int teamIndex, bool runEntryAbility, bool runHaz
     out.hurtThisTurn = false;
     out.hitByFoeThisTurn = false;
     out.lastTurnMoveFailed = false;
+    out.lastTurnMoveSucceeded = false;
     out.choiceLockSlot = -1;
     active[side] = teamIndex;
     // side.pokemon de Showdown intercambia el activo con su posicion: el activo queda en partyOrder[0].
@@ -1993,6 +1999,7 @@ void Battle::SwitchIn(int side, int teamIndex, bool runEntryAbility, bool runHaz
     in.hurtThisTurn = false;
     in.hitByFoeThisTurn = false;
     in.lastTurnMoveFailed = false;
+    in.lastTurnMoveSucceeded = false;
     Event e;
     e.type = EventType::Switched;
     e.side = side;
@@ -2072,9 +2079,20 @@ void Battle::ApplyEntryAbility(int side) {
         const int foe = 1 - side;
         BattlePokemon& target = team[foe][active[foe]];
         if (!target.fainted) {
-            std::map<std::string, int> b;
-            b["evasion"] = -1;
-            ApplyBoosts(foe, b, "", side);
+            if (target.subHp >= 0) {
+                // Showdown (Supersweet Syrup.onStart): con sustituto el rival es inmune (-immune) y no baja evasion.
+                Event e;
+                e.type = EventType::Failed;
+                e.side = foe;
+                e.otherSide = side;
+                e.moveId = "supersweetsyrup";
+                e.text = "immune";
+                Emit(e);
+            } else {
+                std::map<std::string, int> b;
+                b["evasion"] = -1;
+                ApplyBoosts(foe, b, "", side);
+            }
         }
     }
     ApplyIntimidate(side);
@@ -2086,6 +2104,18 @@ void Battle::ApplyIntimidate(int side) {
     const int foe = 1 - side;
     BattlePokemon& target = team[foe][active[foe]];
     if (target.fainted) return;
+    if (target.subHp >= 0) {
+        // Showdown (Intimidate.onStart): el sustituto protege del Intimidate (-immune); no baja Atk ni hay AfterBoost
+        // (Adrenaline Orb no se activa).
+        Event e;
+        e.type = EventType::Failed;
+        e.side = foe;
+        e.otherSide = side;
+        e.moveId = "intimidate";
+        e.text = "immune";
+        Emit(e);
+        return;
+    }
     // Habilidades que borran boost.atk en onTryBoost (Inner Focus, Own Tempo, Oblivious, Scrappy): Showdown emite
     // -fail ... unboost pero boost() sigue ejecutando AfterBoost. Con la clave borrada, Adrenaline Orb ve
     // boost.atk === undefined (no 0) y se consume igualmente. A Atk -6 el boost ya queda en 0 antes de TryBoost:
@@ -2828,6 +2858,8 @@ void Battle::ApplySubstituteDamage(int attackerSide, int targetSide, const MoveD
     if (!att.fainted && (mv.id == "rapidspin" || mv.id == "mortalspin")) {
         RunSpinCleanup(attackerSide, mv.id);
     }
+    // onAfterSubDamage (Showdown): el Globo Helio se pincha tambien cuando el golpe lo absorbe el sustituto.
+    if (def.itemId == "airballoon") def.itemId.clear();
 }
 
 // M1l-a: limpieza de Rapid Spin / Mortal Spin (onAfterHit y onAfterSubDamage de Showdown): quita Leech Seed
@@ -3782,6 +3814,12 @@ void Battle::ResolveAction(int side, int idx, const ActiveMove& amIn) {
         // para Stomping Tantrum/Temper Flare (sondas del pivote con el que entra muerto y de Sunny Day tras KO).
         if (mv.id != "destinybond") clearDestinyBond();
         if (att.pp[moveSlotIdx] > 0) att.pp[moveSlotIdx]--;
+        // Revision M1a: Showdown registra lastMove al anunciar el movimiento tambien cuando falla por [notarget]
+        // (base de Encore/Disable/Torment/G-Max Depletion).
+        att.lastMoveId = am.move.id;
+        att.lastMoveBaseId = am.baseMoveId;
+        att.lastMoveWasZ = am.isZ;
+        att.lastMoveWasMax = am.isMax;
         Event u;
         u.type = EventType::MoveUsed;
         u.side = side;
@@ -3957,7 +3995,9 @@ void Battle::ResolveAction(int side, int idx, const ActiveMove& amIn) {
     // Objeto Metronome (volatil metronome, onTryMove prioridad -2): mismo movimiento que el turno anterior y con
     // exito -> incrementa el contador; si no, vuelve a 0. Se pierde al cambiar (SwitchIn).
     if (att.itemId == "metronome") {
-        if (att.metronomeLastMove == mv.id && !att.lastTurnMoveFailed) att.metronomeCount++;
+        // Showdown: lastMove === move.id && moveLastTurnResult (truthy): un bloqueo por escudo deja NOT_FAIL
+        // (null) y reinicia el contador, igual que un fallo.
+        if (att.metronomeLastMove == mv.id && att.lastTurnMoveSucceeded) att.metronomeCount++;
         else att.metronomeCount = 0;
         att.metronomeLastMove = mv.id;
     } else {
@@ -4252,7 +4292,11 @@ void Battle::ResolveAction(int side, int idx, const ActiveMove& amIn) {
             a.moveId = mv.id;
             a.text = "protect";
             Emit(a);
-            if (mv.contact) {
+            // Contacto efectivo (Showdown checkMoveMakesContact): Protective Pads lo evita y Punching Glove borra
+            // flags.contact de los movimientos de puno; sin contacto no hay efecto del escudo.
+            const bool shieldContact = mv.contact && att.itemId != "protectivepads" &&
+                                       !(att.itemId == "punchingglove" && mv.punch);
+            if (shieldContact) {
                 if (def.protectKind == "banefulbunker") {
                     ApplyStatus(side, Status::Poison, true); // trySetStatus: falla en silencio si ya tiene estado o es inmune
                 } else if (def.protectKind == "burningbulwark") {
@@ -4768,6 +4812,38 @@ void Battle::ResolveAction(int side, int idx, const ActiveMove& amIn) {
             if (def.itemId == "airballoon") def.itemId.clear();
         };
 
+        // Revision M1a: efectos self y secundarios (con King's Rock/Razor Fang) cuando el golpe lo absorbe el
+        // sustituto. Los Random(100) se consumen igual que en Showdown; solo se aplican los selfBoosts (el objetivo
+        // del secundario es null). Comun al dano normal y al dano fijo (Seismic Toss + King's Rock contra sub).
+        auto applySubMoveEffects = [&]() {
+            if (!mv.selfBoosts.empty()) {
+                const int selfRoll = rng.Random(100);
+                if (mv.selfChance < 0 || selfRoll < mv.selfChance) ApplyBoosts(side, mv.selfBoosts, mv.id, side);
+            }
+            std::vector<SecondaryData> subSecs;
+            if (!mv.secondaries.empty()) subSecs = mv.secondaries;
+            else if (mv.secondary.present) subSecs.push_back(mv.secondary);
+            if ((att.itemId == "kingsrock" || att.itemId == "razorfang") && mv.category != "Status") {
+                bool hasFlinch = false;
+                for (const SecondaryData& s : subSecs) {
+                    if (s.volatileStatus == "flinch") { hasFlinch = true; break; }
+                }
+                if (!hasFlinch) {
+                    SecondaryData fl;
+                    fl.chance = 10;
+                    fl.volatileStatus = "flinch";
+                    fl.present = true;
+                    subSecs.push_back(fl);
+                }
+            }
+            for (const SecondaryData& sec : subSecs) {
+                const int rollSec = rng.Random(100);
+                if (rollSec < sec.chance && !sec.selfBoosts.empty() && !att.fainted) {
+                    ApplyBoosts(side, sec.selfBoosts, mv.id, side);
+                }
+            }
+        };
+
         // Dano fijo / callbacks de M1l-d: sin critico, randomizer, STAB, tipos ni quemadura.
         // OHKO (PS maximos del objetivo, pasado por Focus Sash/Endure), Seismic Toss/Night Shade/Dragon Rage,
         // Endeavor, Super Fang/Ruination/Nature's Madness, Psywave, Final Gambit, Metal Burst/Comeuppance
@@ -4801,6 +4877,7 @@ void Battle::ResolveAction(int side, int idx, const ActiveMove& amIn) {
         // Dano fijo (Seismic Toss = nivel, Dragon Rage = 40, Guardian of Alola) y callbacks M1l-d: sin critico,
         // randomizer, STAB, tipos ni quemadura.
         if (mv.fixedDamage != -1 || guardian || fixedDmg >= 0) {
+
             if (guardian && guardianZBroken) {
                 Event zb;
                 zb.type = EventType::ZBroken;
@@ -4825,6 +4902,7 @@ void Battle::ResolveAction(int side, int idx, const ActiveMove& amIn) {
                     Emit(ff);
                 }
                 turnMoveResult[side] = 1;
+                applySubMoveEffects(); // secondaries/King's Rock/Razor Fang tambien contra el sustituto (Random(100))
                 if (!att.fainted && att.itemId == "throatspray" && mv.sound) {
                     ConsumeUseItem(side, "throatspray", data.items.at("throatspray").boosts);
                 }
@@ -5056,6 +5134,10 @@ void Battle::ResolveAction(int side, int idx, const ActiveMove& amIn) {
             field.reflect = sides[foe].reflectTurns > 0;
             field.lightScreen = sides[foe].lightScreenTurns > 0;
             field.auroraVeil = sides[foe].auroraVeilTurns > 0;
+            // Revision M1a: si el golpe lo absorbe el sustituto, las bayas de resistencia del defensor no se aplican
+            // ni se consumen (Showdown: !target.volatiles['substitute']); con bypasssub si (golpe al Pokemon real).
+            const bool hitSubNow = def.subHp >= 0 && !mv.bypassSub && OnTryHitTargetsFoe(mv.target) && def.hp > 0;
+            dctx.hitSubstitute = hitSubNow;
             int dmg = CalcDamageEx(data, att, def, am, crit, roll, bp, weather, field, dctx);
 
             // M1k: Z/Max que atraviesan Protect emiten -zbroken.
@@ -5087,39 +5169,11 @@ void Battle::ResolveAction(int side, int idx, const ActiveMove& amIn) {
             // Sustituto (onTryPrimaryHit, prioridad -1): si el objetivo tiene sustituto y el movimiento no lo
             // ignora (flags.bypasssub; Infiltrator no modelado), el golpe va al sustituto. Critico y randomizer
             // ya se consumieron igual que en un golpe normal (getDamage de Showdown se llama completo).
-            if (def.subHp >= 0 && !mv.bypassSub && OnTryHitTargetsFoe(mv.target) && def.hp > 0) {
+            if (hitSubNow) {
                 ApplySubstituteDamage(side, foe, mv, dmg);
                 ++subHits;
                 turnMoveResult[side] = 1;
-                // Efectos self del movimiento y de los secundarios: se aplican aunque el golpe lo absorba el
-                // sustituto (y los Random(100) se consumen igual, incluido King's Rock/Razor Fang); los efectos
-                // sobre el objetivo no se aplican (target = null en Showdown; Covert Cloak no filtra al sub).
-                if (!mv.selfBoosts.empty()) {
-                    const int selfRoll = rng.Random(100);
-                    if (mv.selfChance < 0 || selfRoll < mv.selfChance) ApplyBoosts(side, mv.selfBoosts, mv.id, side);
-                }
-                std::vector<SecondaryData> subSecs;
-                if (!mv.secondaries.empty()) subSecs = mv.secondaries;
-                else if (mv.secondary.present) subSecs.push_back(mv.secondary);
-                if ((att.itemId == "kingsrock" || att.itemId == "razorfang") && mv.category != "Status") {
-                    bool hasFlinch = false;
-                    for (const SecondaryData& s : subSecs) {
-                        if (s.volatileStatus == "flinch") { hasFlinch = true; break; }
-                    }
-                    if (!hasFlinch) {
-                        SecondaryData fl;
-                        fl.chance = 10;
-                        fl.volatileStatus = "flinch";
-                        fl.present = true;
-                        subSecs.push_back(fl);
-                    }
-                }
-                for (const SecondaryData& sec : subSecs) {
-                    const int rollSec = rng.Random(100);
-                    if (rollSec < sec.chance && !sec.selfBoosts.empty() && !att.fainted) {
-                        ApplyBoosts(side, sec.selfBoosts, mv.id, side);
-                    }
-                }
+                applySubMoveEffects();
                 if (att.fainted) break; // el retroceso del golpe al sustituto puede debilitar al atacante
                 continue;
             }
@@ -5251,8 +5305,9 @@ void Battle::ResolveAction(int side, int idx, const ActiveMove& amIn) {
         if ((mv.id == "rapidspin" || mv.id == "mortalspin") && hitsDone > 0 && !att.fainted) {
             RunSpinCleanup(side, mv.id);
         }
-        // Steel Roller (onHit de Showdown): tras golpear con dano limpia el terreno (tambien si debilita; no si fallo/immune).
-        if (mv.id == "steelroller" && hitsDone > 0) {
+        // Steel Roller (onHit / onAfterSubDamage de Showdown): tras golpear con dano (o al sustituto) limpia el
+        // terreno (tambien si debilita; no si fallo/immune).
+        if (mv.id == "steelroller" && (hitsDone > 0 || subHits > 0)) {
             ClearTerrain(mv.id);
         }
         // M1k: Tera Blast Stellar (move.self = {boosts:{atk:-1,spa:-1}}): tirada Random(100) de selfDrops y descenso.
@@ -7096,6 +7151,7 @@ void Battle::FinishTurn() {
         p.hurtThisTurn = false;
         p.hitByFoeThisTurn = false;
         p.lastTurnMoveFailed = (turnMoveResult[s] == 2); // 1 exito, 3 NOT_FAIL (bloqueado por escudo) => no fallido
+        p.lastTurnMoveSucceeded = (turnMoveResult[s] == 1); // Metronome (item): solo exito real; NOT_FAIL reinicia
         turnMoveResult[s] = 0;
         pendingMove[s] = false;
         // Duracion 1: counter/mirrorcoat y lastDamagedBy.thisTurn caducan al final del turno.
