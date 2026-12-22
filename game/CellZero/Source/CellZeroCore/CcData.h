@@ -18,11 +18,18 @@ struct SpeciesData {
     std::vector<std::string> types; // ids en minusculas ("electric")
     StatBlock baseStats;
     std::map<std::string, std::string> abilities; // "0","1","H","S" -> nombre EN
+    std::map<std::string, std::string> abilityIds; // "0","1","H","S" -> id en minusculas
     double weightkg = 0.0;
     int weighthg = 0; // peso en hectogramos (Showdown getWeight sin habilidades/objetos)
     int gen = 0;
     bool nfe = false; // puede evolucionar (Eviolite)
     std::string forme, baseSpecies, isNonstandard;
+    // M1k: Mega/Primal/Ultra/G-Max/Tera-formas
+    std::string baseSpeciesId; // id de la especie base (siempre; p. ej. "charizard" para Charizard-Mega-X)
+    std::string canGigantamax; // id del G-Max move ("gmaxwildfire") o ""
+    std::string requiredItem, requiredMove, changesFrom; // ids en minusculas o ""
+    std::vector<std::string> battleOnly; // ids de especies (formas solo de batalla)
+    bool isMega = false, isPrimal = false, cannotDynamax = false;
 };
 
 struct SecondaryData {
@@ -67,6 +74,18 @@ struct MoveData {
     int recoilNum = 0, recoilDen = 1;  // recoil [num, den] (retroceso: dana al usuario)
     bool defrost = false;              // flags.defrost (Scald, Flame Wheel...): puede usarse congelado y lo cura
     bool contact = false;              // flags.contact (Tough Claws, Fluffy)
+    // M1k: flags extra y campos de Z/Max/Tera
+    bool protectFlag = false;          // flags.protect (bloqueable por Protect/Max Guard)
+    bool soundFlag = false;            // flags.sound
+    bool bypassSubFlag = false;        // flags.bypasssub
+    bool powderFlag = false;           // flags.powder
+    int maxMovePower = 0;              // maxMove.basePower (0 si no aplica: Z, Max, estado y Struggle)
+    int zMoveBasePower = 0;            // zMove.basePower (solo movimientos dañinos genericos Z)
+    bool hasZMove = false;             // existe el bloque zMove en los datos
+    std::map<std::string, int> zMoveBoost; // zMove.boost (Z de estado)
+    std::string zMoveEffect;           // zMove.effect (Z de estado)
+    bool basePowerCallback = false;    // el movimiento tiene basePowerCallback en Showdown (excepcion boost Tera 60)
+    std::string selfVolatileStatus;    // move.self.volatileStatus (p. ej. "mustrecharge")
     SecondaryData secondary;           // bloque secondary (respaldo; Showdown usa secondaries[])
     std::vector<SecondaryData> secondaries; // secondaries[] (Fire Fang, Triple Arrows...): una tirada Random(100) por entrada
     std::string shortDescEn;
@@ -96,9 +115,14 @@ struct AbilityData {
 struct ItemData {
     std::string id, nameEn, nameEs, shortDescEn, isNonstandard;
     int num = 0;
-    std::map<std::string, std::string> megaStone;
+    std::map<std::string, std::string> megaStone; // clave especie (id) -> forma Mega (id)
+    std::vector<std::string> itemUser; // especies (ids) que pueden usar el objeto (Z especifico / piedra / orbe)
+    bool isPrimalOrb = false;
     bool hasZMove = false;
-    std::string zMoveName, zMoveType, zMoveFrom;
+    bool zMoveGeneric = false;         // zMove === true (cristal generico por tipo)
+    std::string zMoveName, zMoveType, zMoveFrom; // nombres/valores originales (zMoveType en minusculas)
+    std::string zMoveId;               // id del Z move especifico ("" si generico)
+    std::string zMoveFromId;           // id del movimiento base requerido ("" si generico)
 };
 
 struct CcData {

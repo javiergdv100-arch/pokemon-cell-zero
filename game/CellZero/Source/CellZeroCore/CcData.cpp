@@ -14,6 +14,16 @@ std::string ToLower(std::string s) {
     return s;
 }
 
+std::string ToId(const std::string& s) {
+    std::string out;
+    out.reserve(s.size());
+    for (char c : s) {
+        if (c >= 'A' && c <= 'Z') out.push_back(static_cast<char>(c - 'A' + 'a'));
+        else if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')) out.push_back(c);
+    }
+    return out;
+}
+
 std::string OptString(const Json& o, const char* key) {
     const Json* v = o.Find(key);
     return v && v->IsString() ? v->str : std::string();
@@ -88,7 +98,10 @@ CcData LoadCcData(const std::string& dataDir) {
             s.baseStats.spe = OptInt(*bs, "spe");
         }
         if (const Json* ab = o.Find("abilities")) {
-            for (const auto& kv : ab->obj) s.abilities[kv.first] = kv.second.AsString();
+            for (const auto& kv : ab->obj) {
+                s.abilities[kv.first] = kv.second.AsString();
+                s.abilityIds[kv.first] = ToId(kv.second.AsString());
+            }
         }
         if (const Json* w = o.Find("weightkg")) s.weightkg = w->AsNumber();
         if (const Json* wh = o.Find("weighthg")) s.weighthg = static_cast<int>(wh->num);
@@ -98,6 +111,23 @@ CcData LoadCcData(const std::string& dataDir) {
         s.forme = OptString(o, "forme");
         s.baseSpecies = OptString(o, "baseSpecies");
         s.isNonstandard = OptString(o, "isNonstandard");
+        // M1k: Mega/Primal/Ultra/G-Max/Tera-formas
+        s.baseSpeciesId = OptString(o, "baseSpeciesId");
+        if (s.baseSpeciesId.empty()) s.baseSpeciesId = ToId(s.baseSpecies.empty() ? s.id : s.baseSpecies);
+        s.canGigantamax = ToId(OptString(o, "canGigantamax"));
+        s.requiredItem = ToId(OptString(o, "requiredItem"));
+        s.requiredMove = ToId(OptString(o, "requiredMove"));
+        s.changesFrom = ToId(OptString(o, "changesFrom"));
+        if (const Json* bo = o.Find("battleOnly")) {
+            if (bo->IsArray()) {
+                for (const Json& x : bo->AsArray()) s.battleOnly.push_back(ToId(x.AsString()));
+            } else if (bo->IsString()) {
+                s.battleOnly.push_back(ToId(bo->str));
+            }
+        }
+        if (const Json* m = o.Find("isMega")) s.isMega = m->AsBool();
+        if (const Json* p = o.Find("isPrimal")) s.isPrimal = p->AsBool();
+        if (const Json* cd = o.Find("cannotDynamax")) s.cannotDynamax = cd->AsBool();
         data.species[s.id] = s;
     }
 
@@ -148,7 +178,10 @@ CcData LoadCcData(const std::string& dataDir) {
         m.sideCondition = ToLower(OptString(o, "sideCondition"));
         m.weather = ToLower(OptString(o, "weather"));
         m.terrain = ToLower(OptString(o, "terrain"));
-        if (const Json* ss = o.Find("selfSwitch")) m.selfSwitch = ss->AsBool() || ss->AsInt() != 0;
+        if (const Json* ss = o.Find("selfSwitch")) {
+            if (ss->IsString()) m.selfSwitch = !ss->str.empty();
+            else m.selfSwitch = ss->AsBool() || ss->AsInt() != 0;
+        }
         if (const Json* bs = o.Find("breaksScreens")) m.breaksScreens = bs->AsBool() || bs->AsInt() != 0;
         if (const Json* b = o.Find("boosts")) {
             for (const auto& kv : b->obj) m.boosts[ToLower(kv.first)] = static_cast<int>(kv.second.AsNumber());
@@ -158,6 +191,7 @@ CcData LoadCcData(const std::string& dataDir) {
                 for (const auto& kv : sb->obj) m.selfBoosts[ToLower(kv.first)] = static_cast<int>(kv.second.AsNumber());
             }
             if (const Json* sc = self->Find("chance"); sc && sc->IsNumber()) m.selfChance = static_cast<int>(sc->num);
+            if (const Json* sv = self->Find("volatileStatus"); sv && sv->IsString()) m.selfVolatileStatus = ToLower(sv->str);
         }
         if (const Json* sb = o.Find("selfBoost")) {
             if (const Json* b = sb->Find("boosts"); b && b->IsObject()) {
@@ -196,6 +230,10 @@ CcData LoadCcData(const std::string& dataDir) {
         if (const Json* fl = o.Find("flags"); fl && fl->IsObject()) {
             if (const Json* df = fl->Find("defrost")) m.defrost = df->AsBool() || df->AsInt() != 0;
             if (const Json* ct = fl->Find("contact")) m.contact = ct->AsBool() || ct->AsInt() != 0;
+            if (const Json* pr = fl->Find("protect")) m.protectFlag = pr->AsBool() || pr->AsInt() != 0;
+            if (const Json* so = fl->Find("sound")) m.soundFlag = so->AsBool() || so->AsInt() != 0;
+            if (const Json* bs = fl->Find("bypasssub")) m.bypassSubFlag = bs->AsBool() || bs->AsInt() != 0;
+            if (const Json* pw = fl->Find("powder")) m.powderFlag = pw->AsBool() || pw->AsInt() != 0;
         }
         auto parseSecondary = [](const Json& sec, SecondaryData& out) {
             out.chance = OptInt(sec, "chance", 100); // sin chance en los datos = siempre (Showdown)
@@ -228,11 +266,22 @@ CcData LoadCcData(const std::string& dataDir) {
         }
         m.shortDescEn = OptString(o, "shortDescEn");
         m.isNonstandard = OptString(o, "isNonstandard");
-        if (const Json* z = o.Find("isZ")) m.isZ = z->AsBool();
+        if (const Json* z = o.Find("isZ")) m.isZ = z->IsBool() ? z->b : !z->str.empty();
         if (const Json* mx = o.Find("isMax")) m.isMax = mx->AsBool();
         m.critRatio = OptInt(o, "critRatio", 1);
         if (const Json* wc = o.Find("willCrit")) {
             if (wc->IsBool()) m.willCrit = wc->b ? 1 : 0;
+        }
+        // M1k: maxMovePower, zMove (basePower/boost/effect), basePowerCallback
+        m.maxMovePower = OptInt(o, "maxMovePower");
+        if (const Json* bpc = o.Find("basePowerCallback")) m.basePowerCallback = bpc->AsBool() || bpc->AsInt() != 0;
+        if (const Json* zm = o.Find("zMove"); zm && zm->IsObject()) {
+            m.hasZMove = true;
+            if (const Json* bp = zm->Find("basePower")) m.zMoveBasePower = static_cast<int>(bp->num);
+            if (const Json* bo = zm->Find("boost"); bo && bo->IsObject()) {
+                for (const auto& kv : bo->obj) m.zMoveBoost[ToLower(kv.first)] = static_cast<int>(kv.second.AsNumber());
+            }
+            if (const Json* ef = zm->Find("effect"); ef && ef->IsString()) m.zMoveEffect = ToLower(ef->str);
         }
         data.moves[m.id] = m;
     }
@@ -267,14 +316,25 @@ CcData LoadCcData(const std::string& dataDir) {
         it.shortDescEn = OptString(o, "shortDescEn");
         it.isNonstandard = OptString(o, "isNonstandard");
         if (const Json* ms = o.Find("megaStone"); ms && ms->IsObject()) {
-            for (const auto& kv : ms->obj) it.megaStone[kv.first] = kv.second.AsString();
+            for (const auto& kv : ms->obj) it.megaStone[ToId(kv.first)] = ToId(kv.second.AsString());
         }
+        if (const Json* iu = o.Find("itemUser"); iu && iu->IsArray()) {
+            for (const Json& u : iu->AsArray()) it.itemUser.push_back(ToId(u.AsString()));
+        }
+        if (const Json* po = o.Find("isPrimalOrb")) it.isPrimalOrb = po->AsBool();
         if (const Json* z = o.Find("zMove")) {
             it.hasZMove = true;
-            if (z->IsString()) it.zMoveName = z->str;
+            if (z->IsString()) {
+                it.zMoveName = z->str;
+                it.zMoveId = ToId(z->str);
+            } else {
+                it.zMoveGeneric = true;
+            }
         }
-        it.zMoveType = OptString(o, "zMoveType");
+        it.zMoveType = ToLower(OptString(o, "zMoveType"));
         it.zMoveFrom = OptString(o, "zMoveFrom");
+        it.zMoveFromId = ToId(OptString(o, "zMoveFromId"));
+        if (it.zMoveFromId.empty() && !it.zMoveFrom.empty()) it.zMoveFromId = ToId(it.zMoveFrom);
         data.items[it.id] = it;
     }
 

@@ -90,6 +90,7 @@ function readCsvObjects(file) {
 }
 
 const norm = (s) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
+const toId = (s) => String(s).toLowerCase().replace(/[^a-z0-9]/g, "");
 
 // PokeAPI pokemon_species.csv (growth_rate_id) -> id de crecimiento del juego.
 const GROWTH_RATE_BY_ID = { 1: "slow", 2: "mediumfast", 3: "fast", 4: "mediumslow", 5: "erratic", 6: "fluctuating" };
@@ -283,6 +284,18 @@ async function main() {
     if (s.baseSpecies && s.baseSpecies !== s.name) o.baseSpecies = s.baseSpecies;
     if (s.isNonstandard) o.isNonstandard = s.isNonstandard;
     if (s.nfe) o.nfe = true; // puede evolucionar (Eviolite): en Showdown 0.11.11 pokemon.baseSpecies es la propia forma
+    // M1k: Mega/Primal/Ultra/G-Max/Tera-formas (ids normalizados)
+    o.baseSpeciesId = toId(s.baseSpecies || s.name);
+    if (s.isMega) o.isMega = true;
+    if (s.isPrimal) o.isPrimal = true;
+    if (s.canGigantamax) o.canGigantamax = toId(s.canGigantamax);
+    if (s.cannotDynamax) o.cannotDynamax = true;
+    if (s.requiredItem) o.requiredItem = toId(s.requiredItem);
+    if (s.requiredMove) o.requiredMove = toId(s.requiredMove);
+    if (s.changesFrom) o.changesFrom = toId(s.changesFrom);
+    if (s.battleOnly) {
+      o.battleOnly = (Array.isArray(s.battleOnly) ? s.battleOnly : [s.battleOnly]).map(toId);
+    }
     species.push(o);
   }
 
@@ -324,6 +337,10 @@ async function main() {
     if (m.willCrit !== undefined) o.willCrit = m.willCrit;
     if (m.thawsTarget !== undefined) o.thawsTarget = m.thawsTarget;
     if (m.isNonstandard) o.isNonstandard = m.isNonstandard;
+    // M1k: potencia del Max Move (solo movimientos base: no Z ni Max; 594 movimientos)
+    if (!m.isZ && !m.isMax && m.maxMove && typeof m.maxMove.basePower === "number") o.maxMovePower = m.maxMove.basePower;
+    // Marca de basePowerCallback (necesaria para la excepcion del boost Tera a 60 BP)
+    if (typeof m.basePowerCallback === "function") o.basePowerCallback = true;
     moves.push(o);
   }
 
@@ -369,11 +386,21 @@ async function main() {
       nameEs: (iid !== undefined && names.itemEs.get(iid)) || it.name,
       shortDescEn: it.shortDesc || "",
     };
-    if (it.megaStone) o.megaStone = cleanObj(it.megaStone);
-    if (Array.isArray(it.itemUser)) o.itemUser = [...it.itemUser];
-    if (it.zMove !== undefined) o.zMove = it.zMove;
+    if (it.megaStone) {
+      // M1k: claves y valores normalizados a ids (charizarditex: {charizard: "charizardmegax"})
+      o.megaStone = Object.fromEntries(Object.entries(it.megaStone).map(([k, v]) => [toId(k), toId(v)]));
+    }
+    if (it.isPrimalOrb) o.isPrimalOrb = true;
+    if (Array.isArray(it.itemUser)) o.itemUser = it.itemUser.map(toId);
+    if (it.zMove !== undefined) {
+      o.zMove = it.zMove;
+      if (typeof it.zMove === "string") o.zMoveId = toId(it.zMove);
+    }
     if (typeof it.zMoveType === "string") o.zMoveType = it.zMoveType;
-    if (typeof it.zMoveFrom === "string") o.zMoveFrom = it.zMoveFrom;
+    if (typeof it.zMoveFrom === "string") {
+      o.zMoveFrom = it.zMoveFrom;
+      o.zMoveFromId = toId(it.zMoveFrom);
+    }
     if (it.isNonstandard) o.isNonstandard = it.isNonstandard;
     items.push(o);
   }
