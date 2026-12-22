@@ -2233,6 +2233,586 @@ const SCENARIOS = {
     { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
     { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0, 23, 15] },
   ]],
+  // ---- M1g2: habilidades L1 (Lote A/B/C/D). Dorados de Showdown 0.11.11; colas estaticas. ----
+  // m1g2_hustle_tackle
+  m1g2_hustle_tackle: [{
+    p1: [m1jMon("Snorlax", "Hustle", undefined, ["tackle"])],
+    p2: [m1j("Blastoise", ["splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  // m1g2_hustle_base
+  m1g2_hustle_base: [{
+    p1: [m1j("Snorlax", ["tackle"])],
+    p2: [m1j("Blastoise", ["splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  // m1g2_hustle_choiceband
+  m1g2_hustle_choiceband: [{
+    p1: [m1jMon("Snorlax", "Hustle", "Choice Band", ["tackle"])],
+    p2: [m1j("Blastoise", ["splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  // m1g2_hustle_acc_hit
+  m1g2_hustle_acc_hit: [{
+    p1: [m1jMon("Snorlax", "Hustle", undefined, ["bodyslam"])],
+    p2: [m1j("Blastoise", ["splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [79, 23, 15, 99] },
+  ]],
+  // m1g2_hustle_acc_miss
+  m1g2_hustle_acc_miss: [{
+    p1: [m1jMon("Snorlax", "Hustle", undefined, ["bodyslam"])],
+    p2: [m1j("Blastoise", ["splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [80] },
+  ]],
+  // m1g2_furcoat_tackle
+  m1g2_furcoat_tackle: [{
+    p1: [m1j("Blastoise", ["tackle"])],
+    p2: [m1jMon("Snorlax", "Fur Coat", undefined, ["splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  // m1g2_furcoat_base
+  m1g2_furcoat_base: [{
+    p1: [m1j("Blastoise", ["tackle"])],
+    p2: [m1j("Snorlax", ["splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  // m1g2_marvelscale
+  m1g2_marvelscale: [{
+    p1: [m1j("Mew", ["thunderwave", "tackle"])],
+    p2: [m1jMon("Snorlax", "Marvel Scale", undefined, ["splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 3] },
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0, 23, 15, 3] },
+  ]],
+  // m1g2_marvelscale_base
+  m1g2_marvelscale_base: [{
+    p1: [m1j("Mew", ["thunderwave", "tackle"])],
+    p2: [m1j("Snorlax", ["splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 3] },
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0, 23, 15, 3] },
+  ]],
+  // m1g2_icescales_psychic
+  m1g2_icescales_psychic: [{
+    p1: [m1j("Mew", ["psychic"])],
+    p2: [m1jMon("Snorlax", "Ice Scales", undefined, ["splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15, 99] },
+  ]],
+  // m1g2_icescales_base
+  m1g2_icescales_base: [{
+    p1: [m1j("Mew", ["psychic"])],
+    p2: [m1j("Snorlax", ["splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15, 99] },
+  ]],
+  // m1g2_transistor_thunderbolt
+  m1g2_transistor_thunderbolt: [{
+    p1: [m1jMon("Mew", "Transistor", undefined, ["thunderbolt"])],
+    p2: [m1j("Snorlax", ["splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15, 99] },
+  ]],
+  // m1g2_dragonsmaw_dragonclaw
+  m1g2_dragonsmaw_dragonclaw: [{
+    p1: [m1jMon("Mew", "Dragon's Maw", undefined, ["dragonclaw"])],
+    p2: [m1j("Snorlax", ["splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  // m1g2_steelworker_ironhead
+  m1g2_steelworker_ironhead: [{
+    p1: [m1jMon("Mew", "Steelworker", undefined, ["ironhead"])],
+    p2: [m1j("Snorlax", ["splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15, 99] },
+  ]],
+  // m1g2_rockypayload_rockslide
+  m1g2_rockypayload_rockslide: [{
+    p1: [m1jMon("Mew", "Rocky Payload", undefined, ["rockslide"])],
+    p2: [m1j("Snorlax", ["splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15, 99] },
+  ]],
+  // m1g2_waterbubble_waterpulse
+  m1g2_waterbubble_waterpulse: [{
+    p1: [m1jMon("Mew", "Water Bubble", undefined, ["waterpulse"])],
+    p2: [m1j("Snorlax", ["splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15, 99] },
+  ]],
+  // m1g2_waterbubble_base
+  m1g2_waterbubble_base: [{
+    p1: [m1j("Mew", ["waterpulse"])],
+    p2: [m1j("Snorlax", ["splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15, 99] },
+  ]],
+  // m1g2_waterbubble_fire_in
+  m1g2_waterbubble_fire_in: [{
+    p1: [m1j("Mew", ["flamethrower"])],
+    p2: [m1jMon("Snorlax", "Water Bubble", undefined, ["splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15, 99] },
+  ]],
+  // m1g2_heatproof_flamethrower
+  m1g2_heatproof_flamethrower: [{
+    p1: [m1j("Mew", ["flamethrower"])],
+    p2: [m1jMon("Snorlax", "Heatproof", undefined, ["splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15, 99] },
+  ]],
+  // m1g2_waterbubble_burn
+  m1g2_waterbubble_burn: [{
+    p1: [m1jMon("Snorlax", "Water Bubble", undefined, ["splash"])],
+    p2: [m1j("Mew", ["willowisp"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0] },
+  ]],
+  // m1g2_heatproof_burn
+  m1g2_heatproof_burn: [{
+    p1: [m1jMon("Snorlax", "Heatproof", undefined, ["splash"])],
+    p2: [m1j("Mew", ["willowisp"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0] },
+  ]],
+  // m1g2_purifyingsalt_shadowball
+  m1g2_purifyingsalt_shadowball: [{
+    p1: [m1j("Mew", ["shadowball"])],
+    p2: [m1jMon("Blastoise", "Purifying Salt", undefined, ["splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15, 99] },
+  ]],
+  // m1g2_purifyingsalt_toxic
+  m1g2_purifyingsalt_toxic: [{
+    p1: [m1jMon("Snorlax", "Purifying Salt", undefined, ["splash"])],
+    p2: [m1j("Mew", ["toxic"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0] },
+  ]],
+  // m1g2_flareboost_ember
+  m1g2_flareboost_ember: [{
+    p1: [m1jMon("Mew", "Flare Boost", undefined, ["splash", "ember"])],
+    p2: [m1j("Snorlax", ["willowisp", "splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0] },
+    { choices: [["p1", "move 2"], ["p2", "move 2"]], queue: [0, 23, 15, 99] },
+  ]],
+  // m1g2_flareboost_base
+  m1g2_flareboost_base: [{
+    p1: [m1j("Mew", ["splash", "ember"])],
+    p2: [m1j("Snorlax", ["willowisp", "splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0] },
+    { choices: [["p1", "move 2"], ["p2", "move 2"]], queue: [0, 23, 15, 99] },
+  ]],
+  // m1g2_toxicboost_tackle
+  m1g2_toxicboost_tackle: [{
+    p1: [m1jMon("Snorlax", "Toxic Boost", undefined, ["splash", "tackle"])],
+    p2: [m1j("Blastoise", ["toxic", "splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0] },
+    { choices: [["p1", "move 2"], ["p2", "move 2"]], queue: [0, 23, 15] },
+  ]],
+  // m1g2_toxicboost_base
+  m1g2_toxicboost_base: [{
+    p1: [m1j("Snorlax", ["splash", "tackle"])],
+    p2: [m1j("Blastoise", ["toxic", "splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0] },
+    { choices: [["p1", "move 2"], ["p2", "move 2"]], queue: [0, 23, 15] },
+  ]],
+  // m1g2_tintedlens_aron
+  m1g2_tintedlens_aron: [{
+    p1: [m1jMon("Mew", "Tinted Lens", undefined, ["tackle"])],
+    p2: [m1j("Aron", ["splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  // m1g2_tintedlens_base
+  m1g2_tintedlens_base: [{
+    p1: [m1j("Mew", ["tackle"])],
+    p2: [m1j("Aron", ["splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  // m1g2_neuroforce_brickbreak
+  m1g2_neuroforce_brickbreak: [{
+    p1: [m1jMon("Mew", "Neuroforce", undefined, ["brickbreak"])],
+    p2: [m1j("Snorlax", ["splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  // m1g2_neuroforce_base
+  m1g2_neuroforce_base: [{
+    p1: [m1j("Mew", ["brickbreak"])],
+    p2: [m1j("Snorlax", ["splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  // m1g2_prismarmor_brickbreak
+  m1g2_prismarmor_brickbreak: [{
+    p1: [m1j("Mew", ["brickbreak"])],
+    p2: [m1jMon("Snorlax", "Prism Armor", undefined, ["splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  // m1g2_sniper_crit
+  m1g2_sniper_crit: [{
+    p1: [m1jMon("Snorlax", "Sniper", undefined, ["tackle"])],
+    p2: [m1j("Blastoise", ["splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 0, 15] },
+  ]],
+  // m1g2_sniper_base
+  m1g2_sniper_base: [{
+    p1: [m1j("Snorlax", ["tackle"])],
+    p2: [m1j("Blastoise", ["splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 0, 15] },
+  ]],
+  // m1g2_defeatist_tackle
+  m1g2_defeatist_tackle: [{
+    p1: [m1jMon("Snorlax", "Defeatist", undefined, ["tackle"])],
+    p2: [m1j("Mew", ["closecombat"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15, 0, 0, 23, 15] },
+  ]],
+  // m1g2_defeatist_base
+  m1g2_defeatist_base: [{
+    p1: [m1j("Snorlax", ["tackle"])],
+    p2: [m1j("Mew", ["closecombat"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15, 0, 0, 23, 15] },
+  ]],
+  // m1g2_blaze_flamethrower
+  m1g2_blaze_flamethrower: [{
+    p1: [m1jMon("Snorlax", "Blaze", undefined, ["splash", "splash", "splash", "flamethrower"])],
+    p2: [m1j("Mew", ["seismictoss"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0] },
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0] },
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0] },
+    { choices: [["p1", "move 4"], ["p2", "move 1"]], queue: [0, 0, 23, 15, 99] },
+  ]],
+  // m1g2_blaze_base
+  m1g2_blaze_base: [{
+    p1: [m1j("Snorlax", ["splash", "splash", "splash", "flamethrower"])],
+    p2: [m1j("Mew", ["seismictoss"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0] },
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0] },
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0] },
+    { choices: [["p1", "move 4"], ["p2", "move 1"]], queue: [0, 0, 23, 15, 99] },
+  ]],
+  // m1g2_torrent_surf
+  m1g2_torrent_surf: [{
+    p1: [m1jMon("Snorlax", "Torrent", undefined, ["splash", "splash", "splash", "surf"])],
+    p2: [m1j("Mew", ["seismictoss"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0] },
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0] },
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0] },
+    { choices: [["p1", "move 4"], ["p2", "move 1"]], queue: [0, 0, 23, 15] },
+  ]],
+  // m1g2_overgrow_energyball
+  m1g2_overgrow_energyball: [{
+    p1: [m1jMon("Snorlax", "Overgrow", undefined, ["splash", "splash", "splash", "energyball"])],
+    p2: [m1j("Mew", ["seismictoss"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0] },
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0] },
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0] },
+    { choices: [["p1", "move 4"], ["p2", "move 1"]], queue: [0, 0, 23, 15, 99] },
+  ]],
+  // m1g2_swarm_xscissor
+  m1g2_swarm_xscissor: [{
+    p1: [m1jMon("Snorlax", "Swarm", undefined, ["splash", "splash", "splash", "xscissor"])],
+    p2: [m1j("Mew", ["seismictoss"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0] },
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0] },
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0] },
+    { choices: [["p1", "move 4"], ["p2", "move 1"]], queue: [0, 0, 23, 15] },
+  ]],
+  // m1g2_ironfist_drainpunch
+  m1g2_ironfist_drainpunch: [{
+    p1: [m1jMon("Mew", "Iron Fist", undefined, ["drainpunch"])],
+    p2: [m1j("Snorlax", ["splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  // m1g2_strongjaw_crunch
+  m1g2_strongjaw_crunch: [{
+    p1: [m1jMon("Mew", "Strong Jaw", undefined, ["crunch"])],
+    p2: [m1j("Snorlax", ["splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15, 99] },
+  ]],
+  // m1g2_megalauncher_aurasphere
+  m1g2_megalauncher_aurasphere: [{
+    p1: [m1jMon("Mew", "Mega Launcher", undefined, ["aurasphere"])],
+    p2: [m1j("Snorlax", ["splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [23, 15] },
+  ]],
+  // m1g2_sharpness_xscissor
+  m1g2_sharpness_xscissor: [{
+    p1: [m1jMon("Mew", "Sharpness", undefined, ["xscissor"])],
+    p2: [m1j("Snorlax", ["splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  // m1g2_steelyspirit_ironhead
+  m1g2_steelyspirit_ironhead: [{
+    p1: [m1jMon("Mew", "Steely Spirit", undefined, ["ironhead"])],
+    p2: [m1j("Snorlax", ["splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15, 99] },
+  ]],
+  // m1g2_skilllink_bulletseed
+  m1g2_skilllink_bulletseed: [{
+    p1: [m1jMon("Mew", "Skill Link", undefined, ["bulletseed"])],
+    p2: [m1j("Snorlax", ["splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15, 23, 15, 23, 15, 23, 15, 23, 15] },
+  ]],
+  // m1g2_skilllink_populationbomb
+  m1g2_skilllink_populationbomb: [{
+    p1: [m1jMon("Mew", "Skill Link", undefined, ["populationbomb"])],
+    p2: [m1j("Snorlax", ["splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15, 23, 15, 23, 15, 23, 15, 23, 15, 23, 15, 23, 15, 23, 15, 23, 15, 23, 15] },
+  ]],
+  // m1g2_bulletproof
+  m1g2_bulletproof: [{
+    p1: [m1j("Mew", ["bulletseed", "tackle"])],
+    p2: [m1jMon("Snorlax", "Bulletproof", undefined, ["splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  // m1g2_soundproof
+  m1g2_soundproof: [{
+    p1: [m1j("Mew", ["hypervoice", "tackle"])],
+    p2: [m1jMon("Snorlax", "Soundproof", undefined, ["splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  // m1g2_wellbakedbody
+  m1g2_wellbakedbody: [{
+    p1: [m1j("Mew", ["flamethrower", "tackle"])],
+    p2: [m1jMon("Snorlax", "Well-Baked Body", undefined, ["splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  // m1g2_thermalexchange_burn
+  m1g2_thermalexchange_burn: [{
+    p1: [m1jMon("Snorlax", "Thermal Exchange", undefined, ["splash"])],
+    p2: [m1j("Mew", ["willowisp"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0] },
+  ]],
+  // m1g2_thermalexchange_firehit
+  m1g2_thermalexchange_firehit: [{
+    p1: [m1j("Mew", ["flamethrower"])],
+    p2: [m1jMon("Snorlax", "Thermal Exchange", undefined, ["splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15, 99] },
+  ]],
+  // m1g2_sweetveil
+  m1g2_sweetveil: [{
+    p1: [m1jMon("Snorlax", "Sweet Veil", undefined, ["splash"])],
+    p2: [m1j("Mew", ["spore", "willowisp"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0] },
+    { choices: [["p1", "move 1"], ["p2", "move 2"]], queue: [0] },
+  ]],
+  // m1g2_pastelveil: Showdown consume dos shuffles 0-2 (onSetStatus + onAllySetStatus del mismo portador)
+  m1g2_pastelveil: [{
+    p1: [m1jMon("Snorlax", "Pastel Veil", undefined, ["splash"])],
+    p2: [m1j("Mew", ["toxic", "willowisp"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 0] },
+    { choices: [["p1", "move 1"], ["p2", "move 2"]], queue: [0, 0] },
+  ]],
+  // m1g2_purifyingsalt_confusion
+  m1g2_purifyingsalt_confusion: [{
+    p1: [m1jMon("Snorlax", "Purifying Salt", undefined, ["splash"])],
+    p2: [m1j("Mew", ["confuseray"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 0, 99] },
+  ]],
+  // m1g2_regenerator
+  m1g2_regenerator: [{
+    p1: [m1jMon("Snorlax", "Regenerator", undefined, ["splash"]), m1j("Blastoise", ["splash"])],
+    p2: [m1j("Mew", ["closecombat", "splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15, 0] },
+    { choices: [["p1", "switch 2"], ["p2", "move 2"]], queue: [] },
+    { choices: [["p1", "switch 2"], ["p2", "move 2"]], queue: [] },
+  ]],
+  // m1g2_earlybird_spore
+  m1g2_earlybird_spore: [{
+    p1: [m1jMon("Mew", "Early Bird", undefined, ["splash"])],
+    p2: [m1j("Snorlax", ["spore", "splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 0] },
+    { choices: [["p1", "move 1"], ["p2", "move 2"]], queue: [] },
+  ]],
+  // m1g2_earlybird_base
+  m1g2_earlybird_base: [{
+    p1: [m1j("Mew", ["splash"])],
+    p2: [m1j("Snorlax", ["spore", "splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 0] },
+    { choices: [["p1", "move 1"], ["p2", "move 2"]], queue: [] },
+  ]],
+  // m1g2_innerfocus_fakeout
+  m1g2_innerfocus_fakeout: [{
+    p1: [m1jMon("Snorlax", "Inner Focus", undefined, ["splash"])],
+    p2: [m1j("Mew", ["fakeout"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15, 0] },
+  ]],
+  // m1g2_fakeout_base
+  m1g2_fakeout_base: [{
+    p1: [m1j("Snorlax", ["splash"])],
+    p2: [m1j("Mew", ["fakeout"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15, 0] },
+  ]],
+  // m1g2_battlearmor_crit
+  m1g2_battlearmor_crit: [{
+    p1: [m1j("Snorlax", ["tackle"])],
+    p2: [m1jMon("Blastoise", "Battle Armor", undefined, ["splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 0, 15] },
+  ]],
+  // m1g2_battlearmor_base
+  m1g2_battlearmor_base: [{
+    p1: [m1j("Snorlax", ["tackle"])],
+    p2: [m1j("Blastoise", ["splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 0, 15] },
+  ]],
+  // m1g2_shellarmor_crit
+  m1g2_shellarmor_crit: [{
+    p1: [m1j("Snorlax", ["tackle"])],
+    p2: [m1jMon("Blastoise", "Shell Armor", undefined, ["splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 0, 15] },
+  ]],
+  // m1g2_superluck_crit
+  m1g2_superluck_crit: [{
+    p1: [m1jMon("Snorlax", "Super Luck", undefined, ["tackle"])],
+    p2: [m1j("Blastoise", ["splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 0, 15] },
+  ]],
+  // m1g2_superluck_nocrit
+  m1g2_superluck_nocrit: [{
+    p1: [m1jMon("Snorlax", "Super Luck", undefined, ["tackle"])],
+    p2: [m1j("Blastoise", ["splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 1, 15] },
+  ]],
+  // m1g2_merciless
+  m1g2_merciless: [{
+    p1: [m1jMon("Mew", "Merciless", undefined, ["toxic", "tackle"])],
+    p2: [m1j("Snorlax", ["splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0] },
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0, 0, 15] },
+  ]],
+  // m1g2_compoundeyes_hit
+  m1g2_compoundeyes_hit: [{
+    p1: [m1jMon("Snorlax", "Compound Eyes", undefined, ["hypnosis"])],
+    p2: [m1j("Blastoise", ["splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [77, 0] },
+  ]],
+  // m1g2_compoundeyes_miss
+  m1g2_compoundeyes_miss: [{
+    p1: [m1jMon("Snorlax", "Compound Eyes", undefined, ["hypnosis"])],
+    p2: [m1j("Blastoise", ["splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [78] },
+  ]],
+  // m1g2_victorystar_hit
+  m1g2_victorystar_hit: [{
+    p1: [m1jMon("Snorlax", "Victory Star", undefined, ["hypnosis"])],
+    p2: [m1j("Blastoise", ["splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [65, 0] },
+  ]],
+  // m1g2_victorystar_miss
+  m1g2_victorystar_miss: [{
+    p1: [m1jMon("Snorlax", "Victory Star", undefined, ["hypnosis"])],
+    p2: [m1j("Blastoise", ["splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [66] },
+  ]],
+  // m1g2_intrepidsword_once
+  m1g2_intrepidsword_once: [{
+    p1: [m1jMon("Mew", "Intrepid Sword", undefined, ["splash"]), m1j("Blastoise", ["splash"])],
+    p2: [m1j("Snorlax", ["splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "switch 2"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "switch 2"], ["p2", "move 1"]], queue: [] },
+  ]],
+  // m1g2_dauntlessshield_once
+  m1g2_dauntlessshield_once: [{
+    p1: [m1jMon("Mew", "Dauntless Shield", undefined, ["splash"]), m1j("Blastoise", ["splash"])],
+    p2: [m1j("Snorlax", ["splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "switch 2"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "switch 2"], ["p2", "move 1"]], queue: [] },
+  ]],
+  // m1g2_supersweetsyrup_once
+  m1g2_supersweetsyrup_once: [{
+    p1: [m1jMon("Mew", "Supersweet Syrup", undefined, ["splash"]), m1j("Blastoise", ["splash"])],
+    p2: [m1j("Snorlax", ["splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "switch 2"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "switch 2"], ["p2", "move 1"]], queue: [] },
+  ]],
+  // m1g2_speedboost
+  m1g2_speedboost: [{
+    p1: [m1jMon("Mew", "Speed Boost", undefined, ["splash"])],
+    p2: [m1j("Snorlax", ["splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+  ]],
+  // m1g2_powder_grass
+  m1g2_powder_grass: [{
+    p1: [m1j("Snorlax", ["spore"])],
+    p2: [m1j("Bulbasaur", ["splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+  ]],
+  // m1g2_speedboost_switch
+  m1g2_speedboost_switch: [{
+    p1: [m1j("Mew", ["splash"]), m1jMon("Pikachu", "Speed Boost", undefined, ["splash"])],
+    p2: [m1j("Snorlax", ["splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "switch 2"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+  ]],
 };
 
 if (require.main === module) {

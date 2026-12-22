@@ -174,6 +174,9 @@ void InitBattlePokemon(const CcData& data, BattlePokemon& p) {
     p.hurtThisTurn = false;
     p.hitByFoeThisTurn = false;
     p.lastTurnMoveFailed = false;
+    p.swordBoostUsed = false;
+    p.shieldBoostUsed = false;
+    p.syrupUsed = false;
     p.choiceLockSlot = -1;
     for (int i = 0; i < 4; ++i) {
         p.pp[i] = p.moveIds[i].empty() ? 0 : data.Move(p.moveIds[i]).pp;
@@ -274,37 +277,90 @@ int CalcDamage(const CcData& data, const BattlePokemon& attacker, const BattlePo
     // ignoreDefensive (Sacred Sword, Chip Away, Darkest Lariat, NiHiLight): Def/SpD del defensor sin etapas.
     int D = move.ignoreDefensive ? defender.stats[defStatIdx] : BoostedStat(data, defender, defStatIdx);
     if (crit && !move.ignoreDefensive && defender.boosts[defStatIdx] > 0) D = defender.stats[defStatIdx];
-    // Habilidades que modifican las stats ofensivas, encadenadas como chainModify de Showdown.
-    int atkMod = 4096;
-    if (physical && attacker.itemId == "choiceband") atkMod = ChainMod(atkMod, 6144);
-    if (!physical && attacker.itemId == "choicespecs") atkMod = ChainMod(atkMod, 6144);
-    if (physical && (attacker.abilityId == "hugepower" || attacker.abilityId == "purepower")) atkMod = ChainMod(atkMod, 8192);
-    if (physical && attacker.abilityId == "guts" && attacker.status != Status::None) atkMod = ChainMod(atkMod, 6144);
-    if (!physical && attacker.abilityId == "solarpower" && weather == Weather::Sun) atkMod = ChainMod(atkMod, 6144);
-    if (defender.abilityId == "thickfat" && (move.type == "fire" || move.type == "ice")) atkMod = ChainMod(atkMod, 2048);
-    if (atkMod != 4096) A = ModifyDamage(A, atkMod);
-    // Objetos que modifican Def/SpD del defensor: Mineral Evolucion (NFE) y Chaleco Asalto (solo SpD).
-    // Clima: arena sube SpD x1.5 a Roca; nieve sube Def x1.5 a Hielo. En Showdown el clima (onModifySpD/onModifyDef
-    // con prioridad 10) hace un modify inmediato y el objeto (prioridad 2/1, chainModify) se aplica despues sobre el
-    // valor ya redondeado: D -> modify(clima) -> modify(objeto).
+    // ModifyAtk/ModifySpA (Showdown): Hustle hace modify directo (prioridad 5) antes de la cadena; el resto de
+    // handlers (habilidad del atacante, onSourceModifyAtk/SpA del defensor, objeto Choice prioridad 1) se ordenan
+    // por prioridad desc y velocidad desc, se encadenan con chainModify y se aplican una vez.
+    if (physical && attacker.abilityId == "hustle") A = ModifyDamage(A, 6144);
+    const int attSpeed = EffectiveSpeed(data, attacker, weather);
+    const int defSpeed = EffectiveSpeed(data, defender, weather);
+    struct StatMod { int priority; int speed; int mod; };
+    auto chainSorted = [](std::vector<StatMod>& mods) {
+        std::stable_sort(mods.begin(), mods.end(), [](const StatMod& a, const StatMod& b) {
+            if (a.priority != b.priority) return a.priority > b.priority;
+            return a.speed > b.speed;
+        });
+        int mod = 4096;
+        for (const StatMod& m : mods) mod = ChainMod(mod, m.mod);
+        return mod;
+    };
+    const std::string& abA = attacker.abilityId;
+    const std::string& abD = defender.abilityId;
+    const int maxHpA = attacker.stats[StatHp];
+    {
+        std::vector<StatMod> mods;
+        auto add = [&mods](int prio, int speed, int mod) { mods.push_back({prio, speed, mod}); };
+        // Habilidad del atacante (onModifyAtk/onModifySpA).
+        if (physical && (abA == "hugepower" || abA == "purepower")) add(5, attSpeed, 8192);
+        if (physical && abA == "guts" && attacker.status != Status::None) add(5, attSpeed, 6144);
+        if (abA == "defeatist" && attacker.hp <= maxHpA / 2) add(5, attSpeed, 2048);
+        if (abA == "blaze" && move.type == "fire" && attacker.hp <= maxHpA / 3) add(5, attSpeed, 6144);
+        if (abA == "torrent" && move.type == "water" && attacker.hp <= maxHpA / 3) add(5, attSpeed, 6144);
+        if (abA == "overgrow" && move.type == "grass" && attacker.hp <= maxHpA / 3) add(5, attSpeed, 6144);
+        if (abA == "swarm" && move.type == "bug" && attacker.hp <= maxHpA / 3) add(5, attSpeed, 6144);
+        if (abA == "dragonsmaw" && move.type == "dragon") add(5, attSpeed, 6144);
+        if (abA == "rockypayload" && move.type == "rock") add(5, attSpeed, 6144);
+        if (abA == "steelworker" && move.type == "steel") add(5, attSpeed, 6144);
+        if (abA == "transistor" && move.type == "electric") add(5, attSpeed, 5325);
+        if (!physical && abA == "solarpower" && weather == Weather::Sun) add(5, attSpeed, 6144);
+        if (abA == "waterbubble" && move.type == "water") add(0, attSpeed, 8192);
+        // Habilidad del defensor (onSourceModifyAtk/onSourceModifySpA; prioridad 6 en fisico, 5 en especial).
+        const int defPrio = physical ? 6 : 5;
+        if (abD == "thickfat" && (move.type == "fire" || move.type == "ice")) add(defPrio, defSpeed, 2048);
+        if (abD == "heatproof" && move.type == "fire") add(defPrio, defSpeed, 2048);
+        if (abD == "purifyingsalt" && move.type == "ghost") add(defPrio, defSpeed, 2048);
+        if (abD == "waterbubble" && move.type == "fire") add(5, defSpeed, 2048);
+        // Objetos que modifican Atk/SpA (prioridad 1): Cinta Elegida / Gafas Elegidas.
+        if (physical && attacker.itemId == "choiceband") add(1, attSpeed, 6144);
+        if (!physical && attacker.itemId == "choicespecs") add(1, attSpeed, 6144);
+        const int atkMod = chainSorted(mods);
+        if (atkMod != 4096) A = ModifyDamage(A, atkMod);
+    }
+    // Clima: arena sube SpD x1.5 a Roca; nieve sube Def x1.5 a Hielo (onModifySpD/Def prioridad 10: modify
+    // inmediato). Despues Def/SpD del defensor: Fur Coat / Marvel Scale (prioridad 6) -> Eviolite (2) ->
+    // Chaleco Asalto (1), encadenados y aplicados una vez.
     if (!physical && weather == Weather::Sand && SpeciesHasType(data, defender, "rock")) D = ModifyDamage(D, 6144);
     if (physical && weather == Weather::Snow && SpeciesHasType(data, defender, "ice")) D = ModifyDamage(D, 6144);
-    int defMod = 4096;
-    if (defender.itemId == "eviolite" && data.Species(defender.speciesId).nfe) defMod = ChainMod(defMod, 6144);
-    if (!physical && defender.itemId == "assaultvest") defMod = ChainMod(defMod, 6144);
-    if (defMod != 4096) D = ModifyDamage(D, defMod);
+    {
+        std::vector<StatMod> mods;
+        if (physical && abD == "furcoat") mods.push_back({6, defSpeed, 8192});
+        if (physical && abD == "marvelscale" && defender.status != Status::None) mods.push_back({6, defSpeed, 6144});
+        if (defender.itemId == "eviolite" && data.Species(defender.speciesId).nfe) mods.push_back({2, defSpeed, 6144});
+        if (!physical && defender.itemId == "assaultvest") mods.push_back({1, defSpeed, 6144});
+        const int defMod = chainSorted(mods);
+        if (defMod != 4096) D = ModifyDamage(D, defMod);
+    }
     if (A < 1) A = 1;
     if (D < 1) D = 1;
 
     const long long level = attacker.level;
     int bp = basePower >= 0 ? basePower : move.basePower;
-    // Potencia en orden de Showdown (BasePower: orden, prioridad desc, velocidad desc):
-    // Technician (30) -> Tough Claws/Sand Force (21) -> Dry Skin (17) -> terreno (6) -> onBasePower del movimiento (0).
+    // Potencia en orden de Showdown (BasePower: prioridad desc, velocidad desc; todos chainModify):
+    // Technician 30 -> Iron Fist 23 -> Steely Spirit 22 -> Tough Claws/Sand Force 21 ->
+    // Sharpness/Strong Jaw/Mega Launcher/Flare Boost/Toxic Boost 19 -> Dry Skin 17 -> terreno 6 ->
+    // onBasePower del movimiento 0.
     int bpMod = 4096;
     if (attacker.abilityId == "technician" && bp <= 60) bpMod = ChainMod(bpMod, 6144);
+    if (attacker.abilityId == "ironfist" && move.punch) bpMod = ChainMod(bpMod, 4915);
+    if (attacker.abilityId == "steelyspirit" && move.type == "steel") bpMod = ChainMod(bpMod, 6144);
     if (attacker.abilityId == "toughclaws" && move.contact) bpMod = ChainMod(bpMod, 5325);
     if (attacker.abilityId == "sandforce" && weather == Weather::Sand &&
         (move.type == "rock" || move.type == "ground" || move.type == "steel")) bpMod = ChainMod(bpMod, 5325);
+    if (attacker.abilityId == "sharpness" && move.slicing) bpMod = ChainMod(bpMod, 6144);
+    if (attacker.abilityId == "strongjaw" && move.bite) bpMod = ChainMod(bpMod, 6144);
+    if (attacker.abilityId == "megalauncher" && move.pulse) bpMod = ChainMod(bpMod, 6144);
+    if (attacker.abilityId == "flareboost" && attacker.status == Status::Burn && !physical) bpMod = ChainMod(bpMod, 6144);
+    if (attacker.abilityId == "toxicboost" && (attacker.status == Status::Poison || attacker.status == Status::BadlyPoisoned) &&
+        physical) bpMod = ChainMod(bpMod, 6144);
     if (defender.abilityId == "dryskin" && move.type == "fire") bpMod = ChainMod(bpMod, 5120);
     // Terreno (onBasePowerPriority 6).
     if (field.terrain == Terrain::Electric) {
@@ -347,14 +403,15 @@ int CalcDamage(const CcData& data, const BattlePokemon& attacker, const BattlePo
     if (stab) dmg = ModifyDamage(dmg, attacker.abilityId == "adaptability" ? 8192 : 6144);
 
     const SpeciesData& defSp = data.Species(defender.speciesId);
-    const double typeEff = TypeEffectiveness(data, move.type, defSp.types);
     // Si el movimiento ignora la inmunidad de su tipo (Thousand Arrows), el 0 de tipo cuenta como neutro.
     const bool ignoresImmunity = move.ignoreImmunity ||
         std::find(move.ignoreImmunityTypes.begin(), move.ignoreImmunityTypes.end(), move.type) != move.ignoreImmunityTypes.end();
     // Eficacia de tipos como Showdown: se SUMA el exponente de todos los tipos del defensor (debil x2 = +1,
     // resiste x0.5 = -1, limite -6..6) y despues se aplica x2 ese numero de veces o /2 truncando ese numero de
     // veces. Un dual debil+resiste (p. ej. Hielo contra Fuego/Volador) es neutro exacto, sin /2 intermedio.
+    // typeEff es el multiplicador agregado efectivo (sin las inmunidades ignoradas) para Filter/Tinted/Neuroforce.
     int typeMod = 0;
+    double typeEff = 1.0;
     for (const std::string& dt : defSp.types) {
         const TypeData& td = data.Type(dt);
         auto it = td.damageTaken.find(move.type);
@@ -363,6 +420,7 @@ int CalcDamage(const CcData& data, const BattlePokemon& attacker, const BattlePo
             if (!ignoresImmunity) return 0;
             continue; // inmunidad ignorada (Thousand Arrows): cuenta como neutro
         }
+        typeEff *= m;
         if (m >= 1.5) typeMod += 1;
         else if (m < 1.0) typeMod -= 1;
     }
@@ -379,19 +437,27 @@ int CalcDamage(const CcData& data, const BattlePokemon& attacker, const BattlePo
         dmg = ModifyDamage(dmg, 2048);
     }
 
-    // Modificadores del dano final (Showdown ModifyDamage event): habilidades defensivas + objeto del atacante.
+    // Modificadores del dano final (Showdown ModifyDamage event): habilidades defensivas, habilidades del
+    // atacante y objeto del atacante (todos prioridad 0; en individuales las combinaciones de las sondas
+    // tienen un solo modificador no exacto, por lo que el orden no altera el truncado).
     int finalMod = 4096;
     if (defender.abilityId == "multiscale" || defender.abilityId == "shadowshield") {
         if (defender.hp >= defender.stats[StatHp]) finalMod = ChainMod(finalMod, 2048);
-    } else if (defender.abilityId == "filter" || defender.abilityId == "solidrock") {
+    }
+    if (defender.abilityId == "filter" || defender.abilityId == "solidrock" || defender.abilityId == "prismarmor") {
         if (typeEff > 1.0) finalMod = ChainMod(finalMod, 3072);
-    } else if (defender.abilityId == "fluffy") {
+    }
+    if (defender.abilityId == "icescales" && !physical) finalMod = ChainMod(finalMod, 2048);
+    if (defender.abilityId == "fluffy") {
         const bool fire = (move.type == "fire");
         const bool contact = move.contact;
         if (fire && contact) { /* x2 por Fuego y x0.5 por contacto se anulan */ }
         else if (fire) finalMod = ChainMod(finalMod, 8192);
         else if (contact) finalMod = ChainMod(finalMod, 2048);
     }
+    if (attacker.abilityId == "tintedlens" && typeEff < 1.0) finalMod = ChainMod(finalMod, 8192);
+    if (attacker.abilityId == "neuroforce" && typeEff > 1.0) finalMod = ChainMod(finalMod, 5120);
+    if (attacker.abilityId == "sniper" && crit) finalMod = ChainMod(finalMod, 6144);
     if (attacker.itemId == "lifeorb") finalMod = ChainMod(finalMod, 5324);
     else if (attacker.itemId == "expertbelt" && typeEff > 1.0) finalMod = ChainMod(finalMod, 4915);
     // Pantallas (onAnyModifyDamage): subOrder 4 y velocidad 0 en Showdown -> se encadenan despues de habilidad/objeto.
@@ -510,12 +576,20 @@ double MultiAccuracyPerHit(int accuracy, int accStage, int evaStage, bool ignore
     return acc;
 }
 
-// ModifyAccuracy de habilidades del objetivo (Sand Veil en arena, Snow Cloak en nieve/granizo): x3277/4096 con modify.
-int AccuracyAbilityModify(const BattlePokemon& def, int accuracy, Weather weather) {
+// ModifyAccuracy de Showdown (hitStepAccuracy): primero handlers del objetivo (prioridad 0: Sand Veil en
+// arena, Snow Cloak en nieve/granizo) y despues los del atacante (prioridad -1: Hustle fisico, Compound Eyes,
+// Victory Star; en individuales Victory Star solo afecta a los movimientos propios). Se encadenan con
+// chainModify y se aplica modify una sola vez.
+int AccuracyAbilityModify(const BattlePokemon& att, const BattlePokemon& def, const MoveData& mv, int accuracy, Weather weather) {
+    int mod = 4096;
     if ((def.abilityId == "sandveil" && weather == Weather::Sand) ||
         (def.abilityId == "snowcloak" && (weather == Weather::Snow || weather == Weather::Hail))) {
-        return ModifyDamage(accuracy, 3277);
+        mod = ChainMod(mod, 3277);
     }
+    if (att.abilityId == "hustle" && mv.category == "Physical") mod = ChainMod(mod, 3277);
+    else if (att.abilityId == "compoundeyes") mod = ChainMod(mod, 5325);
+    else if (att.abilityId == "victorystar") mod = ChainMod(mod, 4506);
+    if (mod != 4096) return ModifyDamage(accuracy, mod);
     return accuracy;
 }
 
@@ -709,6 +783,7 @@ void Battle::Start() {
     for (int s : order) ApplyEntryAbility(s);
     // onStart de semillas (prioridad -1) de los iniciales; TerrainChange ya las consume si un lider puso su terreno.
     for (int s : order) ApplyEntrySeed(s);
+    RunUpdateCures();
 }
 
 bool Battle::AnyAlive(int side) const {
@@ -810,6 +885,21 @@ void Battle::CheckWinner() {
 void Battle::SwitchIn(int side, int teamIndex, bool runEntryAbility, bool runHazards, bool runUpdate) {
     BattlePokemon& out = team[side][active[side]];
     if (!out.fainted) {
+        // Regenerator: cura floor(maxPS/3) al salir (antes de limpiar estado/volatiles; si esta a PS lleno no cura).
+        if (out.abilityId == "regenerator" && out.hp > 0 && out.hp < out.stats[StatHp]) {
+            const int amount = out.stats[StatHp] / 3;
+            if (amount > 0) {
+                const int before = out.hp;
+                out.hp += amount;
+                if (out.hp > out.stats[StatHp]) out.hp = out.stats[StatHp];
+                Event h;
+                h.type = EventType::Heal;
+                h.side = side;
+                h.value = out.hp - before;
+                h.text = "regenerator";
+                Emit(h);
+            }
+        }
         // Natural Cure: cura el estado al salir.
         if (out.abilityId == "naturalcure" && out.status != Status::None) {
             const Status old = out.status;
@@ -859,14 +949,41 @@ void Battle::SwitchIn(int side, int teamIndex, bool runEntryAbility, bool runHaz
         // Semilla (onStart prioridad -1): tras trampas y habilidad de este switcher.
         ApplyEntrySeed(side);
     }
-    // Update de Showdown tras el lote de cambios: come bayas (Baya Zidra) despues de trampas + habilidad.
+    // Update de Showdown tras el lote de cambios: habilidades onUpdate/onAnySwitchIn (Pastel Veil, Water
+    // Bubble, Thermal Exchange) y despues bayas (Baya Zidra).
     if (runUpdate && winner < 0) {
+        RunUpdateCures();
         TrySitrus(0);
         TrySitrus(1);
     }
 }
 
-// Habilidad de entrada al activo del bando: clima (Drizzle/Drought/Sand Stream/Snow Warning) e Intimidate.
+// onUpdate / onAnySwitchIn / onStart de habilidades L1: Pastel Veil cura psn/tox (tambien al entrar cualquier
+// Pokemon, porque su onAnySwitchIn llama a onStart del portador activo), Water Bubble y Thermal Exchange curan
+// quemadura. Se emite StatusCured con text = id de la habilidad. En individuales solo hay un activo por bando.
+void Battle::RunUpdateCures() {
+    for (int s = 0; s < 2; ++s) {
+        BattlePokemon& p = team[s][active[s]];
+        if (p.fainted || p.hp <= 0 || p.status == Status::None) continue;
+        const std::string& ab = p.abilityId;
+        const bool cure =
+            (ab == "pastelveil" && (p.status == Status::Poison || p.status == Status::BadlyPoisoned)) ||
+            ((ab == "waterbubble" || ab == "thermalexchange") && p.status == Status::Burn);
+        if (!cure) continue;
+        const Status old = p.status;
+        p.status = Status::None;
+        p.statusCounter = 0;
+        Event e;
+        e.type = EventType::StatusCured;
+        e.side = s;
+        e.status = old;
+        e.text = ab;
+        Emit(e);
+    }
+}
+
+// Habilidad de entrada al activo del bando: clima (Drizzle/Drought/Sand Stream/Snow Warning), terreno (Surge),
+// habilidades L1 de entrada (Intrepid Sword, Dauntless Shield, Supersweet Syrup) e Intimidate.
 void Battle::ApplyEntryAbility(int side) {
     BattlePokemon& p = team[side][active[side]];
     if (p.fainted) return;
@@ -894,6 +1011,29 @@ void Battle::ApplyEntryAbility(int side) {
         // durationCallback de Showdown: Terrain Extender del setter alarga a 8 tambien si lo pone la habilidad.
         const int turns = (p.itemId == "terrainextender") ? 8 : 5;
         SetTerrain(t, turns, side, "");
+    }
+    // Habilidades de entrada L1: una vez por batalla por Pokemon (flags persistentes entre cambios).
+    if (p.abilityId == "intrepidsword" && !p.swordBoostUsed) {
+        p.swordBoostUsed = true;
+        std::map<std::string, int> b;
+        b["atk"] = 1;
+        ApplyBoosts(side, b, "", side);
+    }
+    if (p.abilityId == "dauntlessshield" && !p.shieldBoostUsed) {
+        p.shieldBoostUsed = true;
+        std::map<std::string, int> b;
+        b["def"] = 1;
+        ApplyBoosts(side, b, "", side);
+    }
+    if (p.abilityId == "supersweetsyrup" && !p.syrupUsed) {
+        p.syrupUsed = true;
+        const int foe = 1 - side;
+        BattlePokemon& target = team[foe][active[foe]];
+        if (!target.fainted) {
+            std::map<std::string, int> b;
+            b["evasion"] = -1;
+            ApplyBoosts(foe, b, "", side);
+        }
     }
     ApplyIntimidate(side);
 }
@@ -1269,13 +1409,14 @@ bool Battle::ApplyStatus(int targetSide, Status st) {
         case Status::Freeze: immune = has("ice"); break;
         default: break;
     }
-    // Habilidades que inmunizan contra estados (Showdown onSetStatus).
+    // Habilidades que inmunizan contra estados (Showdown onSetStatus), M1g + M1g2.
     const std::string& ab = p.abilityId;
-    if (((st == Status::Poison || st == Status::BadlyPoisoned) && ab == "immunity") ||
+    if (((st == Status::Poison || st == Status::BadlyPoisoned) && (ab == "immunity" || ab == "pastelveil")) ||
         (st == Status::Paralysis && ab == "limber") ||
-        (st == Status::Burn && ab == "waterveil") ||
+        (st == Status::Burn && (ab == "waterveil" || ab == "thermalexchange" || ab == "waterbubble")) ||
         (st == Status::Freeze && ab == "magmaarmor") ||
-        (st == Status::Sleep && (ab == "insomnia" || ab == "vitalspirit"))) {
+        (st == Status::Sleep && (ab == "insomnia" || ab == "vitalspirit" || ab == "sweetveil")) ||
+        ab == "purifyingsalt") {
         immune = true;
     }
     // El sol impide congelar (SunnyDay.onImmunity de Showdown).
@@ -1443,7 +1584,8 @@ void Battle::ResolveAction(int side, int idx) {
 
     // --- Antes de moverse, en prioridad Showdown: sueno/congelacion (10) -> flinch (8) -> confusion (3) -> paralisis (1) ---
     if (att.status == Status::Sleep) {
-        if (att.statusCounter > 0) att.statusCounter--;
+        // Early Bird resta 2 al contador de sueno por turno en vez de 1: si llega a <= 0 se cura y actua.
+        att.statusCounter -= (att.abilityId == "earlybird") ? 2 : 1;
         if (att.statusCounter > 0) {
             Event e;
             e.type = EventType::Failed;
@@ -1453,6 +1595,7 @@ void Battle::ResolveAction(int side, int idx) {
             Emit(e);
             return;
         }
+        att.statusCounter = 0;
         att.status = Status::None; // se despierta y actua este turno
         emitCured(side, Status::Sleep, "");
     }
@@ -1617,7 +1760,16 @@ void Battle::ResolveAction(int side, int idx) {
             bool immune = false;
             bool healQuarter = false;
             std::string boostStat;
-            if (mv.type == "water") {
+            int boostAmount = 1;
+            if (ab == "bulletproof" && mv.bullet) {
+                immune = true;
+            } else if (ab == "soundproof" && mv.sound) {
+                immune = true;
+            } else if (ab == "wellbakedbody" && mv.type == "fire") {
+                immune = true;
+                boostStat = "def";
+                boostAmount = 2;
+            } else if (mv.type == "water") {
                 if (ab == "waterabsorb" || ab == "dryskin") { immune = true; healQuarter = true; }
                 else if (ab == "stormdrain") { immune = true; boostStat = "spa"; }
             } else if (mv.type == "electric") {
@@ -1650,7 +1802,7 @@ void Battle::ResolveAction(int side, int idx) {
                 }
                 if (!boostStat.empty()) {
                     std::map<std::string, int> b;
-                    b[boostStat] = 1;
+                    b[boostStat] = boostAmount;
                     ApplyBoosts(foe, b, mv.id, foe);
                 }
                 Event e;
@@ -1663,6 +1815,19 @@ void Battle::ResolveAction(int side, int idx) {
                 return;
             }
         }
+    }
+
+    // Inmunidad natural a polvo (Gen >= 6, Showdown hitStepTryImmunity): un tipo Planta (o Overcoat, L2) es
+    // inmune a movimientos con flags.powder antes de la inmunidad de tipo y de la precision, sin tiradas.
+    if (mv.powder && OnTryHitTargetsFoe(mv.target) && SpeciesHasType(data, def, "grass")) {
+        Event e;
+        e.type = EventType::Failed;
+        e.side = side;
+        e.otherSide = foe;
+        e.moveId = mv.id;
+        e.text = "typeimmune";
+        Emit(e);
+        return;
     }
 
     // Inmunidad de tipo ANTES de la tirada de precision (como hitStepTypeImmunity de Showdown).
@@ -1694,8 +1859,9 @@ void Battle::ResolveAction(int side, int idx) {
         hasAcc = false;
     }
     if (hasAcc) {
-        // ModifyAccuracy de Showdown: Sand Veil en arena y Snow Cloak en nieve/granizo (x3277/4096).
-        accBase = AccuracyAbilityModify(def, accBase, weather);
+        // ModifyAccuracy de Showdown: Sand Veil/Snow Cloak (defensor, prioridad 0) -> Hustle/Compound Eyes/
+        // Victory Star (atacante, prioridad -1), encadenados con chainModify y aplicados una vez.
+        accBase = AccuracyAbilityModify(att, def, mv, accBase, weather);
         bool alwaysHit = (mv.target == "self" && mv.category == "Status");
         if (mv.id == "toxic") {
             const SpeciesData& attSp = data.Species(att.speciesId);
@@ -1767,6 +1933,12 @@ void Battle::ResolveAction(int side, int idx) {
                     Emit(f);
                 }
             }
+            // onDamagingHit de Thermal Exchange (tambien en dano fijo, por completitud).
+            if (def.hp > 0 && def.abilityId == "thermalexchange" && mv.type == "fire") {
+                std::map<std::string, int> b;
+                b["atk"] = 1;
+                ApplyBoosts(foe, b, mv.id, side);
+            }
             TrySitrus(foe);
             TrySitrus(side);
             if (def.hp == 0) {
@@ -1827,9 +1999,12 @@ void Battle::ResolveAction(int side, int idx) {
             return;
         }
         // Numero de golpes: fijo (sin tirada) o [2,5] con la muestra de 20 de Showdown (7x2, 7x3, 3x4, 3x5) => Random(20).
+        // Skill Link (onModifyMove): multihit al maximo sin tirada.
         int hits = 1;
         if (mv.multihitMax > 1) {
-            if (mv.multihitMin == mv.multihitMax) {
+            if (att.abilityId == "skilllink") {
+                hits = mv.multihitMax;
+            } else if (mv.multihitMin == mv.multihitMax) {
                 hits = mv.multihitMin;
             } else if (mv.multihitMin == 2 && mv.multihitMax == 5) {
                 const int r = rng.Random(20);
@@ -1853,7 +2028,8 @@ void Battle::ResolveAction(int side, int idx) {
                 }
                 if (def.hp > 0) {
                     if (sec.volatileStatus == "flinch") {
-                        def.flinch = true;
+                        // Inner Focus (onTryAddVolatile): bloquea flinch, pero el Random(100) ya se consumio.
+                        if (def.abilityId != "innerfocus") def.flinch = true;
                     } else if (sec.volatileStatus == "confusion") {
                         ApplyVolatileConfusion(foe);
                     }
@@ -1873,13 +2049,13 @@ void Battle::ResolveAction(int side, int idx) {
         for (int h = 0; h < hits; ++h) {
             // Multiaccuracy (Population Bomb, Triple Kick/Axel): cada golpe tras el primero tira su precision con
             // la tabla multiplicativa de Showdown (sin truncar); si falla, el movimiento se corta.
-            if (h > 0 && mv.multiaccuracy && hasAcc) {
+            if (h > 0 && mv.multiaccuracy && hasAcc && att.abilityId != "skilllink") {
                 // Showdown (hitStepMoveHitLoop): precision = move.accuracy con la tabla por etapas SIN truncar y
-                // despues runEvent("ModifyAccuracy"), que solo aplica el modifier de Sand Veil/Snow Cloak si el valor
-                // resultante es entero (67.5 con evasion +1 no se toca: raw 67 acierta; 54 exacto -> 43).
+                // despues runEvent("ModifyAccuracy"), que solo aplica el modifier si el valor resultante es entero
+                // (67.5 con evasion +1 no se toca: raw 67 acierta; 54 exacto -> 43). Skill Link elimina multiaccuracy.
                 double acc = MultiAccuracyPerHit(mv.accuracy, att.boosts[StatAccuracy], def.boosts[StatEvasion], mv.ignoreEvasion);
-                if (acc > 0 && acc == static_cast<double>(static_cast<long long>(acc))) {
-                    acc = static_cast<double>(AccuracyAbilityModify(def, static_cast<int>(acc), weather));
+                if (static_cast<double>(acc) > 0 && acc == static_cast<double>(static_cast<long long>(acc))) {
+                    acc = static_cast<double>(AccuracyAbilityModify(att, def, mv, static_cast<int>(acc), weather));
                 }
                 const int accRoll = rng.Random(100);
                 if (!(static_cast<double>(accRoll) < acc)) {
@@ -1894,16 +2070,25 @@ void Battle::ResolveAction(int side, int idx) {
             }
             mctx.hitNumber = h + 1;
             const int bp = EffectiveBasePower(data, att, def, mv, mctx, weather, terrain);
-            // Critico como Showdown getDamage: willCrit definido -> ese valor sin tirada;
-            // si no, critRatio > 0 -> randomChance(1, critMult[critRatio]) con critMult gen 7+.
+            // Critico como Showdown getDamage: ModifyCritRatio (Super Luck +1; Merciless = 5 -> tope 4 si el
+            // objetivo esta psn/tox, consume Random(1)); willCrit definido -> ese valor sin tirada; si no,
+            // critRatio > 0 -> randomChance(1, critMult[critRatio]) con critMult gen 7+. Battle Armor/Shell Armor
+            // corren en CriticalHit tras la tirada y la anulan (la tirada se consume igual; crit = false).
             bool crit = false;
             if (mv.willCrit >= 0) {
                 crit = (mv.willCrit == 1);
-            } else if (mv.critRatio > 0) {
-                static const int critMult[5] = {0, 24, 8, 2, 1};
-                const int r = mv.critRatio > 4 ? 4 : mv.critRatio;
-                crit = (rng.Random(critMult[r]) < 1);
+            } else {
+                int critRatio = mv.critRatio;
+                if (att.abilityId == "superluck") critRatio += 1;
+                if (att.abilityId == "merciless" &&
+                    (def.status == Status::Poison || def.status == Status::BadlyPoisoned)) critRatio = 5;
+                if (critRatio > 0) {
+                    static const int critMult[5] = {0, 24, 8, 2, 1};
+                    const int r = critRatio > 4 ? 4 : critRatio;
+                    crit = (rng.Random(critMult[r]) < 1);
+                }
             }
+            if (crit && (def.abilityId == "battlearmor" || def.abilityId == "shellarmor")) crit = false;
             const int roll = rng.Random(16);
             FieldMods field;
             field.terrain = terrain;
@@ -1989,6 +2174,12 @@ void Battle::ResolveAction(int side, int idx) {
                     f.side = side;
                     Emit(f);
                 }
+            }
+            // onDamagingHit de Thermal Exchange: golpe de tipo Fuego y portador vivo -> Atk +1.
+            if (def.hp > 0 && def.abilityId == "thermalexchange" && mv.type == "fire") {
+                std::map<std::string, int> b;
+                b["atk"] = 1;
+                ApplyBoosts(foe, b, mv.id, side);
             }
             // Bayas Zidra (Update de Showdown tras el golpe).
             TrySitrus(foe);
@@ -2142,8 +2333,10 @@ void Battle::ResolveAction(int side, int idx) {
         if (mv.volatileStatus == "confusion") {
             if (ApplyVolatileConfusion(tgt)) didSomething = true;
         } else if (mv.volatileStatus == "flinch") {
-            team[tgt][active[tgt]].flinch = true;
-            didSomething = true;
+            if (team[tgt][active[tgt]].abilityId != "innerfocus") {
+                team[tgt][active[tgt]].flinch = true;
+                didSomething = true;
+            }
         }
     }
     if (!mv.status.empty()) {
@@ -2386,6 +2579,8 @@ void Battle::ApplyEndOfTurn() {
         switch (p.status) {
             case Status::Burn:
                 dmg = p.stats[StatHp] / 16;
+                // Heatproof (onDamage): el dano residual de quemadura se divide entre 2; el minimo 1 se aplica despues.
+                if (p.abilityId == "heatproof") dmg /= 2;
                 break;
             case Status::Poison:
                 dmg = p.stats[StatHp] / 8;
@@ -2456,9 +2651,34 @@ void Battle::ApplyEndOfTurn() {
             Emit(e);
         }
     }
-    // Update de Showdown al terminar el residual (capa de eventos): la Baya Zidra se comprueba al final del lote,
-    // no entre cada dano residual (si un Pokemon cae durante el residual, no come baya).
+    // Habilidades de residual orden 28, suborden 2: Speed Boost (+1 Vel si sigue vivo), mas rapido primero.
+    {
+        // activeTurns de Showdown: 1 para los iniciales y para el que ya estaba; 0 en el turno en que se entra
+        // por cambio voluntario (newlySwitched); los reemplazos entran con newlySwitched=false y si suben.
+        const bool sb0 = !team[0][active[0]].fainted && !team[0][active[0]].newlySwitched &&
+                         team[0][active[0]].abilityId == "speedboost";
+        const bool sb1 = !team[1][active[1]].fainted && !team[1][active[1]].newlySwitched &&
+                         team[1][active[1]].abilityId == "speedboost";
+        std::vector<int> sb;
+        if (sb0) sb.push_back(0);
+        if (sb1) sb.push_back(1);
+        if (sb.size() == 2) {
+            const int sp0 = EffectiveSpeed(data, team[0][active[0]], weather);
+            const int sp1 = EffectiveSpeed(data, team[1][active[1]], weather);
+            if (sp1 > sp0) std::swap(sb[0], sb[1]);
+        }
+        for (int s : sb) {
+            BattlePokemon& p = team[s][active[s]];
+            if (p.fainted) continue;
+            std::map<std::string, int> b;
+            b["spe"] = 1;
+            ApplyBoosts(s, b, "", s);
+        }
+    }
+    // Update de Showdown al terminar el residual (capa de eventos): habilidades onUpdate y Baya Zidra al final
+    // del lote, no entre cada dano residual (si un Pokemon cae durante el residual, no come baya).
     if (winner < 0) {
+        RunUpdateCures();
         TrySitrus(0);
         TrySitrus(1);
     }
@@ -2544,8 +2764,9 @@ void Battle::Step() {
             if (winner >= 0) break;
             ApplyEntrySeed(s);
         }
-        // eachEvent("Update") tras runSwitch: Baya Zidra despues del lote de trampas + habilidades.
+        // eachEvent("Update") tras runSwitch: habilidades onUpdate y Baya Zidra despues del lote de trampas + habilidades.
         if (winner < 0) {
+            RunUpdateCures();
             TrySitrus(0);
             TrySitrus(1);
         }
@@ -2579,8 +2800,9 @@ void Battle::Step() {
         if (winner >= 0) break;
         SwitchIn(sw.side, sw.teamIndex, true, true, false);
     }
-    // eachEvent("Update") de Showdown tras runSwitch: Baya Zidra tras el lote de cambios (trampas + habilidades).
+    // eachEvent("Update") de Showdown tras runSwitch: habilidades onUpdate y Baya Zidra tras el lote de cambios.
     if (winner < 0) {
+        RunUpdateCures();
         TrySitrus(0);
         TrySitrus(1);
     }
