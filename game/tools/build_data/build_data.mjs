@@ -90,6 +90,7 @@ function readCsvObjects(file) {
 }
 
 const norm = (s) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
+const toId = (s) => String(s).toLowerCase().replace(/[^a-z0-9]/g, "");
 
 // PokeAPI pokemon_species.csv (growth_rate_id) -> id de crecimiento del juego.
 const GROWTH_RATE_BY_ID = { 1: "slow", 2: "mediumfast", 3: "fast", 4: "mediumslow", 5: "erratic", 6: "fluctuating" };
@@ -283,6 +284,18 @@ async function main() {
     if (s.baseSpecies && s.baseSpecies !== s.name) o.baseSpecies = s.baseSpecies;
     if (s.isNonstandard) o.isNonstandard = s.isNonstandard;
     if (s.nfe) o.nfe = true; // puede evolucionar (Eviolite): en Showdown 0.11.11 pokemon.baseSpecies es la propia forma
+    // M1k: Mega/Primal/Ultra/G-Max/Tera-formas (ids normalizados)
+    o.baseSpeciesId = toId(s.baseSpecies || s.name);
+    if (s.isMega) o.isMega = true;
+    if (s.isPrimal) o.isPrimal = true;
+    if (s.canGigantamax) o.canGigantamax = toId(s.canGigantamax);
+    if (s.cannotDynamax) o.cannotDynamax = true;
+    if (s.requiredItem) o.requiredItem = toId(s.requiredItem);
+    if (s.requiredMove) o.requiredMove = toId(s.requiredMove);
+    if (s.changesFrom) o.changesFrom = toId(s.changesFrom);
+    if (s.battleOnly) {
+      o.battleOnly = (Array.isArray(s.battleOnly) ? s.battleOnly : [s.battleOnly]).map(toId);
+    }
     species.push(o);
   }
 
@@ -310,9 +323,9 @@ async function main() {
       critRatio: m.critRatio,
       shortDescEn: m.shortDesc || "",
     };
-    for (const k of ["flags", "secondary", "secondaries", "boosts", "status", "volatileStatus", "drain", "recoil", "multihit", "multiaccuracy", "ignoreEvasion", "ignoreDefensive", "zMove", "self", "selfBoost", "heal", "damage", "sideCondition", "weather", "terrain", "selfSwitch"]) {
+    for (const k of ["flags", "secondary", "secondaries", "boosts", "status", "volatileStatus", "drain", "recoil", "multihit", "multiaccuracy", "ignoreEvasion", "ignoreDefensive", "zMove", "self", "selfBoost", "heal", "damage", "sideCondition", "weather", "terrain", "selfSwitch", "stallingMove", "breaksProtect", "nonGhostTarget"]) {
       const v = cleanObj(m[k]);
-      if (v !== undefined) o[k] = v;
+      if (v !== undefined && v !== "") o[k] = v;
     }
     // No es un flag estándar de Showdown: Brick Break, Psychic Fangs y Raging Bull rompen pantallas con onTryHit.
     if (typeof m.onTryHit === "function") {
@@ -326,6 +339,10 @@ async function main() {
     if (m.selfdestruct !== undefined) o.selfdestruct = m.selfdestruct; // "always" (Explosion...) o "ifHit" (Final Gambit...)
     if (m.ohko !== undefined) o.ohko = m.ohko; // true (Fissure/Guillotine/Horn Drill) o "Ice" (Sheer Cold)
     if (m.isNonstandard) o.isNonstandard = m.isNonstandard;
+    // M1k: potencia del Max Move (solo movimientos base: no Z ni Max; 594 movimientos)
+    if (!m.isZ && !m.isMax && m.maxMove && typeof m.maxMove.basePower === "number") o.maxMovePower = m.maxMove.basePower;
+    // Marca de basePowerCallback (necesaria para la excepcion del boost Tera a 60 BP)
+    if (typeof m.basePowerCallback === "function") o.basePowerCallback = true;
     moves.push(o);
   }
 
@@ -372,13 +389,20 @@ async function main() {
       shortDescEn: it.shortDesc || "",
     };
     if (it.megaStone) o.megaStone = cleanObj(it.megaStone);
+    if (it.isPrimalOrb) o.isPrimalOrb = true;
     if (Array.isArray(it.itemUser)) o.itemUser = [...it.itemUser];
     if (it.isBerry) o.isBerry = true;
     if (it.isGem) o.isGem = true;
     if (it.boosts) o.boosts = cleanObj(it.boosts);
-    if (it.zMove !== undefined) o.zMove = it.zMove;
+    if (it.zMove !== undefined) {
+      o.zMove = it.zMove;
+      if (typeof it.zMove === "string") o.zMoveId = toId(it.zMove);
+    }
     if (typeof it.zMoveType === "string") o.zMoveType = it.zMoveType;
-    if (typeof it.zMoveFrom === "string") o.zMoveFrom = it.zMoveFrom;
+    if (typeof it.zMoveFrom === "string") {
+      o.zMoveFrom = it.zMoveFrom;
+      o.zMoveFromId = toId(it.zMoveFrom);
+    }
     if (it.fling) {
       const fl = {};
       if (typeof it.fling.basePower === "number") fl.basePower = it.fling.basePower;
