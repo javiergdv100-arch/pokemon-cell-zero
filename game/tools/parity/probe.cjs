@@ -1595,6 +1595,120 @@ const SCENARIOS = {
     { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
     { choices: [["p1", "move 2"], ["p2", "switch 2"]], queue: [] },
   ]],
+  // ---- M1i revisión: casos borde verificados contra Showdown ----
+  // Clima + objeto en SpD/Def: el clima (prioridad 10) hace modify inmediato y el objeto (Eviolite/Chaleco, chainModify)
+  // se aplica despues sobre el valor ya modificado. Snipe Shot (Agua 80 especial) de Starmie a Rhydon en arena.
+  sand_eviolite_spdef: [{
+    p1: [{ species: "Starmie", level: 50, ability: "Run Away", moves: ["sandstorm", "snipeshot"] }],
+    p2: [{ species: "Rhydon", level: 50, ability: "Run Away", item: "Eviolite", moves: ["splash"] }],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  sand_assaultvest_spdef: [{
+    p1: [{ species: "Starmie", level: 50, ability: "Run Away", moves: ["sandstorm", "snipeshot"] }],
+    p2: [{ species: "Rhydon", level: 50, ability: "Run Away", item: "Assault Vest", moves: ["tackle"] }],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] },
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0, 23, 15, 0, 23, 15] },
+  ]],
+  // Sand Veil + multiaccuracy (Triple Axel 90): golpe 1 con etapas truncadas; golpes >1 con tabla sin truncar y
+  // ModifyAccuracy despues (solo si el resultado es entero). Evasion +1: 90/(4/3)=67.5 -> sin ModifyAccuracy (67 acierta, 68 falla).
+  sandveil_tripleaxel_eva1_hit67: [{
+    p1: [{ species: "Snorlax", level: 50, ability: "Run Away", moves: ["sandstorm", "tripleaxel"] }],
+    p2: [{ species: "Mew", level: 50, ability: "Sand Veil", moves: ["doubleteam", "splash"] }],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 2"], ["p2", "move 2"]], queue: [0, 23, 15, 67, 23, 15, 67, 23, 15] },
+  ]],
+  sandveil_tripleaxel_eva1_miss68: [{
+    p1: [{ species: "Snorlax", level: 50, ability: "Run Away", moves: ["sandstorm", "tripleaxel"] }],
+    p2: [{ species: "Mew", level: 50, ability: "Sand Veil", moves: ["doubleteam", "splash"] }],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 2"], ["p2", "move 2"]], queue: [0, 23, 15, 68] },
+  ]],
+  // Evasion +2: 90/(5/3)=54 entero -> ModifyAccuracy 54 -> 43 (42 acierta, 43 falla)
+  sandveil_tripleaxel_eva2_hit42: [{
+    p1: [{ species: "Snorlax", level: 50, ability: "Run Away", moves: ["sandstorm", "tripleaxel", "splash"] }],
+    p2: [{ species: "Mew", level: 50, ability: "Sand Veil", moves: ["doubleteam", "splash"] }],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 3"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 2"], ["p2", "move 2"]], queue: [0, 23, 15, 42, 23, 15, 42, 23, 15] },
+  ]],
+  sandveil_tripleaxel_eva2_miss43: [{
+    p1: [{ species: "Snorlax", level: 50, ability: "Run Away", moves: ["sandstorm", "tripleaxel", "splash"] }],
+    p2: [{ species: "Mew", level: 50, ability: "Sand Veil", moves: ["doubleteam", "splash"] }],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 3"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 2"], ["p2", "move 2"]], queue: [0, 23, 15, 43] },
+  ]],
+  // Snow Cloak sin etapas: golpes >1 90 -> ModifyAccuracy 72 entero -> raw 71 acierta, 72 falla
+  snowcloak_tripleaxel_hit71: [{
+    p1: [{ species: "Snorlax", level: 50, ability: "Run Away", moves: ["snowscape", "tripleaxel"] }],
+    p2: [{ species: "Mew", level: 50, ability: "Snow Cloak", moves: ["splash"] }],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0, 23, 15, 71, 23, 15, 71, 23, 15] },
+  ]],
+  snowcloak_tripleaxel_miss72: [{
+    p1: [{ species: "Snorlax", level: 50, ability: "Run Away", moves: ["snowscape", "tripleaxel"] }],
+    p2: [{ species: "Mew", level: 50, ability: "Snow Cloak", moves: ["splash"] }],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0, 23, 15, 72] },
+  ]],
+  // Baya Zidra (Update de Showdown): no salta entre trampas. Volcarona 110/160 con SR (80) + Spikes 3 (40) entra y cae sin comer baya.
+  sitrus_hazards_ko: [{
+    p1: [{ species: "Jolteon", level: 50, ability: "Run Away", moves: ["seismictoss", "stealthrock", "spikes", "splash"] }],
+    p2: [{ species: "Volcarona", level: 50, ability: "Run Away", item: "Sitrus Berry", moves: ["splash"] }, { species: "Snorlax", level: 50, ability: "Run Away", moves: ["splash"] }],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0] },
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 3"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 3"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 3"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 4"], ["p2", "switch 2"]], queue: [] },
+    { choices: [["p1", "move 4"], ["p2", "switch 2"]], queue: [] },
+  ]],
+  // Con solo SR: Volcarona 110 -> 30 tras SR y despues Update come Baya Zidra y cura 40 -> 70
+  sitrus_hazards_sr_only: [{
+    p1: [{ species: "Jolteon", level: 50, ability: "Run Away", moves: ["seismictoss", "stealthrock", "splash", "spikes"] }],
+    p2: [{ species: "Volcarona", level: 50, ability: "Run Away", item: "Sitrus Berry", moves: ["splash"] }, { species: "Snorlax", level: 50, ability: "Run Away", moves: ["splash"] }],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0] },
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 3"], ["p2", "switch 2"]], queue: [] },
+    { choices: [["p1", "move 3"], ["p2", "switch 2"]], queue: [] },
+  ]],
+  // Reemplazo simultaneo con Sticky Web en el lado de p1: orden de habilidades con la velocidad ANTES de las trampas
+  // (Rhydon 60 > Snorlax 50): Web (-1 Vel) -> Drizzle (lluvia) -> Drought (sol). Gana sol.
+  replacement_web_weather_order: [{
+    p1: [{ species: "Magikarp", level: 5, ability: "Run Away", moves: ["splash"] }, { species: "Rhydon", level: 50, ability: "Drizzle", moves: ["splash"] }],
+    p2: [{ species: "Mew", level: 5, ability: "Run Away", moves: ["stickyweb", "explosion"] }, { species: "Snorlax", level: 50, ability: "Drought", moves: ["splash"] }],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 1"], ["p2", "move 2"]], queue: [0, 23, 15] },
+    { choices: [["p1", "switch 2"], ["p2", "switch 2"]], queue: [] },
+  ]],
+  // Minimo 1 en dano/curacion de clima con maxPS < 16 (nivel 1): Mew L1 (13 PS) y Snorlax L1 (14 PS) en arena pierden 1 por tick
+  lowhp_weather_min1: [{
+    p1: [{ species: "Mew", level: 1, ability: "Run Away", moves: ["sandstorm", "splash"] }],
+    p2: [{ species: "Snorlax", level: 1, ability: "Run Away", moves: ["splash"] }],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+    ...[0, 1, 2, 3].map(() => ({ choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [] })),
+  ]],
+  // Rain Dish con maxPS 14: Tackle de Mew L1 lo deja a 11 y la lluvia cura 1 (maxPS/16 = 0 -> minimo 1) -> 12
+  lowhp_raindish_min1: [{
+    p1: [{ species: "Mew", level: 1, ability: "Run Away", moves: ["raindance", "tackle"] }],
+    p2: [{ species: "Snorlax", level: 1, ability: "Rain Dish", moves: ["splash"] }],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
   // Stealth Rock repetido falla y Stomping Tantrum del turno siguiente dobla (150 BP)
   stealthrock_twice_tantrum: [{
     p1: [{ species: "Mew", level: 50, ability: "Run Away", moves: ["stealthrock", "stompingtantrum"] }],

@@ -191,7 +191,7 @@ private:
     bool IsValidMoveChoice(int side, int moveIndex) const;
     bool IsValidSwitchChoice(int side, int teamIndex) const;
     bool IsValidChoice(int side, const Choice& c) const;
-    void SwitchIn(int side, int teamIndex, bool runEntryAbility = true);
+    void SwitchIn(int side, int teamIndex, bool runEntryAbility = true, bool runHazards = true, bool runUpdate = true);
     void ResolveAction(int side, int moveIndex);
     bool ApplyStatus(int targetSide, Status st);
     bool ApplyBoosts(int targetSide, const std::map<std::string, int>& boosts, const std::string& moveId, int sourceSide);

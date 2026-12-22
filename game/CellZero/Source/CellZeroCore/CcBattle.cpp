@@ -239,12 +239,14 @@ int CalcDamage(const CcData& data, const BattlePokemon& attacker, const BattlePo
     if (defender.abilityId == "thickfat" && (move.type == "fire" || move.type == "ice")) atkMod = ChainMod(atkMod, 2048);
     if (atkMod != 4096) A = ModifyDamage(A, atkMod);
     // Objetos que modifican Def/SpD del defensor: Mineral Evolucion (NFE) y Chaleco Asalto (solo SpD).
-    // Clima: arena sube SpD x1.5 a Roca; nieve sube Def x1.5 a Hielo (onModifySpD/onModifyDef encadenados).
+    // Clima: arena sube SpD x1.5 a Roca; nieve sube Def x1.5 a Hielo. En Showdown el clima (onModifySpD/onModifyDef
+    // con prioridad 10) hace un modify inmediato y el objeto (prioridad 2/1, chainModify) se aplica despues sobre el
+    // valor ya redondeado: D -> modify(clima) -> modify(objeto).
+    if (!physical && weather == Weather::Sand && SpeciesHasType(data, defender, "rock")) D = ModifyDamage(D, 6144);
+    if (physical && weather == Weather::Snow && SpeciesHasType(data, defender, "ice")) D = ModifyDamage(D, 6144);
     int defMod = 4096;
     if (defender.itemId == "eviolite" && data.Species(defender.speciesId).nfe) defMod = ChainMod(defMod, 6144);
     if (!physical && defender.itemId == "assaultvest") defMod = ChainMod(defMod, 6144);
-    if (!physical && weather == Weather::Sand && SpeciesHasType(data, defender, "rock")) defMod = ChainMod(defMod, 6144);
-    if (physical && weather == Weather::Snow && SpeciesHasType(data, defender, "ice")) defMod = ChainMod(defMod, 6144);
     if (defMod != 4096) D = ModifyDamage(D, defMod);
     if (A < 1) A = 1;
     if (D < 1) D = 1;
@@ -421,6 +423,15 @@ double MultiAccuracyPerHit(int accuracy, int accStage, int evaStage, bool ignore
         else if (e < 0) acc *= boostTable[-e];
     }
     return acc;
+}
+
+// ModifyAccuracy de habilidades del objetivo (Sand Veil en arena, Snow Cloak en nieve/granizo): x3277/4096 con modify.
+int AccuracyAbilityModify(const BattlePokemon& def, int accuracy, Weather weather) {
+    if ((def.abilityId == "sandveil" && weather == Weather::Sand) ||
+        (def.abilityId == "snowcloak" && (weather == Weather::Snow || weather == Weather::Hail))) {
+        return ModifyDamage(accuracy, 3277);
+    }
+    return accuracy;
 }
 
 // Contexto por uso de movimiento para EffectiveBasePower (potencia variable).
@@ -685,7 +696,7 @@ void Battle::CheckWinner() {
     Emit(w);
 }
 
-void Battle::SwitchIn(int side, int teamIndex, bool runEntryAbility) {
+void Battle::SwitchIn(int side, int teamIndex, bool runEntryAbility, bool runHazards, bool runUpdate) {
     BattlePokemon& out = team[side][active[side]];
     if (!out.fainted) {
         // Natural Cure: cura el estado al salir.
@@ -731,8 +742,13 @@ void Battle::SwitchIn(int side, int teamIndex, bool runEntryAbility) {
     e.text = in.speciesId;
     Emit(e);
     // Trampas de entrada del lado (antes que la habilidad de entrada; si debilitan no hay habilidad).
-    ApplyEntryHazards(side);
+    if (runHazards) ApplyEntryHazards(side);
     if (runEntryAbility) ApplyEntryAbility(side);
+    // Update de Showdown tras el lote de cambios: come bayas (Baya Zidra) despues de trampas + habilidad.
+    if (runUpdate && winner < 0) {
+        TrySitrus(0);
+        TrySitrus(1);
+    }
 }
 
 // Habilidad de entrada al activo del bando: clima (Drizzle/Drought/Sand Stream/Snow Warning) e Intimidate.
@@ -805,7 +821,8 @@ bool Battle::SetWeather(Weather w, int duration, int sourceSide, const std::stri
 }
 
 // Dano indirecto (clima, trampas, Dry Skin...): Magic Guard lo bloquea entero; el llamador pasa el dano ya truncado.
-// Emite Damage con text = fuente, marca hurtThisTurn, debilita y comprueba ganador; tras el dano actualiza bayas.
+// Emite Damage con text = fuente, marca hurtThisTurn, debilita y comprueba ganador. NO come bayas: en Showdown
+// el Update (Baya Zidra) va al final del lote (trampas+habilidad de entrada, evento Weather, residual completo).
 int Battle::IndirectDamage(int side, int amount, const std::string& source) {
     BattlePokemon& p = team[side][active[side]];
     if (p.fainted || amount <= 0 || p.abilityId == "magicguard") return 0;
@@ -827,8 +844,6 @@ int Battle::IndirectDamage(int side, int amount, const std::string& source) {
         f.side = side;
         Emit(f);
         CheckWinner();
-    } else {
-        TrySitrus(side); // Update de Showdown tras el dano
     }
     return dealt;
 }
@@ -849,6 +864,7 @@ int Battle::HealMon(int side, int amount, const std::string& source) {
 }
 
 // onWeather de habilidades (en Showdown eachEvent("Weather") recorre activos por velocidad).
+// Dano y curacion usan minimo 1 cuando el cociente es positivo < 1 (spreadDamage y heal de Showdown).
 void Battle::WeatherAbilityTick(int side) {
     BattlePokemon& p = team[side][active[side]];
     if (p.fainted || p.abilityId.empty()) return;
@@ -856,19 +872,31 @@ void Battle::WeatherAbilityTick(int side) {
     const std::string& ab = p.abilityId;
     if (ab == "dryskin") {
         if (weather == Weather::Rain) {
-            HealMon(side, maxHp / 8, "dryskin");
+            int amt = maxHp / 8;
+            if (amt < 1) amt = 1;
+            HealMon(side, amt, "dryskin");
         } else if (weather == Weather::Sun) {
-            const int dmg = maxHp / 8;
-            if (dmg > 0) IndirectDamage(side, dmg, "dryskin");
+            int dmg = maxHp / 8;
+            if (dmg < 1) dmg = 1;
+            IndirectDamage(side, dmg, "dryskin");
         }
     } else if (ab == "raindish") {
-        if (weather == Weather::Rain) HealMon(side, maxHp / 16, "raindish");
+        if (weather == Weather::Rain) {
+            int amt = maxHp / 16;
+            if (amt < 1) amt = 1;
+            HealMon(side, amt, "raindish");
+        }
     } else if (ab == "icebody") {
-        if (weather == Weather::Snow || weather == Weather::Hail) HealMon(side, maxHp / 16, "icebody");
+        if (weather == Weather::Snow || weather == Weather::Hail) {
+            int amt = maxHp / 16;
+            if (amt < 1) amt = 1;
+            HealMon(side, amt, "icebody");
+        }
     } else if (ab == "solarpower") {
         if (weather == Weather::Sun) {
-            const int dmg = maxHp / 8;
-            if (dmg > 0) IndirectDamage(side, dmg, "solarpower");
+            int dmg = maxHp / 8;
+            if (dmg < 1) dmg = 1;
+            IndirectDamage(side, dmg, "solarpower");
         }
     }
 }
@@ -1341,10 +1369,7 @@ void Battle::ResolveAction(int side, int idx) {
     }
     if (hasAcc) {
         // ModifyAccuracy de Showdown: Sand Veil en arena y Snow Cloak en nieve/granizo (x3277/4096).
-        if ((def.abilityId == "sandveil" && weather == Weather::Sand) ||
-            (def.abilityId == "snowcloak" && (weather == Weather::Snow || weather == Weather::Hail))) {
-            accBase = ModifyDamage(accBase, 3277);
-        }
+        accBase = AccuracyAbilityModify(def, accBase, weather);
         bool alwaysHit = (mv.target == "self" && mv.category == "Status");
         if (mv.id == "toxic") {
             const SpeciesData& attSp = data.Species(att.speciesId);
@@ -1516,7 +1541,13 @@ void Battle::ResolveAction(int side, int idx) {
             // Multiaccuracy (Population Bomb, Triple Kick/Axel): cada golpe tras el primero tira su precision con
             // la tabla multiplicativa de Showdown (sin truncar); si falla, el movimiento se corta.
             if (h > 0 && mv.multiaccuracy && hasAcc) {
-                const double acc = MultiAccuracyPerHit(accBase, att.boosts[StatAccuracy], def.boosts[StatEvasion], mv.ignoreEvasion);
+                // Showdown (hitStepMoveHitLoop): precision = move.accuracy con la tabla por etapas SIN truncar y
+                // despues runEvent("ModifyAccuracy"), que solo aplica el modifier de Sand Veil/Snow Cloak si el valor
+                // resultante es entero (67.5 con evasion +1 no se toca: raw 67 acierta; 54 exacto -> 43).
+                double acc = MultiAccuracyPerHit(mv.accuracy, att.boosts[StatAccuracy], def.boosts[StatEvasion], mv.ignoreEvasion);
+                if (acc > 0 && acc == static_cast<double>(static_cast<long long>(acc))) {
+                    acc = static_cast<double>(AccuracyAbilityModify(def, static_cast<int>(acc), weather));
+                }
                 const int accRoll = rng.Random(100);
                 if (!(static_cast<double>(accRoll) < acc)) {
                     Event e;
@@ -1865,16 +1896,23 @@ void Battle::ApplyEndOfTurn() {
                                         SpeciesHasType(data, p, "steel") || p.abilityId == "sandveil" ||
                                         p.abilityId == "sandrush" || p.abilityId == "sandforce";
                     if (!immune) {
-                        const int dmg = p.stats[StatHp] / 16;
-                        if (dmg > 0) IndirectDamage(s, dmg, "sandstorm");
+                        int dmg = p.stats[StatHp] / 16;
+                        if (dmg < 1) dmg = 1;
+                        IndirectDamage(s, dmg, "sandstorm");
                     }
                 } else if (weather == Weather::Hail) {
                     const bool immune = SpeciesHasType(data, p, "ice") || p.abilityId == "icebody" || p.abilityId == "snowcloak";
                     if (!immune) {
-                        const int dmg = p.stats[StatHp] / 16;
-                        if (dmg > 0) IndirectDamage(s, dmg, "hail");
+                        int dmg = p.stats[StatHp] / 16;
+                        if (dmg < 1) dmg = 1;
+                        IndirectDamage(s, dmg, "hail");
                     }
                 }
+            }
+            // Showdown: cada eachEvent("Weather") va seguido de eachEvent("Update") (Baya Zidra) para todos los activos.
+            if (winner < 0) {
+                TrySitrus(0);
+                TrySitrus(1);
             }
         }
     }
@@ -1998,9 +2036,13 @@ void Battle::ApplyEndOfTurn() {
             f.side = tk.side;
             Emit(f);
             CheckWinner();
-        } else {
-            TrySitrus(tk.side); // Update tras el dano residual
         }
+    }
+    // Update de Showdown al terminar el residual (capa de eventos): la Baya Zidra se comprueba al final del lote,
+    // no entre cada dano residual (si un Pokemon cae durante el residual, no come baya).
+    if (winner < 0) {
+        TrySitrus(0);
+        TrySitrus(1);
     }
 }
 
@@ -2015,28 +2057,38 @@ void Battle::Step() {
         chosen[0] = Choice{};
         chosen[1] = Choice{};
         pendingMove[0] = pendingMove[1] = false;
-        // Primero entran todos los reemplazos y despues se disparan las habilidades de entrada (Intimidate)
-        // en orden de velocidad de los que entran (Showdown completa los cambios antes de los Start).
+        // Primero cambian todos los reemplazos (sin trampas ni habilidades) y despues se procesan trampas + habilidad
+        // de entrada de cada reemplazo en orden de la velocidad que tenian ANTES de las trampas (Showdown: switchIn
+        // inserta runSwitch y updateSpeed se calcula antes de aplicar Sticky Web; fieldEvent("SwitchIn") ordena los
+        // handlers por esa velocidad: trampas (subOrder 4) y luego habilidad (subOrder 7) de cada switcher).
         std::vector<int> entered;
+        int preSpeed[2] = {0, 0};
         for (int s = 0; s < 2; ++s) {
             if (winner >= 0) break;
             if (NeedsReplacement(s)) {
-                SwitchIn(s, c[s].index, false);
+                preSpeed[s] = EffectiveSpeed(data, team[s][c[s].index], weather);
+                SwitchIn(s, c[s].index, false, false, false);
                 // En Showdown el reemplazo ocurre antes del endTurn, que limpia newlySwitched: en el turno
                 // siguiente el que entro por reemplazo NO cuenta como recien cambiado (sonda payback_after_replacement).
                 team[s][active[s]].newlySwitched = false;
-                if (!team[s][active[s]].fainted) entered.push_back(s); // si cae por trampas al entrar no dispara habilidad
+                entered.push_back(s);
             }
         }
-        if (winner >= 0) return;
         if (entered.size() == 2) {
-            const int sp0 = EffectiveSpeed(data, team[entered[0]][active[entered[0]]], weather);
-            const int sp1 = EffectiveSpeed(data, team[entered[1]][active[entered[1]]], weather);
+            const int sp0 = preSpeed[entered[0]];
+            const int sp1 = preSpeed[entered[1]];
             if (sp1 > sp0) std::swap(entered[0], entered[1]);
         }
         for (int s : entered) {
             if (winner >= 0) break;
-            ApplyEntryAbility(s); // clima + Intimidate de los reemplazos, en orden de velocidad
+            ApplyEntryHazards(s);
+            if (winner >= 0) break;
+            ApplyEntryAbility(s); // si cayo por trampas no dispara habilidad (fainted)
+        }
+        // eachEvent("Update") tras runSwitch: Baya Zidra despues del lote de trampas + habilidades.
+        if (winner < 0) {
+            TrySitrus(0);
+            TrySitrus(1);
         }
         return;
     }
@@ -2064,7 +2116,15 @@ void Battle::Step() {
                           (swaps[1].speed == swaps[0].speed && rng.Random(2) == 1);
         if (swap) std::swap(swaps[0], swaps[1]);
     }
-    for (const Swap& sw : swaps) SwitchIn(sw.side, sw.teamIndex);
+    for (const Swap& sw : swaps) {
+        if (winner >= 0) break;
+        SwitchIn(sw.side, sw.teamIndex, true, true, false);
+    }
+    // eachEvent("Update") de Showdown tras runSwitch: Baya Zidra tras el lote de cambios (trampas + habilidades).
+    if (winner < 0) {
+        TrySitrus(0);
+        TrySitrus(1);
+    }
 
     // --- Fase 2: movimientos por prioridad y velocidad (empate: Random(2), 1 -> actua primero el bando 1) ---
     int prio[2] = {-99, -99};

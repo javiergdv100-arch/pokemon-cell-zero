@@ -5132,6 +5132,273 @@ TEST(hazards_defog_and_rapidspin) {
     }
 }
 
+// Regresiones de la revisión fresca M1i
+TEST(m1i_review_regressions) {
+    CcData& d = D();
+    // 1) Clima + objeto en SpD: el clima hace modify inmediato y el objeto (Eviolite/Chaleco) se aplica despues.
+    // Sonda sand_eviolite_spdef: Snipe Shot de Starmie a Rhydon con Mineral Evolucion en arena -> 180 -> 24 (156).
+    {
+        BattlePokemon starmie = MonAb("starmie", 50, "", {"snipeshot"});
+        BattlePokemon rhyEv = MonIt("rhydon", 50, "", "eviolite", {"splash"});
+        BattlePokemon rhy = MonAb("rhydon", 50, "", {"splash"});
+        InitBattlePokemon(d, starmie);
+        InitBattlePokemon(d, rhyEv);
+        InitBattlePokemon(d, rhy);
+        CHECK(CalcDamage(d, starmie, rhyEv, d.Move("snipeshot"), false, 15, -1, Weather::Sand) == 156);
+        CHECK(CalcDamage(d, starmie, rhyEv, d.Move("snipeshot"), false, 15) == 228);
+        CHECK(CalcDamage(d, starmie, rhy, d.Move("snipeshot"), false, 15, -1, Weather::Sand) == 228);
+    }
+    {
+        ScriptedRng rng({0, 23, 15});
+        Battle b(d, std::vector<BattlePokemon>{MonAb("starmie", 50, "", {"sandstorm", "snipeshot"})},
+                 std::vector<BattlePokemon>{MonIt("rhydon", 50, "", "eviolite", {"splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(0).hp == 127 && b.Get(1).hp == 180);
+        b.ChooseMove(0, 1);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).hp == 24 && b.Get(0).hp == 119);
+        CHECK(rng.Empty());
+    }
+    // Sonda sand_assaultvest_spdef: mismo resultado con Chaleco Asalto (Rhydon usa Tackle para poder elegir movimiento)
+    {
+        ScriptedRng rng({0, 23, 15, 0, 23, 15, 0, 23, 15});
+        Battle b(d, std::vector<BattlePokemon>{MonAb("starmie", 50, "", {"sandstorm", "snipeshot"})},
+                 std::vector<BattlePokemon>{MonIt("rhydon", 50, "", "assaultvest", {"tackle"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(0).hp == 105 && b.Get(1).hp == 180);
+        b.ChooseMove(0, 1);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).hp == 24 && b.Get(0).hp == 75);
+        CHECK(rng.Empty());
+    }
+    // 2) Sand Veil/Snow Cloak con multiaccuracy: golpes >1 usan move.accuracy con la tabla de etapas sin truncar y
+    // ModifyAccuracy solo si el resultado es entero. Evasion +1: 67.5 -> raw 67 acierta, 68 falla (Snorlax 124 / 166).
+    {
+        ScriptedRng rng({0, 23, 15, 67, 23, 15, 67, 23, 15});
+        Battle b(d, std::vector<BattlePokemon>{MonAb("snorlax", 50, "", {"sandstorm", "tripleaxel"})},
+                 std::vector<BattlePokemon>{MonAb("mew", 50, "sandveil", {"doubleteam", "splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(0).hp == 221 && b.Get(1).hp == 175 && b.Get(1).boosts[StatEvasion] == 1);
+        b.ChooseMove(0, 1);
+        b.ChooseMove(1, 1);
+        b.Step();
+        CHECK(b.Get(1).hp == 124 && b.Get(0).hp == 207);
+        CHECK(rng.Empty());
+    }
+    {
+        ScriptedRng rng({0, 23, 15, 68});
+        Battle b(d, std::vector<BattlePokemon>{MonAb("snorlax", 50, "", {"sandstorm", "tripleaxel"})},
+                 std::vector<BattlePokemon>{MonAb("mew", 50, "sandveil", {"doubleteam", "splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        b.ChooseMove(0, 1);
+        b.ChooseMove(1, 1);
+        b.Step();
+        CHECK(b.Get(1).hp == 166 && b.FindEvent(EventType::Miss) != nullptr);
+        CHECK(rng.Empty());
+    }
+    // Evasion +2: 90/(5/3)=54 entero -> ModifyAccuracy 54 -> 43 (raw 42 acierta, 43 falla)
+    {
+        ScriptedRng rng({0, 23, 15, 42, 23, 15, 42, 23, 15});
+        Battle b(d, std::vector<BattlePokemon>{MonAb("snorlax", 50, "", {"sandstorm", "tripleaxel", "splash"})},
+                 std::vector<BattlePokemon>{MonAb("mew", 50, "sandveil", {"doubleteam", "splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        b.ChooseMove(0, 2);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(0).hp == 207 && b.Get(1).boosts[StatEvasion] == 2);
+        b.ChooseMove(0, 1);
+        b.ChooseMove(1, 1);
+        b.Step();
+        CHECK(b.Get(1).hp == 124 && b.Get(0).hp == 193);
+        CHECK(rng.Empty());
+    }
+    {
+        ScriptedRng rng({0, 23, 15, 43});
+        Battle b(d, std::vector<BattlePokemon>{MonAb("snorlax", 50, "", {"sandstorm", "tripleaxel", "splash"})},
+                 std::vector<BattlePokemon>{MonAb("mew", 50, "sandveil", {"doubleteam", "splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        b.ChooseMove(0, 2);
+        b.ChooseMove(1, 0);
+        b.Step();
+        b.ChooseMove(0, 1);
+        b.ChooseMove(1, 1);
+        b.Step();
+        CHECK(b.Get(1).hp == 166 && b.FindEvent(EventType::Miss) != nullptr);
+        CHECK(rng.Empty());
+    }
+    // Snow Cloak sin etapas: golpes >1 90 -> ModifyAccuracy 72 entero -> raw 71 acierta, 72 falla (124 / 166)
+    {
+        ScriptedRng rng({0, 23, 15, 71, 23, 15, 71, 23, 15});
+        Battle b(d, std::vector<BattlePokemon>{MonAb("snorlax", 50, "", {"snowscape", "tripleaxel"})},
+                 std::vector<BattlePokemon>{MonAb("mew", 50, "snowcloak", {"splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        b.ChooseMove(0, 1);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).hp == 124 && b.Get(0).hp == 235);
+        CHECK(rng.Empty());
+    }
+    {
+        ScriptedRng rng({0, 23, 15, 72});
+        Battle b(d, std::vector<BattlePokemon>{MonAb("snorlax", 50, "", {"snowscape", "tripleaxel"})},
+                 std::vector<BattlePokemon>{MonAb("mew", 50, "snowcloak", {"splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        b.ChooseMove(0, 1);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).hp == 166 && b.FindEvent(EventType::Miss) != nullptr);
+        CHECK(rng.Empty());
+    }
+    // 3) Baya Zidra = Update de Showdown: no salta entre trampas. Volcarona 110/160 con SR (80) + Spikes 3 (40) entra y cae sin baya.
+    {
+        ScriptedRng rng({0});
+        Battle b(d, std::vector<BattlePokemon>{MonAb("jolteon", 50, "", {"seismictoss", "stealthrock", "spikes", "splash"})},
+                 std::vector<BattlePokemon>{MonIt("volcarona", 50, "", "sitrusberry", {"splash"}), MonAb("snorlax", 50, "", {"splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).hp == 110);
+        for (int t = 0; t < 4; ++t) { // T2 SR, T3-T5 Spikes x3
+            b.ChooseMove(0, t == 0 ? 1 : 2);
+            b.ChooseMove(1, 0);
+            b.Step();
+        }
+        CHECK(b.SideLayers(1, "stealthrock") == 1 && b.SideLayers(1, "spikes") == 3);
+        b.ChooseMove(0, 3);
+        b.ChooseSwitch(1, 1); // T6 entra Snorlax: SR 29 + Spikes 58 -> 148
+        b.Step();
+        CHECK(b.Get(1).speciesId == "snorlax" && b.Get(1).hp == 148);
+        b.ChooseMove(0, 3);
+        b.ChooseSwitch(1, 0); // T7 vuelve Volcarona: SR 80 (30) + Spikes 40 -> 0; sin comer baya
+        b.Step();
+        CHECK(b.Get(1).speciesId == "volcarona" && b.Get(1).hp == 0 && b.Get(1).fainted);
+        CHECK(b.TeamMember(1, 0).itemId == "sitrusberry");
+        CHECK(b.Winner() == -1 && b.NeedsReplacement(1));
+        CHECK(rng.Empty());
+    }
+    // Sonda sitrus_hazards_sr_only: con solo SR, Volcarona 110 -> 30 y el Update posterior come la Baya Zidra (+40 -> 70)
+    {
+        ScriptedRng rng({0});
+        Battle b(d, std::vector<BattlePokemon>{MonAb("jolteon", 50, "", {"seismictoss", "stealthrock", "splash", "spikes"})},
+                 std::vector<BattlePokemon>{MonIt("volcarona", 50, "", "sitrusberry", {"splash"}), MonAb("snorlax", 50, "", {"splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).hp == 110);
+        b.ChooseMove(0, 1);
+        b.ChooseMove(1, 0);
+        b.Step();
+        b.ChooseMove(0, 2);
+        b.ChooseSwitch(1, 1);
+        b.Step();
+        CHECK(b.Get(1).speciesId == "snorlax" && b.Get(1).hp == 206);
+        b.ChooseMove(0, 2);
+        b.ChooseSwitch(1, 0);
+        b.Step();
+        CHECK(b.Get(1).speciesId == "volcarona" && b.Get(1).hp == 70 && b.Get(1).itemId.empty());
+        CHECK(rng.Empty());
+    }
+    // 4) Reemplazo simultaneo con Sticky Web en el lado de p1 (sonda replacement_web_weather_order):
+    // el orden de las habilidades usa la velocidad ANTES de las trampas (Rhydon 60 > Snorlax 50): Web (-1 Vel) -> Drizzle -> Drought. Gana sol.
+    {
+        ScriptedRng rng({0, 23, 15});
+        Battle b(d, std::vector<BattlePokemon>{MonAb("magikarp", 5, "", {"splash"}), MonAb("rhydon", 50, "drizzle", {"splash"})},
+                 std::vector<BattlePokemon>{MonAb("mew", 5, "", {"stickyweb", "doubleedge"}), MonAb("snorlax", 50, "drought", {"splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.SideLayers(0, "stickyweb") == 1);
+        // T2: Mew L5 (16 Vel) usa Double-Edge (11 de dano, sin STAB) contra Magikarp (11 PS) y cae por retroceso (Mew a 1 PS)
+        b.Mutable(0).hp = 11;
+        b.Mutable(1).hp = 1;
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 1);
+        b.Step();
+        CHECK(b.Get(0).fainted && b.Get(1).fainted && b.Winner() == -1);
+        CHECK(b.NeedsReplacement(0) && b.NeedsReplacement(1));
+        b.ChooseSwitch(0, 1);
+        b.ChooseSwitch(1, 1);
+        b.Step();
+        CHECK(b.Get(0).speciesId == "rhydon" && b.Get(1).speciesId == "snorlax");
+        CHECK(b.CurrentWeather() == Weather::Sun);
+        CHECK(b.Get(0).boosts[StatSpe] == -1 && b.Get(1).boosts[StatSpe] == 0);
+        int webAt = -1, rainAt = -1, sunAt = -1;
+        for (int i = 0; i < static_cast<int>(b.Events().size()); ++i) {
+            const Event& e = b.Events()[i];
+            if (e.type == EventType::Boost && e.moveId == "stickyweb" && e.side == 0 && webAt < 0) webAt = i;
+            if (e.type == EventType::Weather && e.text == "rain" && e.side == 0 && rainAt < 0) rainAt = i;
+            if (e.type == EventType::Weather && e.text == "sun" && e.side == 1 && sunAt < 0) sunAt = i;
+        }
+        CHECK(webAt >= 0 && rainAt > webAt && sunAt > rainAt);
+        CHECK(rng.Empty());
+    }
+    // 5) Minimo 1 en dano/curacion de clima con maxPS < 16 (nivel 1): arena quita 1 a Mew L1 (13) y Snorlax L1 (14)
+    {
+        ScriptedRng rng({});
+        Battle b(d, std::vector<BattlePokemon>{MonAb("mew", 1, "", {"sandstorm", "splash"})},
+                 std::vector<BattlePokemon>{MonAb("snorlax", 1, "", {"splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(0).hp == 12 && b.Get(1).hp == 13);
+        const int expectMew[4] = {11, 10, 9, 9};
+        const int expectSnor[4] = {12, 11, 10, 10};
+        for (int t = 0; t < 4; ++t) {
+            b.ChooseMove(0, 1);
+            b.ChooseMove(1, 0);
+            b.Step();
+            CHECK(b.Get(0).hp == expectMew[t] && b.Get(1).hp == expectSnor[t]);
+        }
+        CHECK(rng.Empty());
+    }
+    // Sonda lowhp_raindish_min1: Rain Dish con maxPS 14 cura 1 (14/16 = 0 -> minimo 1): Tackle deja 12 y cura a 13
+    {
+        ScriptedRng rng({0, 23, 15});
+        Battle b(d, std::vector<BattlePokemon>{MonAb("mew", 1, "", {"raindance", "tackle"})},
+                 std::vector<BattlePokemon>{MonAb("snorlax", 1, "raindish", {"splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.CurrentWeather() == Weather::Rain && b.Get(1).hp == 14);
+        b.ChooseMove(0, 1);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).hp == 13);
+        CHECK(rng.Empty());
+    }
+}
+
 int main(int argc, char** argv) {
     if (argc < 2) {
         std::printf("Uso: CellZeroCoreTests <ruta a game/CellZero/Data>\n");
