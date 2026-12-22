@@ -8,7 +8,10 @@
 // habilidades y objetos de clima, trampas de entrada (Stealth Rock, Spikes, Toxic Spikes,
 // Sticky Web) con Defog y Rapid Spin, terreno (electrico, herboso, psiquico, niebla) con
 // movimientos, habilidades Surge y semillas, pantallas (Reflect, Light Screen, Aurora Veil),
-// Chilly Reception con pivote a mitad de turno y lote L1 de 47 habilidades (M1g2).
+// Chilly Reception con pivote a mitad de turno, lote L1 de 47 habilidades (M1g2) y
+// M1l-a: familia Protect/escudos con stall, Endure, Feint (breaksProtect), sustituto (PS propio,
+// bloqueo de golpes/estados, bypasssub, drenaje/retroceso con dano capeado, AfterSubDamage de
+// Rapid Spin/Mortal Spin) y hook Defog contra sustituto.
 // Sin Mega/Tera/Z/Dinamax/dobles (M1k+).
 
 #include "CcData.h"
@@ -85,6 +88,21 @@ struct BattlePokemon {
     bool swordBoostUsed = false;  // Intrepid Sword
     bool shieldBoostUsed = false; // Dauntless Shield
     bool syrupUsed = false;       // Supersweet Syrup
+    // --- M1l-a: volatiles de proteccion/sustituto (se limpian SIEMPRE al salir y al entrar; serializar en M1n-a) ---
+    int subHp = -1;               // PS restantes del sustituto (-1 = sin sustituto; al crearlo = floor(maxPS/4))
+    std::string protectKind;      // escudo activo este turno: "", "protect", "banefulbunker", "kingsshield",
+                                  // "spikyshield", "obstruct", "burningbulwark", "silktrap", "endure"
+    int stallTurns = 0;           // duracion restante de stall (0 = sin stall); decrementa al final del residual
+    int stallCounter = 0;         // contador de stall: 3, 9, 27, 81, 243, 729 (solo válido con stallTurns > 0)
+    std::string lastMoveId;       // ultimo movimiento usado (se fija tras descontar PP; se limpia al salir)
+    int activeTurns = 0;          // turnos activo (0 al entrar, ++ al final del turno; base para M1l-b)
+    // Reservado M1l-b (ya se limpia al salir/entrar y lo consultan Rapid Spin/Substitute; serializar en M1n-a):
+    bool leechSeed = false;       // volatil Leech Seed
+    int partialTrapTurns = 0;     // duracion restante de la trampa parcial (0 = sin ella)
+    std::string partialTrapMove;  // id del movimiento que aplico la trampa parcial
+    int partialTrapDivisor = 8;   // 8 (o 6 con Banda Atadura)
+    int partialTrapSourceSide = -1; // lado de la fuente
+    int partialTrapSourceTeam = -1; // indice de equipo de la fuente
     // Estado de objetos (M1h3/M1h4):
     bool focusEnergy = false;      // volatil focusenergy (Lansat Berry / Focus Energy); se pierde al cambiar
     bool gemActive = false;        // volatil gem (gema consumida): potencia el movimiento actual; se limpia al final del turno
@@ -157,6 +175,13 @@ enum class EventType {
     Weather,       // clima puesto/cambiado (text = codigo del clima, value = turnos) o terminado (text = "none")
     Terrain,       // terreno puesto/cambiado (text = "electric"/"grassy"/"psychic"/"misty", value = turnos) o terminado ("none")
     SideCondition, // trampa puesta/actualizada (value = capas), pantalla puesta (value = turnos) o eliminada (value = 0)
+    Volatile,     // volatil de Pokemon iniciado/actualizado/terminado: text = id ("protect","spikyshield",...,"endure",
+                  // "stall","substitute","partiallytrapped","leechseed"); value = duracion (1 escudos), contador de stall,
+                  // PS del sustituto al iniciar, 0 al terminar; moveId = movimiento que lo causo
+    Activate,     // activacion de un efecto defensivo: text = "protect" (cualquier escudo bloquea), "feint" (rotura
+                  // por Feint), "broken" (rotura por otros breaksProtect), "substitute" (golpe absorbido; value =
+                  // dano absorbido), "endure" (sobrevive a 1 PS); side = dueno del efecto, otherSide = atacante,
+                  // moveId = movimiento en ejecucion
 };
 
 struct Event {
@@ -219,6 +244,8 @@ public:
     int SideConditionTurnsLeft(int side, const std::string& id) const;
     // Pivote a mitad de turno: true si el bando `side` debe elegir cambio (Chilly Reception) y aun no se ha reanudado.
     bool NeedsPivotSwitch(int side) const { return pivotPending && pivotSide == side; }
+    // M1l-a: PS restantes del sustituto del activo (mismo que Get(side).subHp; -1 = sin sustituto).
+    int SubstituteHp(int side) const { return team[side][active[side]].subHp; }
     const std::vector<Event>& Events() const { return events; }
     const Event* FindEvent(EventType type) const;
 
@@ -239,6 +266,9 @@ private:
     bool ApplyStatus(int targetSide, Status st, bool quiet = false);
     bool ApplyBoosts(int targetSide, const std::map<std::string, int>& boosts, const std::string& moveId, int sourceSide);
     bool ApplyVolatileConfusion(int targetSide);
+    void ApplySubstituteDamage(int attackerSide, int targetSide, const MoveData& mv, int dmg);
+    bool RunSpinCleanup(int side, const std::string& moveId);
+    void ApplyLifeOrbRecoil(int side);
     void ApplyEndOfTurn();
     void ApplyIntimidate(int side);
     void ApplyEntryAbility(int side);  // clima/terreno de habilidad al entrar + Intimidate + entrada L1
@@ -293,7 +323,7 @@ private:
     SideConds sides[2];
     // Estado de turno compartido:
     bool pendingMove[2] = {false, false}; // al bando aun le queda su movimiento por resolver este turno (queue.willMove)
-    int turnMoveResult[2] = {0, 0};       // 0 = sin definir, 1 = exito, 2 = fallo (moveThisTurnResult)
+    int turnMoveResult[2] = {0, 0};       // 0 = sin definir, 1 = exito, 2 = fallo, 3 = NOT_FAIL (bloqueado por escudo, no fallido)
     bool actionSelfSwitch = false;        // el ultimo ResolveAction pidio autoconmutacion (Chilly Reception)
     bool pivotPending = false;            // turno pausado esperando ChooseSwitch del bando que pivota
     int pivotSide = -1;
