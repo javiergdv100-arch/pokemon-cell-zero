@@ -15,7 +15,7 @@
 
 const fs = require("node:fs");
 const path = require("node:path");
-const { spawnSync, execFileSync } = require("node:child_process");
+const { spawnSync } = require("node:child_process");
 
 const SD_VERSION = "0.11.11";
 const HERE = __dirname;
@@ -38,7 +38,12 @@ function loadShowdown() {
     fs.mkdirSync(SD_CACHE_LOCAL, { recursive: true });
     console.log("Instalando pokemon-showdown@" + SD_VERSION + " en .cache/sd ...");
     const npm = process.platform === "win32" ? "npm.cmd" : "npm";
-    execFileSync(npm, ["install", "pokemon-showdown@" + SD_VERSION, "--no-save", "--ignore-scripts", "--no-audit", "--no-fund"], { cwd: SD_CACHE_LOCAL, stdio: "inherit" });
+    const r = spawnSync(npm, ["install", "pokemon-showdown@" + SD_VERSION, "--no-save", "--ignore-scripts", "--no-audit", "--no-fund"], {
+      cwd: SD_CACHE_LOCAL,
+      stdio: "inherit",
+      shell: process.platform === "win32",
+    });
+    if (r.status !== 0) throw new Error("No se pudo instalar pokemon-showdown@" + SD_VERSION + " (código " + r.status + ")");
   }
   return require(SD_PKG);
 }
