@@ -57,6 +57,11 @@ if (pika) {
   ok(pika.weighthg === 60 && pika.weightkg === 6, `pikachu weighthg/kg = ${pika.weighthg}/${pika.weightkg}`);
   ok(S.snorlax?.weighthg === 4600 && S.mew?.weighthg === 40, `snorlax/mew weighthg = ${S.snorlax?.weighthg}/${S.mew?.weighthg}`);
 }
+// nfe (Eviolite): species que pueden evolucionar
+ok(S.pikachu?.nfe === true && S.chansey?.nfe === true && S.gastly?.nfe === true, `nfe pikachu/chansey/gastly = ${S.pikachu?.nfe}/${S.chansey?.nfe}/${S.gastly?.nfe}`);
+ok(S.pikachualola?.nfe === undefined && S.pikachucosplay?.nfe === undefined, `nfe formas de Pikachu (no propias) = ${S.pikachualola?.nfe}/${S.pikachucosplay?.nfe}`);
+ok(S.charizard?.nfe === undefined && S.gengar?.nfe === undefined && S.mew?.nfe === undefined, `nfe charizard/gengar/mew = ${S.charizard?.nfe}/${S.gengar?.nfe}/${S.mew?.nfe}`);
+ok(species.filter((s) => s.nfe === true).length === 489, `species nfe = ${species.filter((s) => s.nfe === true).length} (se esperaban 489)`);
 const cm = S.charizardmegax;
 ok(!!cm, "falta charizardmegax");
 if (cm) ok(typeof cm.nameEs === "string" && cm.nameEs.length > 0 && /Charizard/.test(cm.nameEs), `charizardmegax nameEs = ${cm.nameEs}`);

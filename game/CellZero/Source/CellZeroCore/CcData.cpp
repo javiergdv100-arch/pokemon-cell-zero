@@ -94,6 +94,7 @@ CcData LoadCcData(const std::string& dataDir) {
         if (const Json* wh = o.Find("weighthg")) s.weighthg = static_cast<int>(wh->num);
         else s.weighthg = static_cast<int>(s.weightkg * 10.0 + 0.5);
         s.gen = OptInt(o, "gen");
+        if (const Json* nf = o.Find("nfe")) s.nfe = nf->AsBool();
         s.forme = OptString(o, "forme");
         s.baseSpecies = OptString(o, "baseSpecies");
         s.isNonstandard = OptString(o, "isNonstandard");

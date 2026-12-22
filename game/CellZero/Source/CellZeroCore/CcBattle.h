@@ -1,11 +1,12 @@
 #pragma once
 
-// Motor de combate CellZeroCore (M1a-M1g): estadisticas Gen 9, tipos, dano, turnos
+// Motor de combate CellZeroCore (M1a-M1h): estadisticas Gen 9, tipos, dano, turnos
 // individuales con equipos, cambios, reemplazos, empates de velocidad, criticos con ratio,
 // estados (brn/par/psn/tox/slp/frz), confusion/flinch, multi-golpe, secondaries[],
-// potencia variable, etapas de precision/evasion, callbacks de estado de turno, efectos basicos
-// y un primer lote de habilidades (stat/dano, inmunidades, estados, entrada y curacion).
-// Sin objetos/clima/trampas/Mega/Tera/Z/Dinamax (M1h+).
+// potencia variable, etapas de precision/evasion, callbacks de estado de turno, efectos basicos,
+// primer lote de habilidades y primer lote de objetos (Restos, Vidasfera, Elegidos, Chaleco
+// Asalto, Mineral Evolucion, Banda Focus, Cinta Experto, Casco Dentado, Bayas Zidra/Ziuela).
+// Sin clima/trampas/Mega/Tera/Z/Dinamax/dobles (M1i+).
 
 #include "CcData.h"
 
@@ -50,6 +51,8 @@ struct BattlePokemon {
     bool flinch = false;   // volatil flinch (se limpia al final del turno y al cambiar)
     int timesAttacked = 0; // veces que le han acertado ataques (Rage Fist: 50 + 50 x veces, tope 350); no se reinicia al cambiar (como Showdown 0.11.11)
     std::string abilityId; // id de habilidad en minusculas ("hugepower", "levitate"...); vacio = sin habilidad
+    std::string itemId;    // id de objeto en minusculas ("leftovers", "lifeorb"...); vacio = sin objeto (se vacia al consumirse)
+    int choiceLockSlot = -1; // ranura bloqueada por objeto Choice (-1 = ninguna); se limpia al cambiar
     // Estado de turno (como Showdown):
     bool newlySwitched = false;    // ha entrado al campo este turno (Bolt Beak, Fishious Rend, Payback)
     bool hurtThisTurn = false;     // ha recibido dano este turno (Assurance)
@@ -99,6 +102,8 @@ void InitBattlePokemon(const CcData& data, BattlePokemon& p);
 double TypeEffectiveness(const CcData& data, const std::string& moveType, const std::vector<std::string>& defTypes);
 // stat efectivo: etapas primero y luego paralisis x0.5 en velocidad (como Showdown)
 int BoostedStat(const CcData& data, const BattlePokemon& p, int statIdx);
+// Velocidad efectiva: etapas + paralisis (x0.5) + Choice Scarf (x1.5) encadenados como chainModify.
+int EffectiveSpeed(const CcData& data, const BattlePokemon& p);
 // Modificador de Showdown: (value * mod4096 + 2047) / 4096 (mitad hacia abajo)
 int ModifyDamage(int value, int mod4096);
 // Dano de un golpe con critico y tirada (0..15) fijados; 0 si inmunidad de tipo.
@@ -177,6 +182,7 @@ private:
     bool ApplyVolatileConfusion(int targetSide);
     void ApplyEndOfTurn();
     void ApplyIntimidate(int side);
+    void TrySitrus(int side);
     void CheckWinner();
 
     const CcData& data;
