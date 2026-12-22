@@ -10436,6 +10436,173 @@ TEST(m1g3_abilities_b_residual_faint) {
     }
 }
 
+// ================================================================ M1g3: habilidades L2 (lote C: prioridad/precision)
+
+TEST(m1g3_abilities_c_priority_precision) {
+    CcData& d = D();
+    auto firstMover = [](const Battle& b) {
+        for (const Event& e : b.Events()) {
+            if (e.type == EventType::MoveUsed) return e.side;
+        }
+        return -1;
+    };
+    // Armor Tail / Dazzling / Queenly Majesty: bloquean Quick Attack (prioridad +1) sin RNG y gastando PP;
+    // Tackle normal pasa (Snorlax 213).
+    for (const char* ab : {"armortail", "dazzling", "queenlymajesty"}) {
+        ScriptedRng rng({0, 23, 15});
+        Battle b(d, std::vector<BattlePokemon>{Mon("mew", 50, {"quickattack", "tackle"})},
+                 std::vector<BattlePokemon>{MonAb("snorlax", 50, ab, {"splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0); b.ChooseMove(1, 0); b.Step();
+        bool blocked = false;
+        for (const Event& e : b.Events()) {
+            if (e.type == EventType::Failed && e.side == 0) blocked = true;
+        }
+        CHECK(blocked && b.Get(1).hp == 235 && b.Get(0).hp == 175);
+        b.ChooseMove(0, 1); b.ChooseMove(1, 0); b.Step();
+        CHECK(b.Get(1).hp == 213 && rng.Empty());
+    }
+    // Prankster: Thunder Wave (Estado) va antes aunque Snorlax sea mas lento; Mew se paraliza (4:3 no lo detiene).
+    {
+        ScriptedRng rng({0, 3});
+        Battle b(d, std::vector<BattlePokemon>{MonAb("snorlax", 50, "prankster", {"thunderwave"})},
+                 std::vector<BattlePokemon>{Mon("mew", 50, {"splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0); b.ChooseMove(1, 0); b.Step();
+        CHECK(firstMover(b) == 0 && b.Get(1).status == Status::Paralysis && b.Get(1).hp == 175 && rng.Empty());
+    }
+    // Prankster vs Siniestro: Umbreon es inmune a Thunder Wave potenciado por Prankster (cero llamadas RNG).
+    {
+        ScriptedRng rng({});
+        Battle b(d, std::vector<BattlePokemon>{MonAb("snorlax", 50, "prankster", {"thunderwave"})},
+                 std::vector<BattlePokemon>{Mon("umbreon", 50, {"splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0); b.ChooseMove(1, 0); b.Step();
+        CHECK(b.Get(1).status == Status::None && b.Get(1).hp == 170 && rng.Empty());
+    }
+    // Gale Wings: Aerial Ace +1 solo a PS lleno. T1 Snorlax actua primero (Mew 150); T2 Mew lo dana (213);
+    // T3 Mew Splash va antes que Aerial Ace (Mew 125).
+    {
+        ScriptedRng rng({23, 15, 0, 23, 15, 23, 15});
+        Battle b(d, std::vector<BattlePokemon>{MonAb("snorlax", 50, "galewings", {"aerialace", "splash"})},
+                 std::vector<BattlePokemon>{Mon("mew", 50, {"splash", "tackle"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0); b.ChooseMove(1, 0); b.Step();
+        CHECK(firstMover(b) == 0 && b.Get(1).hp == 150 && b.Get(0).hp == 235);
+        b.ChooseMove(0, 1); b.ChooseMove(1, 1); b.Step();
+        CHECK(b.Get(0).hp == 213);
+        b.ChooseMove(0, 0); b.ChooseMove(1, 0); b.Step();
+        CHECK(firstMover(b) == 1 && b.Get(1).hp == 125 && rng.Empty());
+    }
+    // Triage: Giga Drain (flags.heal) +3 de prioridad; Snorlax lento actua antes que Mew (Mew 154).
+    {
+        ScriptedRng rng({0, 23, 15});
+        Battle b(d, std::vector<BattlePokemon>{MonAb("snorlax", 50, "triage", {"gigadrain"})},
+                 std::vector<BattlePokemon>{Mon("mew", 50, {"splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0); b.ChooseMove(1, 0); b.Step();
+        CHECK(firstMover(b) == 0 && b.Get(1).hp == 154 && rng.Empty());
+    }
+    // Quick Draw: +0.1 fraccional con Random(10)<3 en movimientos no Estado, antes de la precision (raw 2 actua
+    // primero; raw 3 despues de Mew); no tira con Estado; con ambos Quick Draw el orden de tiradas es p1 -> p2.
+    {
+        ScriptedRng rng1({2, 0, 23, 15});
+        Battle b1(d, std::vector<BattlePokemon>{MonAb("snorlax", 50, "quickdraw", {"tackle"})},
+                  std::vector<BattlePokemon>{Mon("mew", 50, {"splash"})}, rng1);
+        b1.Start();
+        b1.ChooseMove(0, 0); b1.ChooseMove(1, 0); b1.Step();
+        CHECK(firstMover(b1) == 0 && b1.Get(1).hp == 150 && rng1.Empty());
+        ScriptedRng rng2({3, 0, 23, 15});
+        Battle b2(d, std::vector<BattlePokemon>{MonAb("snorlax", 50, "quickdraw", {"tackle"})},
+                  std::vector<BattlePokemon>{Mon("mew", 50, {"splash"})}, rng2);
+        b2.Start();
+        b2.ChooseMove(0, 0); b2.ChooseMove(1, 0); b2.Step();
+        CHECK(firstMover(b2) == 1 && b2.Get(1).hp == 150 && rng2.Empty());
+        ScriptedRng rng3({});
+        Battle b3(d, std::vector<BattlePokemon>{MonAb("snorlax", 50, "quickdraw", {"splash"})},
+                  std::vector<BattlePokemon>{Mon("mew", 50, {"splash"})}, rng3);
+        b3.Start();
+        b3.ChooseMove(0, 0); b3.ChooseMove(1, 0); b3.Step();
+        CHECK(rng3.Empty());
+        ScriptedRng rng4({2, 2, 0, 23, 15, 0, 23, 15});
+        Battle b4(d, std::vector<BattlePokemon>{MonAb("snorlax", 50, "quickdraw", {"tackle"})},
+                  std::vector<BattlePokemon>{MonAb("mew", 50, "quickdraw", {"tackle"})}, rng4);
+        b4.Start();
+        b4.ChooseMove(0, 0); b4.ChooseMove(1, 0); b4.Step();
+        CHECK(b4.Get(0).hp == 213 && b4.Get(1).hp == 150 && rng4.Empty());
+    }
+    // Stall: -0.1 fraccional; Snorlax (mas lento) Tackle va antes que Mew (Mew 150, Snorlax 213).
+    {
+        ScriptedRng rng({0, 23, 15, 0, 23, 15});
+        Battle b(d, std::vector<BattlePokemon>{MonAb("mew", 50, "stall", {"tackle"})},
+                 std::vector<BattlePokemon>{Mon("snorlax", 50, {"tackle"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0); b.ChooseMove(1, 0); b.Step();
+        CHECK(firstMover(b) == 1 && b.Get(0).hp == 150 && b.Get(1).hp == 213 && rng.Empty());
+    }
+    // Tangled Feet: confuso -> precision rival x0.5 (Hypnosis 60 -> 30; raw 29 duerme con 2:5=0; raw 30 falla y
+    // la confusion termina por duracion 2).
+    {
+        ScriptedRng rng({0, 0, 99, 29, 0});
+        Battle b(d, std::vector<BattlePokemon>{Mon("mew", 50, {"confuseray", "hypnosis"})},
+                 std::vector<BattlePokemon>{MonAb("snorlax", 50, "tangledfeet", {"splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0); b.ChooseMove(1, 0); b.Step();
+        CHECK(b.Get(1).confused && b.Get(1).hp == 235);
+        b.ChooseMove(0, 1); b.ChooseMove(1, 0); b.Step();
+        CHECK(b.Get(1).status == Status::Sleep && rng.Empty());
+        ScriptedRng rng2({0, 0, 99, 30});
+        Battle b2(d, std::vector<BattlePokemon>{Mon("mew", 50, {"confuseray", "hypnosis"})},
+                  std::vector<BattlePokemon>{MonAb("snorlax", 50, "tangledfeet", {"splash"})}, rng2);
+        b2.Start();
+        b2.ChooseMove(0, 0); b2.ChooseMove(1, 0); b2.Step();
+        b2.ChooseMove(0, 1); b2.ChooseMove(1, 0); b2.Step();
+        CHECK(b2.Get(1).status == Status::None && !b2.Get(1).confused && rng2.Empty());
+    }
+    // Wonder Skin: Thunder Wave (Estado, 90) usa precision 50: raw 49 paraliza, raw 50 falla.
+    {
+        ScriptedRng rng1({49});
+        Battle b1(d, std::vector<BattlePokemon>{Mon("snorlax", 50, {"thunderwave"})},
+                  std::vector<BattlePokemon>{MonAb("mew", 50, "wonderskin", {"splash"})}, rng1);
+        b1.Start();
+        b1.ChooseMove(0, 0); b1.ChooseMove(1, 0); b1.Step();
+        CHECK(b1.Get(1).status == Status::Paralysis && rng1.Empty());
+        ScriptedRng rng2({50});
+        Battle b2(d, std::vector<BattlePokemon>{Mon("snorlax", 50, {"thunderwave"})},
+                  std::vector<BattlePokemon>{MonAb("mew", 50, "wonderskin", {"splash"})}, rng2);
+        b2.Start();
+        b2.ChooseMove(0, 0); b2.ChooseMove(1, 0); b2.Step();
+        CHECK(b2.Get(1).status == Status::None && rng2.Empty());
+    }
+    // No Guard: Inferno (50) acierta sin tirada de precision y quema (Mew 137 tras residual); Hypnosis reciproca
+    // contra un objetivo No Guard acierta sin tirada (solo Random(2,5) de duracion).
+    {
+        ScriptedRng rng({23, 15, 0});
+        Battle b(d, std::vector<BattlePokemon>{MonAb("snorlax", 50, "noguard", {"inferno"})},
+                 std::vector<BattlePokemon>{Mon("mew", 50, {"splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0); b.ChooseMove(1, 0); b.Step();
+        CHECK(b.Get(1).status == Status::Burn && b.Get(1).hp == 137 && b.Get(0).hp == 235 && rng.Empty());
+        ScriptedRng rng2({0});
+        Battle b2(d, std::vector<BattlePokemon>{Mon("mew", 50, {"hypnosis"})},
+                  std::vector<BattlePokemon>{MonAb("snorlax", 50, "noguard", {"splash"})}, rng2);
+        b2.Start();
+        b2.ChooseMove(0, 0); b2.ChooseMove(1, 0); b2.Step();
+        CHECK(b2.Get(1).status == Status::Sleep && rng2.Empty());
+    }
+    // Gorilla Tactics: Atk x1.5 (Tackle 37 -> Mew 138 vs base 25 -> 150) y bloqueo de la ranura como Choice.
+    {
+        ScriptedRng rng({0, 23, 15});
+        Battle b(d, std::vector<BattlePokemon>{MonAb("snorlax", 50, "gorillatactics", {"tackle", "splash"})},
+                 std::vector<BattlePokemon>{Mon("mew", 50, {"splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0); b.ChooseMove(1, 0); b.Step();
+        CHECK(b.Get(1).hp == 138 && rng.Empty());
+        b.ChooseMove(0, 1); b.ChooseMove(1, 0);
+        CHECK(!b.BothChosen());
+    }
+}
+
 int main(int argc, char** argv) {
     if (argc < 2) {
         std::printf("Uso: CellZeroCoreTests <ruta a game/CellZero/Data>\n");

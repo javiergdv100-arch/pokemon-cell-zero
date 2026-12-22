@@ -299,10 +299,14 @@ bool IsGroundedMon(const CcData& data, const BattlePokemon& p) {
     return true;
 }
 
-// Prioridad efectiva del movimiento (Grassy Glide +1 en Grassy Terrain con usuario grounded).
+// Prioridad efectiva del movimiento: dato + Grassy Glide (+1 en Grassy Terrain con usuario grounded) + ModifyPriority
+// de Showdown (Prankster +1 a Estado, Gale Wings +1 a Volador a PS lleno, Triage +3 a flags.heal). Sin fraccional.
 int MovePriority(const CcData& data, const MoveData& mv, const BattlePokemon& user, Terrain terrain) {
     int p = mv.priority;
     if (mv.id == "grassyglide" && terrain == Terrain::Grassy && IsGroundedMon(data, user)) p += 1;
+    if (user.abilityId == "prankster" && mv.category == "Status") p += 1;
+    if (user.abilityId == "galewings" && mv.type == "flying" && user.hp == user.stats[StatHp]) p += 1;
+    if (user.abilityId == "triage" && mv.heal) p += 3;
     return p;
 }
 
@@ -2683,6 +2687,21 @@ void Battle::ResolveAction(int side, int idx) {
     used.moveId = mv.id;
     Emit(used);
 
+    // Armor Tail / Dazzling / Queenly Majesty (onFoeTryMove): bloquean movimientos de prioridad efectiva > 0 del
+    // rival que apuntan al portador (tras descontar PP; sin RNG del movimiento bloqueado; no afecta a foeSide/self).
+    if (OnTryHitTargetsFoe(mv.target) &&
+        (def.abilityId == "armortail" || def.abilityId == "dazzling" || def.abilityId == "queenlymajesty") &&
+        MovePriority(data, mv, att, terrain) > 0) {
+        Event e;
+        e.type = EventType::Failed;
+        e.side = side;
+        e.otherSide = foe;
+        e.moveId = mv.id;
+        e.text = def.abilityId;
+        Emit(e);
+        return;
+    }
+
     const SpeciesData& defSp = data.Species(def.speciesId);
 
     // onTry de Showdown (antes de TryHit/inmunidades/precision, sin tiradas):
@@ -2824,6 +2843,20 @@ void Battle::ResolveAction(int side, int idx) {
         e.otherSide = foe;
         e.moveId = mv.id;
         e.text = "itemimmune";
+        Emit(e);
+        return;
+    }
+
+    // Prankster vs Siniestro (hitStepTryImmunity de Showdown, despues de TryHit/polvo y antes de la inmunidad de
+    // tipo y la precision): un movimiento de Estado potenciado por Prankster es inmune contra un rival Siniestro.
+    if (OnTryHitTargetsFoe(mv.target) && att.abilityId == "prankster" && mv.category == "Status" &&
+        SpeciesHasType(data, def, "dark")) {
+        Event e;
+        e.type = EventType::Failed;
+        e.side = side;
+        e.otherSide = foe;
+        e.moveId = mv.id;
+        e.text = "pranksterimmune";
         Emit(e);
         return;
     }
@@ -4348,26 +4381,35 @@ void Battle::Step() {
     pendingMove[0] = pendingMove[1] = false;
     turnMoveResult[0] = turnMoveResult[1] = 0;
 
-    // FractionalPriority de Showdown (al construir la cola del turno, antes de cambios y movimientos): Quick Claw
-    // (Random(5)==0 -> +0.1) y Custap Berry (hp <= maxPS/4: se come y +0.1) se evaluan para CUALQUIER movimiento
-    // (el handler recibe priority 0, tambien con prioridad +1); Lagging Tail / Full Incense dan -0.1 sin RNG.
+    // FractionalPriority de Showdown (al construir la cola del turno, antes de cambios y movimientos), en orden de
+    // prioridad de handlers: Stall (-0.1, prio 0) y Lagging Tail/Full Incense (-0.1, prio 0) -> Quick Draw (+0.1 con
+    // Random(10)<3 en movimientos no Estado, prio -1) -> Quick Claw (Random(5)==0 si la prioridad actual <= 0,
+    // prio -2) y Custap Berry (hp <= maxPS/4, se come y +0.1 si la prioridad actual <= 0; Unnerve lo bloquea).
+    // Cada handler sustituye el valor fraccional (no se suman). Klutz anula los objetos (sin tiradas).
     int frac[2] = {0, 0}; // decimas de prioridad (+1 = +0.1, -1 = -0.1)
     for (int s = 0; s < 2; ++s) {
         if (c[s].kind != ChoiceKind::Move || !IsValidMoveChoice(s, c[s].index)) continue;
         BattlePokemon& p = team[s][active[s]];
         if (p.fainted) continue;
-        if (!ItemActive(p)) continue; // Klutz: sin handlers de objeto (ni tiradas)
-        if (p.itemId == "quickclaw") {
-            if (rng.Random(5) == 0) frac[s] += 1;
-        } else if (p.itemId == "custapberry") {
-            if (p.hp <= p.stats[StatHp] / 4 && !OpponentUnnerve(s)) {
-                p.itemId.clear();
-                if (p.abilityId == "unburden") p.unburdenActive = true;
-                frac[s] += 1;
-            }
-        } else if (p.itemId == "laggingtail" || p.itemId == "fullincense") {
-            frac[s] -= 1;
+        int f = 0;
+        if (p.abilityId == "stall") f = -1;
+        if (ItemActive(p) && (p.itemId == "laggingtail" || p.itemId == "fullincense")) f = -1;
+        if (p.abilityId == "quickdraw") {
+            const MoveData& mvd = data.Move(p.moveIds[c[s].index]);
+            if (mvd.category != "Status" && rng.Random(10) < 3) f = 1;
         }
+        if (ItemActive(p)) {
+            if (p.itemId == "quickclaw") {
+                if (f <= 0 && rng.Random(5) == 0) f = 1;
+            } else if (p.itemId == "custapberry") {
+                if (f <= 0 && p.hp <= p.stats[StatHp] / 4 && !OpponentUnnerve(s)) {
+                    p.itemId.clear();
+                    if (p.abilityId == "unburden") p.unburdenActive = true;
+                    f = 1;
+                }
+            }
+        }
+        frac[s] = f;
     }
 
     // --- Fase 1: cambios voluntarios (siempre antes que los movimientos) ---
