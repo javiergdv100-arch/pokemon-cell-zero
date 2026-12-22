@@ -168,11 +168,14 @@ de `ApplyEntryHazards`. `ApplyEndOfTurn` resuelve Wish en orden residual 4. `Eve
     Wish conservan el resultado del movimiento llamado (`called=true`; Explosion `always` debilita antes del daño,
     Final Gambit `ifHit` deja `Winner() == -1` en KO mutuo, divergencia conocida; Memento sigue sin modelar `ifHit`);
     `MoveData.selfdestruct` se normaliza a minúsculas (`always`/`ifhit`) como M1l-d. `CcBattleSerialization.cpp`
-    añade por lado `slotConditions` (`wish{active,heal,startingTurn,wisher}`, `healingWish`, `lunarDance`; opcionales
-    con default vacío, validados rango/coherencia; Wish inactivo canónico al consumirse) y conserva el estado de sueño
-    (`status`/`statusCounter`); test `save_roundtrip_m1lc_sleep_and_slots`.
-- **Pruebas:** **182 tests, 10.981 comprobaciones, 0 fallos** (167 de main con be5ea74/M1l-d/M1n-a + 15 M1l-c: 10
-  de la slice + 3 de integración con M1l-a/M1l-b/M1k + 1 de integración con M1l-d + 1 de serialización):
+    combina el inventario de main (12 campos M1l-d por Pokémon, `partyOrder[2]`, `ohko`/`selfdestruct` de
+    `ActiveMove`) con `slotConditions` por lado (`wish{active,heal,startingTurn,wisher}`, `healingWish`,
+    `lunarDance`; opcionales con default vacío, validados rango/coherencia; Wish inactivo canónico al consumirse) y
+    conserva el estado de sueño (`status`/`statusCounter`); tests `save_roundtrip_m1lc_sleep_and_slots` y
+    `save_roundtrip_m1l_d_state`.
+- **Pruebas:** **183 tests, 11.083 comprobaciones, 0 fallos** (168 de main con be5ea74/M1l-d/M1n-a y su revisión
+  1648898, incluido `save_roundtrip_m1l_d_state` + 15 M1l-c: 10 de la slice + 3 de integración con M1l-a/M1l-b/M1k + 1
+  de integración con M1l-d + 1 de serialización):
   `m1lc_data_fields`, `rest_cycle_and_rng`, `sleep_talk_selection_and_calls`,
   `snore_and_dream_eater`, `painsplit_clamps`, `bellydrum_edges`, `haze_clearsmog`,
   `healbell_aromatherapy_party`, `wish_slot_timing`, `healingwish_lunardance_before_hazards`,
@@ -207,8 +210,10 @@ de `ApplyEntryHazards`. `ApplyEndOfTurn` resuelve Wish en orden residual 4. `Eve
   roundtrip OK (94 comprobaciones Serialize/Restore).
 - **Commits:** `6cd08d2` (datos M1l-c), `c9bf194` (motor + tests + sonda), `381f870` (README + plan), `35c137b`
   (primer merge de main con M1g2/M1h2–M1h5/M1n-c/M1l-a/M1k), `b9c8871` (merge de main con M1l-b y fixes de objetos
-  b9b5e38), y merge final de main `4887011` (M1l-d + M1n-a + revisión M1l-a be5ea74) con serialización, tests,
-  sonda y documentación actualizados.
+  b9b5e38), `9b186f4` (merge de main `4887011`: M1l-d + M1n-a + revisión M1l-a be5ea74) y merge final de main
+  `1648898` (revisión M1n-a: 12 campos M1l-d, `partyOrder`, `ohko`/`selfdestruct` en ActiveMove) combinando
+  `slotConditions` con el inventario de serialización, tests y README actualizados (183 tests / 11.083 comprobaciones /
+  921 escenarios; el inventario queda en 91 campos por Pokémon + `partyOrder` + `slotConditions` por lado).
 - **Pendiente / limitaciones (documentadas en README):** Stockpile/Spit Up/Swallow ya están en M1l-d e integrados;
   quedan Memento (`ifHit`) y Bide (L3) sin modelar, Contrary/Simple no modeladas en Belly Drum, PP Ups (Lunar Dance
   restaura al PP base del motor), el quirk de Wish en el turno 255 se replica con `turnCount % 256`, Rest con Sweet
