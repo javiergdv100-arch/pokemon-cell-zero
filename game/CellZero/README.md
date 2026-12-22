@@ -58,14 +58,14 @@ en el otro monitor, usar el script o moverla cuando ya esté colocada.
 - `../../game/tools/launch_test_arena.ps1` — lanzador de la arena (opcionalmente en el monitor 2 o
   con captura).
 
-## CellZeroCore (M1a–M1j — C++ puro, sin Unreal)
+## CellZeroCore (M1a–M1g2 — C++ puro, sin Unreal)
 
 `game/CellZero/Source/CellZeroCore/` es el núcleo de reglas en C++20 estándar (sin headers de UE):
 `CcJson` (parser JSON mínimo), `CcData` (carga `Data/*.json`), `CcBattle` (estadísticas Gen 9, tipos,
 daño y combates individuales con equipos y cambios; RNG inyectable y eventos).
 
 ```powershell
-# Compilar y pasar los tests (84 tests, 1.631 comprobaciones; usa MSVC via vcvars64)
+# Compilar y pasar los tests (94 tests, 5.151 comprobaciones; usa MSVC via vcvars64)
 .\game\tools\core_tests\build.ps1
 
 # Sonda de paridad con Showdown real (RNG guionizado): saca los números dorados
@@ -274,6 +274,42 @@ node game\tools\parity\probe.cjs
     movimientos rivales pendientes y cierra el turno (residual incluido, sin gastar tiradas de más ni contar
     otro turno); sin banca no pide cambio y falla si la nieve ya estaba activa (Stomping Tantrum siguiente
     dobla).
+  - **habilidades L1 (M1g2, 47 habilidades de la matriz):** lote L1 completo de
+    `docs/superpowers/specs/2026-12-22-m1-matrix-habilidades.md` (27 de daño/stats, 10 de
+    inmunidades/estados, 6 de precisión/crítico y 4 de entrada/velocidad). `MoveData` carga los flags
+    `bullet`, `sound`, `punch`, `bite`, `pulse`, `slicing` y `powder` (validados en `check_data.mjs`).
+    `CalcDamage` ordena los modificadores como Showdown: Hustle hace `modify(Atk, 1,5)` directo y el resto
+    de `ModifyAtk/SpA` se encadena por prioridad/velocidad (habilidad del atacante, `onSourceModifyAtk/SpA`
+    del defensor —Thick Fat/Heatproof/Purifying Salt prioridad 6 en físico y 5 en especial, Water Bubble
+    Fuego prioridad 5— y objeto Choice prioridad 1); clima ×1,5 y después Fur Coat/Marvel Scale (prioridad
+    6) → Eviolite (2) → Chaleco Asalto (1); `BasePower` Technician 30 → Iron Fist 23 → Steely Spirit 22 →
+    Tough Claws/Sand Force 21 → Sharpness/Strong Jaw/Mega Launcher/Flare Boost/Toxic Boost 19 → Dry Skin 17
+    → terreno 6 → `onBasePower` del movimiento 0; `ModifyDamage` con Prism Armor, Ice Scales, Tinted Lens ×2
+    a poco eficaz, Neuroforce ×5120/4096 a supereficaz y Sniper ×1,5 en crítico. Daño/stats:
+    `blaze`/`torrent`/`overgrow`/`swarm` ×1,5 con PS ≤ maxPS/3 y movimiento del tipo; `defeatist` Atk/SpA
+    ×0,5 con PS ≤ maxPS/2; `dragonsmaw` (Dragón), `rockypayload` (Roca), `steelworker` (Acero),
+    `steelyspirit` (Acero en potencia ×1,5), `transistor` (Eléctrico ×5325/4096), `waterbubble` (Agua ×2 en
+    Atk/SpA, Fuego recibido ×0,5 e inmune a quemadura), `heatproof` (Fuego recibido ×0,5 y quemadura residual
+    /2), `purifyingsalt` (Fantasma recibido ×0,5 e inmune a estados primarios), `hustle` (Atk ×1,5 directo y
+    precisión de movimientos físicos ×3277/4096), `furcoat` (Def ×2), `marvelscale` (Def ×1,5 con estado),
+    `flareboost` (especial ×1,5 quemado), `toxicboost` (físico ×1,5 con psn/tox),
+    `ironfist`/`sharpness`/`strongjaw`/`megalauncher` (×1,5 a puñetazo/corte/mordisco/pulso), `sniper`,
+    `tintedlens`, `neuroforce`, `prismarmor`, `icescales` y `skilllink` (multi-golpe al máximo sin
+    `Random(20)` y sin `multiaccuracy`). `ModifyAccuracy`: Sand Veil/Snow Cloak (prioridad 0) → Hustle
+    físico/Compound Eyes (5325)/Victory Star (4506) del atacante (prioridad −1), encadenados;
+    `compoundeyes` 60→78 y `victorystar` 60→66. Crítico: `superluck` critRatio +1 (`Random(8)`),
+    `merciless` critRatio 5 (tope 4, `Random(1)`) contra psn/tox, `battlearmor`/`shellarmor` consumen la
+    tirada y anulan el crítico (sin evento `Crit`). Inmunidades `onTryHit` antes de tipo/precisión:
+    `bulletproof` (bullet), `soundproof` (sound), `wellbakedbody` (Fuego + Def +2); inmunidad natural a polvo
+    (`powder`) de tipo Planta antes de la tirada de precisión. Estados (`ApplyStatus`): `sweetveil` bloquea
+    slp, `pastelveil` psn/tox (y cura al entrar/cambiar en `RunUpdateCures`), `purifyingsalt` todos los
+    primarios (no confusión), `thermalexchange`/`waterbubble` brn (curan en Update); `thermalexchange` da
+    Atk +1 al recibir daño de Fuego; `earlybird` resta 2 al contador de sueño; `innerfocus` bloquea flinch
+    tras consumir la tirada del secundario; `regenerator` cura `floor(maxPS/3)` al salir. Entrada/velocidad:
+    `intrepidsword` (+1 Atk), `dauntlessshield` (+1 Def) y `supersweetsyrup` (Evasión −1 al rival) una vez
+    por batalla por Pokémon (`swordBoostUsed`/`shieldBoostUsed`/`syrupUsed` persistentes a cambios);
+    `speedboost` +1 Vel en residual 28/2 (respeta `activeTurns`: no sube en el turno en que entra por
+    cambio voluntario).
 - **Paridad:** los números de daño/turno de los tests salen de `probe.cjs` ejecutando Showdown
   `0.11.11` real con cola de tiradas guionizada (p. ej. Pikachu L50 Trueno→Blastoise L50: 60 con roll
   15, 72 con roll 0, 90 crítico; Surf→Pikachu 76/91; Tackle de Snorlax quemado 15 vs 31; Mew Aerial
@@ -389,13 +425,35 @@ node game\tools\parity\probe.cjs
   Slowbro (152) y luego Chilly pausa, Pikachu entra (110); con SR Pikachu entra 110→97 y Tackle lo deja a
   46; Icy Rock da 8 turnos y Snow Warning al entrar con la misma nieve no reinicia (termina T8); con nieve
   ya activa y banca autoconmuta igual; sin banca pone nieve y no pide cambio (Stomping 201), y con nieve ya
-  activa falla (Stomping siguiente 133)). 48 escenarios `m1j_*` en total (316 en la sonda).
+  activa falla (Stomping siguiente 133)). 48 escenarios `m1j_*` en total. Habilidades L1 (M1g2): Hustle Tackle
+  37 vs base 25 (Cinta Elegida 55) y Body Slam 100→80 (raw 79 acierta y hace 78, 80 falla); Fur Coat 11 vs
+  19; Marvel Scale 15 vs 22; Ice Scales 24 vs 48; Transistor 41; Dragon's Maw/Steelworker/Steely Spirit/
+  Sharpness/Strong Jaw 64; Rocky Payload 60; Water Bubble Agua 42 vs 22, Fuego recibido 17 y quemadura
+  inmune; Heatproof 17 y residual de quemadura 7 (235→228); Purifying Salt Fantasma 15 (Blastoise 139),
+  inmune a Toxic y confusión permitida; Flare Boost Ember 22 vs 15; Toxic Boost Tackle 37 vs 25; Tinted Lens
+  8 vs 4; Neuroforce 100 vs 80; Prism Armor 60; Sniper crítico 58 vs 39; Defeatist 19 vs 37; Blaze/Torrent/
+  Overgrow 36 vs 25 y Swarm 100; Iron Fist 96; Mega Launcher 84; Skill Link Bullet Seed 5×14 = 70 y
+  Population Bomb 10×11 = 110; Bulletproof/Soundproof/Well-Baked Body sin tiradas (Well-Baked Body sube
+  Def +2 y Tackle hace 11) y polvo natural de Planta sin tiradas; Thermal Exchange inmune a quemadura y +1
+  Atk tras Flamethrower (32); Sweet Veil bloquea Spore y Pastel Veil Toxic (luego WoW quema, 221); Regenerator
+  cura 78 al salir (107→185); Early Bird con sueño 2 despierta en T2; Inner Focus evita el flinch de Fake Out
+  (consumiendo el `100`); Battle/Shell Armor 25 vs crítico 39 con `Random(24)` consumido; Super Luck
+  `Random(8)` 0/1 (39/25); Merciless crítico contra tox (160); Compound Eyes 77/78 y Victory Star 65/66;
+  Intrepid Sword/Dauntless Shield +1 una vez por batalla; Supersweet Syrup Evasión −1 una vez; Speed Boost
+  +1/+2 y sin subir en el turno de cambio voluntario. 77 escenarios `m1g2_*` en total (393 en la sonda;
+  `m1g2_pastelveil` incluye los dos shuffles 0-2 de Showdown por tener `onSetStatus` y `onAllySetStatus` en
+  el mismo portador, que el motor no consume).
 - **Aún fuera (M1k+):** resto de movimientos con autoconmutación (U-turn, Volt Switch, Flip Turn, Baton Pass,
   Parting Shot, Shed Tail, Teleport, Revival Blessing) y `selfdestruct: "always"` de Misty Explosion/Explosion/
   Self-Destruct (el usuario no cae), resto de `sideCondition` (Tailwind, Safeguard, Mist, Quick/Wide Guard…),
   resto de objetos (Globo Helio, Utility Umbrella, cintas/pañuelos de tipo, bayas de stats, hierbas, etc.)
-  y de habilidades (Flash Fire, contacto como Static/Flame Body/Rough Skin, Clear Body, Contrary, Unaware,
-  Mold Breaker, Cloud Nine/Air Lock, Overcoat, Protosynthesis/Quark Drive, Surge Surfer, Sand Spit…),
+  y resto de habilidades de los lotes L2/L3/X de la matriz (entre ellas Flash Fire, Wind Rider, contacto como
+  Static/Flame Body/Rough Skin/Poison Point, Sheer Force/Serene Grace/Stench/Shield Dust, Clear Body/White
+  Smoke/Contrary/Simple/Defiant/Competitive/Unaware, Mold Breaker/Neutralizing Gas, Cloud Nine/Air Lock,
+  Overcoat, Good as Gold, Protosynthesis/Quark Drive, Surge Surfer, Sand Spit, Download, etc.). La inmunidad natural a polvo de M1g2 cubre solo al tipo Planta (Overcoat es L2); los `onUpdate` de
+  Water Bubble/Thermal Exchange/Pastel Veil se ejecutan en `RunUpdateCures` (entrada/cambios y residual);
+  Speed Boost usa `newlySwitched` como sustituto de `activeTurns`; Well-Baked Body emite `Failed
+  abilityimmune` también cuando el boost de Def falla a +6 (cosmético).
   Mega/Tera/Z/Dinamax, crítico que ignora boosts, STAB Tera, **dobles y triples**, y el envoltorio
   Unreal (módulo `CellZeroCore` + tests de automatización). En v0 aún no se calculan: callbacks
   multi-turno o de campo (Fury Cutter, Rollout,
@@ -432,8 +490,10 @@ node game/tools/build_data/check_data.mjs
   `nfe: true` en las 489 que pueden evolucionar, para Mineral Evolución),
   **951 movimientos** (con `sideCondition` en las 15 trampas/pantallas, `weather` en los 6 movimientos de
   clima, `terrain` en los 4 de terreno, `selfSwitch` en 9 y `breaksScreens` en Brick Break/Psychic Fangs/
-  Raging Bull; el motor modela las 4 trampas, las 3 pantallas, los 5 climas, los 4 terrenos y Chilly
-  Reception), **317 habilidades**,
+  Raging Bull; `flags` incluye `contact` (277), `bullet` (26), `sound` (33), `punch` (24), `bite` (10),
+  `pulse` (7), `slicing` (26) y `powder` (8), cargados en `MoveData` para M1g2 y validados en `check_data`;
+  el motor modela las 4 trampas, las 3 pantallas, los 5 climas, los 4 terrenos y Chilly Reception),
+  **317 habilidades**,
   **25 naturalezas**, **581 objetos**, **1.152 learnsets**.
 - Nombres EN + ES en todo; `meta.json` lleva `esFallbacks`: 0 especies base sin ES, 47 formas
   compuestas (base + forma), 33 movimientos G-Max sin nombre ES en PokeAPI (se quedan en EN),

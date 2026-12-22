@@ -93,4 +93,67 @@ Syrup con flags persistentes por batalla. `Skill Link` se resuelve antes del nº
 
 ## As-built
 
-(pendiente: se completa al cerrar la slice)
+- **Alcance:** las 47 habilidades L1 de la matriz implementadas (ninguna omitida): 27 A (`blaze`,
+  `defeatist`, `dragonsmaw`, `flareboost`, `furcoat`, `heatproof`, `hustle`, `icescales`, `ironfist`,
+  `marvelscale`, `megalauncher`, `neuroforce`, `overgrow`, `prismarmor`, `rockypayload`, `sharpness`,
+  `skilllink`, `sniper`, `steelworker`, `steelyspirit`, `strongjaw`, `swarm`, `tintedlens`, `torrent`,
+  `toxicboost`, `transistor`, `waterbubble`), 10 B (`bulletproof`, `earlybird`, `innerfocus`, `pastelveil`,
+  `purifyingsalt`, `regenerator`, `soundproof`, `sweetveil`, `thermalexchange`, `wellbakedbody`), 6 C
+  (`battlearmor`, `compoundeyes`, `merciless`, `shellarmor`, `superluck`, `victorystar`) y 4 D
+  (`dauntlessshield`, `intrepidsword`, `speedboost`, `supersweetsyrup`).
+- **Datos:** `build_data.mjs` ya exportaba `flags` completos en `moves.json`, así que no se modificó ni
+  hizo falta regenerar JSON; `CcData` parsea `bullet`, `sound`, `punch`, `bite`, `pulse`, `slicing`,
+  `powder` a `MoveData`; `check_data.mjs` valida los counts exactos (26/33/24/10/7/26/8), la lista de
+  `pulse` y movimientos de referencia.
+- **Motor:** `BattlePokemon` gana `swordBoostUsed`, `shieldBoostUsed`, `syrupUsed` (persistentes a
+  cambios); `CalcDamage` reordena `ModifyAtk/SpA` por prioridad/velocidad con Hustle directo, `Def/SpD`
+  (clima → Fur Coat/Marvel Scale → Eviolite → Chaleco), `BasePower` (Technician 30 → Iron Fist 23 → Steely
+  Spirit 22 → Tough Claws/Sand Force 21 → Sharpness/Strong Jaw/Mega Launcher/Flare/Toxic Boost 19 → Dry
+  Skin 17 → terreno 6 → movimiento 0) y `ModifyDamage` (Prism Armor, Ice Scales, Tinted Lens, Neuroforce,
+  Sniper); `AccuracyAbilityModify` encadena Sand Veil/Snow Cloak → Hustle físico/Compound Eyes/Victory
+  Star; crítico con ModifyCritRatio (Super Luck, Merciless) y Battle/Shell Armor tras la tirada;
+  `ResolveAction`: Early Bird resta 2 al sueño, `onTryHit` de Bulletproof/Soundproof/Well-Baked Body,
+  inmunidad natural a polvo de Planta antes de precisión, Skill Link (hits=max, sin multiaccuracy),
+  Thermal Exchange +1 Atk tras daño Fuego (también en daño fijo), flinch bloqueado por Inner Focus tras
+  consumir la tirada; `ApplyStatus` amplía inmunidades (Sweet Veil, Pastel Veil, Purifying Salt, Thermal
+  Exchange, Water Bubble); `ApplyEndOfTurn` divide la quemadura de Heatproof y añade Speed Boost en
+  residual 28/2 (omitiéndolo si `newlySwitched`, es decir, `activeTurns == 0` en el turno de cambio
+  voluntario); `SwitchIn` cura Regenerator 1/3 al salir; `RunUpdateCures` cura psn/tox de Pastel Veil y
+  quemadura de Water Bubble/Thermal Exchange (Start, cambios, reemplazos, pivot, residual);
+  `ApplyEntryAbility` añade Intrepid Sword, Dauntless Shield y Supersweet Syrup.
+- **Pruebas:** 94 tests, 5.151 comprobaciones, 0 fallos; 5 tests nuevos M1g2
+  (`m1g2_abilities_a_damage_mods`, `m1g2_abilities_b_immunities_status`, `m1g2_abilities_c_crit_accuracy`,
+  `m1g2_abilities_d_entry_speed`, `m1g2_abilities_data_flags`); los 89 previos siguen verdes. Incluye
+  comprobaciones directas de umbrales con `CalcDamage` (Blaze ≤ maxPS/3, Defeatist ≤ maxPS/2 en Atk y SpA,
+  Water Bubble Atk/SpA) y de cura de Pastel Veil al entrar y por `onAnySwitchIn`.
+- **Sonda:** 77 escenarios `m1g2_*` nuevos (393 en total); ejecución completa OK y sin `queueLeft` en los
+  `m1g2_*` (los 4 `queueLeft` preexistentes de `howl_allies`, `bullet_seed`, `double_iron_bash_ko` y
+  `bullet_seed_ko` no se tocaron). Sin empates de velocidad entre activos; `m1g2_pastelveil` incluye los
+  dos shuffles `0-2` que Showdown consume por tener `onSetStatus` y `onAllySetStatus` en el mismo portador
+  (el test C++ usa solo la tirada de precisión). `m1g2_speedboost_switch` verifica que el cambio voluntario
+  no sube Vel en el residual de ese turno.
+- **Decisiones verificadas en fuente/sonda:**
+  - Hustle es `modify` directo antes de la cadena: Hustle + Cinta Elegida da 55 de daño (Tackle de Snorlax
+    a Blastoise), no 56/57.
+  - Hustle/Compound Eyes/Victory Star van después de Sand Veil/Snow Cloak en `ModifyAccuracy` (prioridades
+    0 vs −1); Body Slam 100→80 (79/80), Hypnosis 60→78 (77/78) y 60→66 (65/66).
+  - Battle Armor/Shell Armor consumen `Random(24)` (raw 0) y anulan el crítico; Super Luck consume
+    `Random(8)` (0 critica / 1 no); Merciless contra tox consume `Random(1)` y critica.
+  - Well-Baked Body sube Def +2 aun siendo inmune (Tackle posterior 22→11); Bulletproof/Soundproof/Well-
+    Baked Body y la inmunidad natural a polvo de Planta no consumen tirada de precisión.
+  - Purifying Salt no bloquea confusión; Sweet Veil solo slp; Pastel Veil solo psn/tox (permite WoW);
+    Thermal Exchange/Water Bubble bloquean brn y Heatproof solo divide el residual (7 en Snorlax).
+  - Regenerator cura 78 (107→185) al salir; Early Bird con sueño de duración 2 despierta en T2; Inner Focus
+    consume el `100` del flinch de Fake Out y deja actuar; Speed Boost sube en T1/T2 (+1/+2) pero no en el
+    residual del turno en que se entra por cambio voluntario (sube en el siguiente).
+  - `speedboost` usa `newlySwitched` como sustituto fiable de `activeTurns` en individuales (iniciales y
+    reemplazos `newlySwitched=false`, cambio voluntario y pivote `true` durante el residual).
+- **Limitaciones / pendiente (documentadas en README):** resto de lotes L2/L3/X de la matriz; la inmunidad
+  natural a polvo solo cubre tipo Planta (Overcoat es L2); no se modela yawn/volátiles ni confusión de
+  Purifying Salt/Sweet Veil/Pastel Veil más allá de lo indicado; `onUpdate` de las habilidades L1 se agrupa
+  en `RunUpdateCures` (entrada/cambios/residual), no en cada evento intermedio; Well-Baked Body emite
+  `Failed abilityimmune` aunque el boost falle a +6; el orden de `ModifyDamage` entre habilidades del
+  atacante/defensor y objeto mantiene el orden existente (defensor → atacante → objeto → pantallas), que
+  coincide con Showdown en lo probado porque las sondas L1 evitan combo de dos modificadores no exactos;
+  los shuffles de Showdown por empates de handlers no se replican.
+
