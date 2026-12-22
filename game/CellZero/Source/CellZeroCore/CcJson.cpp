@@ -1,6 +1,7 @@
 #include "CcJson.h"
 
 #include <cmath>
+#include <cstdio>
 #include <cstdlib>
 #include <fstream>
 #include <sstream>
@@ -194,6 +195,117 @@ std::string ReadTextFile(const std::string& path) {
     std::ostringstream ss;
     ss << f.rdbuf();
     return ss.str();
+}
+
+namespace {
+
+void AppendEscaped(const std::string& s, std::string& out) {
+    out.push_back('"');
+    for (unsigned char c : s) {
+        switch (c) {
+            case '"': out += "\\\""; break;
+            case '\\': out += "\\\\"; break;
+            case '\b': out += "\\b"; break;
+            case '\f': out += "\\f"; break;
+            case '\n': out += "\\n"; break;
+            case '\r': out += "\\r"; break;
+            case '\t': out += "\\t"; break;
+            default:
+                if (c < 0x20) {
+                    char buf[8];
+                    std::snprintf(buf, sizeof(buf), "\\u%04x", static_cast<unsigned>(c));
+                    out += buf;
+                } else {
+                    out.push_back(static_cast<char>(c));
+                }
+                break;
+        }
+    }
+    out.push_back('"');
+}
+
+void AppendIndent(std::string& out, int depth) {
+    out.append(static_cast<size_t>(depth) * 2, ' ');
+}
+
+void DumpJson(const Json& j, std::string& out, bool pretty, int depth) {
+    switch (j.type) {
+        case Json::Type::Null:
+            out += "null";
+            break;
+        case Json::Type::Bool:
+            out += j.b ? "true" : "false";
+            break;
+        case Json::Type::Number: {
+            const double v = j.num;
+            if (!std::isfinite(v)) throw std::runtime_error("JsonToString: numero no finito");
+            if (v == std::floor(v) && std::fabs(v) <= 9007199254740992.0) {
+                char buf[32];
+                std::snprintf(buf, sizeof(buf), "%lld", static_cast<long long>(v));
+                out += buf;
+            } else {
+                char buf[48];
+                std::snprintf(buf, sizeof(buf), "%.17g", v);
+                out += buf;
+            }
+            break;
+        }
+        case Json::Type::String:
+            AppendEscaped(j.str, out);
+            break;
+        case Json::Type::Array:
+            out.push_back('[');
+            if (!j.arr.empty()) {
+                for (size_t i = 0; i < j.arr.size(); ++i) {
+                    if (i) out.push_back(',');
+                    if (pretty) {
+                        out.push_back('\n');
+                        AppendIndent(out, depth + 1);
+                    }
+                    DumpJson(j.arr[i], out, pretty, depth + 1);
+                }
+                if (pretty) {
+                    out.push_back('\n');
+                    AppendIndent(out, depth);
+                }
+            }
+            out.push_back(']');
+            break;
+        case Json::Type::Object: {
+            out.push_back('{');
+            if (!j.obj.empty()) {
+                bool first = true;
+                for (const auto& kv : j.obj) {
+                    if (!first) out.push_back(',');
+                    first = false;
+                    if (pretty) {
+                        out.push_back('\n');
+                        AppendIndent(out, depth + 1);
+                    }
+                    AppendEscaped(kv.first, out);
+                    out.push_back(':');
+                    if (pretty) out.push_back(' ');
+                    DumpJson(kv.second, out, pretty, depth + 1);
+                }
+                if (pretty) {
+                    out.push_back('\n');
+                    AppendIndent(out, depth);
+                }
+            }
+            out.push_back('}');
+            break;
+        }
+        default:
+            throw std::runtime_error("JsonToString: tipo no serializable");
+    }
+}
+
+} // namespace
+
+std::string JsonToString(const Json& j, bool pretty) {
+    std::string out;
+    DumpJson(j, out, pretty, 0);
+    return out;
 }
 
 } // namespace cc

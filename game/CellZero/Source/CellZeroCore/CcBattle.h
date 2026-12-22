@@ -22,6 +22,8 @@
 
 namespace cc {
 
+struct Json; // CcJson.h: usado por la serializacion (Battle::CollectBattleState/LoadFromSave)
+
 enum class Status : uint8_t { None = 0, Burn, Paralysis, Poison, BadlyPoisoned, Sleep, Freeze };
 
 const char* StatusCode(Status s);               // "brn","par","psn","tox","slp","frz" o "" si None
@@ -96,6 +98,14 @@ struct BattlePokemon {
     int metronomeCount = 0;        // usos consecutivos con exito (tabla 4096..8192)
 };
 
+// Estado serializable del RNG externo (viaja dentro de la instantanea de Battle).
+struct RngState {
+    std::string kind;              // "prng" | "scripted" | ""
+    uint64_t prngState = 0;        // solo "prng"
+    std::vector<int> scriptValues; // solo "scripted": tiradas crudas restantes
+    int scriptOverdraws = 0;       // solo "scripted"
+};
+
 // RNG con la misma semantica que el PRNG de Showdown: random(from) -> [0,from);
 // random(from,to) -> [from,to); randomChance(num,den) = random(den) < num.
 class IBattleRng {
@@ -103,6 +113,10 @@ public:
     virtual ~IBattleRng() = default;
     virtual int Random(int from, int to = -1) = 0;
     virtual bool RandomChance(int num, int den) { return Random(den) < num; }
+    // Serializacion (M1n-a). Por defecto no soportada: un IBattleRng que no las sobrescriba hace que
+    // Battle::Serialize lance "RNG no serializable" y que Battle::Restore falle.
+    virtual bool GetRngState(RngState& out) const { (void)out; return false; }
+    virtual bool SetRngState(const RngState& in) { (void)in; return false; }
 };
 
 // xorshift64* con semilla (determinista; no pretende ser el PRNG de Showdown).
@@ -110,6 +124,10 @@ class Prng : public IBattleRng {
 public:
     explicit Prng(uint64_t seed = 0x9E3779B97F4A7C15ull);
     int Random(int from, int to = -1) override;
+    uint64_t State() const { return state; }
+    void SetState(uint64_t s); // lanza std::invalid_argument si s == 0 (xorshift con estado 0 se queda en 0)
+    bool GetRngState(RngState& out) const override;
+    bool SetRngState(const RngState& in) override;
 
 private:
     uint64_t state;
@@ -124,6 +142,10 @@ public:
     bool Empty() const { return queue.empty() && overdraws == 0; }
     size_t Remaining() const { return queue.size(); }
     int Overdraws() const { return overdraws; }
+    std::vector<int> RemainingValues() const;
+    void SetValues(std::vector<int> values, int overdrawCount = 0); // lanza std::invalid_argument si overdrawCount < 0
+    bool GetRngState(RngState& out) const override;
+    bool SetRngState(const RngState& in) override;
 
 private:
     std::deque<int> queue;
@@ -186,9 +208,20 @@ struct Event {
 // - Ganador cuando todos los miembros de un equipo estan debilitados.
 class Battle {
 public:
+    static constexpr int kSaveVersion = 1;
+
     Battle(const CcData& data, std::vector<BattlePokemon> team1, std::vector<BattlePokemon> team2, IBattleRng& rng);
     // Atajo 1v1 (equipos de un solo Pokemon).
     Battle(const CcData& data, BattlePokemon p1, BattlePokemon p2, IBattleRng& rng);
+
+    // Serializacion (M1n-a, implementada en CcBattleSerialization.cpp).
+    // Instantanea JSON compacta (esquema "cellzero.battle" v1) del estado completo, incluido el estado del RNG
+    // externo. Lanza std::runtime_error si el RNG no es serializable. events no se incluye.
+    std::string Serialize() const;
+    // Crea una batalla nueva desde la instantanea (con data y RNG externos). Lanza std::runtime_error si el JSON,
+    // la version, los datos o la validacion fallan; deja rng sin tocar si falla. allowDataMismatch es solo para
+    // depuracion (omite la comprobacion de dataHash cuando CcData/M1n-b lo definan).
+    static Battle Restore(const CcData& data, const std::string& json, IBattleRng& rng, bool allowDataMismatch = false);
 
     void Start();
     void ChooseMove(int side, int moveIndex);
@@ -267,6 +300,9 @@ private:
     bool ConsumeUseItem(int side, const std::string& itemId, const std::map<std::string, int>& boosts);
     void CheckWinner();
     bool IsGrounded(const BattlePokemon& p) const; // sin Volador ni Levitate
+    Json CollectBattleState() const; // inventario JSON de Battle/SideConds/RNG (CcBattleSerialization.cpp)
+    void ApplyBattleState(const Json& root, bool allowDataMismatch);
+    void LoadFromSave(const Json& root, bool allowDataMismatch = false);
 
     struct SideConds {
         int stealthrock = 0;
