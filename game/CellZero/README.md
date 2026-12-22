@@ -65,7 +65,7 @@ en el otro monitor, usar el script o moverla cuando ya esté colocada.
 daño y combates individuales con equipos y cambios; RNG inyectable y eventos).
 
 ```powershell
-# Compilar y pasar los tests (109 tests, 6.054 comprobaciones; usa MSVC via vcvars64)
+# Compilar y pasar los tests (117 tests, 6.261 comprobaciones; usa MSVC via vcvars64)
 .\game\tools\core_tests\build.ps1
 
 # Sonda de paridad con Showdown real (RNG guionizado): saca los números dorados
@@ -438,6 +438,36 @@ node game\tools\parity\random_battles.cjs --profile p0 --case 20261228 --cases 1
   46; Icy Rock da 8 turnos y Snow Warning al entrar con la misma nieve no reinicia (termina T8); con nieve
   ya activa y banca autoconmuta igual; sin banca pone nieve y no pide cambio (Stomping 201), y con nieve ya
   activa falla (Stomping siguiente 133)). 48 escenarios `m1j_*` en total (316 en la sonda).
+- **M1l-e — phazing, pivotes, prioridad y Focus Punch:** `MoveData` gana `forceSwitch`, `selfSwitchKind`
+  (`true`/`copyvolatile`/`shedtail`), `slotCondition`, `priorityCharge`, `beforeMove`, `callsMove` y `flags.protect`
+  (`protectFlag`); `BattlePokemon` gana `activeMoveActions`, `focusPunch`/`focusPunchLost`, `chillyPrepare` y
+  `forceSwitchFlag`; `Battle` gana `pendingMoveIdx`, `pivotKind/pivotMoveId`, `queueWillAct`, `SideConds.matBlock`
+  y `NeedsRevivalChoice(side)`; `Switched.moveId` lleva la causa (`drag` o id del movimiento pivote) y hay evento
+  `Prepare` (Focus Punch `-singleturn`, Chilly Reception `-prepare [premajor]`). Phazing: Roar/Whirlwind (estado,
+  −6, sin `flags.protect` ⇒ atraviesan Protect; Soundproof inmune) y Dragon Tail/Circle Throw (60 BP, 90 %, −6):
+  arrastran al final de la acción con `Random(n)` entre los vivos de la banca (`Random(1)` incluido), el arrastrado
+  pierde su acción pendiente y sufre trampas/habilidad; sin banca Roar/Whirlwind fallan (Stomping 235→155); KO del
+  objetivo, fallo o inmunidad ⇒ sin arrastre; Casco Dentado que debilita al usuario tras marcar el flag ⇒ el rival
+  se arrastra igual (Showdown 0.11.11). Pivotes (`selfSwitch` en `Step` → `pivotPending` + `ChooseSwitch` + `Step`
+  de reanudación): U-turn (38), Volt Switch (25), Flip Turn (33) con éxito y usuario vivo (KO del rival sí; Life Orb/
+  Casco que lo debilitan no; sin banca éxito sin pivote); Parting Shot (1 tirada de precisión; Atk/SpA −1; pivote
+  solo si algo baja; Clear Amulet o −6 ⇒ sin pivote y sin fallo, Stomping 195; sin banca baja y no pivotea; Soundproof
+  inmune y fallido, Stomping 155); Teleport (−6, el rival pega antes; sin banca falla, Stomping 155); Chilly Reception
+  con `Prepare` antes de slp/flinch; Baton Pass (copia boosts, confusión con su tiempo y Focus Energy; sin banca falla,
+  Stomping con +2 Atk 235→76); **Shed Tail diferido** (sin volátil `substitute` hasta M1l-a: falla `Failed "nosub"`
+  sin pagar PS ni pivotar); Revival Blessing (pide un debilitado de la banca con `NeedsRevivalChoice`/`ChooseSwitch`,
+  lo revive con `floor(maxPS/2)` —Pikachu L5 20→10—, el usuario sigue activo, el turno continúa; sin debilitado falla,
+  Stomping 155; PP 1→0). Sucker Punch/Thunderclap (+1) y Upper Hand (+3, exige prioridad rival > 0): `onTry` sobre la
+  acción pendiente del rival; fallan sin tiradas contra estado, cambio o rival que ya actuó; aciertan contra rival
+  dormido; Upper Hand hace 70 y flincha; Sucker Punch 38. Focus Punch: priorityCharge (`Prepare` al inicio, también
+  durmiendo), −3, `lostFocus` cuando un dañino rival le acierta (Tackle, Sucker Punch, daño fijo); al perder foco
+  `Failed "focuspunch"`, **no gasta PP** y cuenta como fallido (Stomping 235→155); Swords Dance no rompe el foco; si
+  el rival cambia golpea al que entra (160: 235→75). Fake Out (+3, 22 + flinch 100 %) y First Impression (+2):
+  `activeMoveActions > 1` falla `firstturn` (también tras full para en la 1.ª acción; se reinicia al cambiar: Fake Out
+  de Pikachu 213→199). Mat Block: bloquea dañinos con `flags.protect` (`Failed "matblock"` en el atacante, NOT_FAIL:
+  Stomping siguiente 40 ⇒ Mew 144), deja pasar Thunder Wave, falla si el usuario es la última acción de la cola
+  (`queue.willAct()`), dura solo el turno y T2 falla `firstturn`. 46 escenarios `m1le_*` nuevos (680 en la sonda,
+  todos sin `queueLeft` en los `m1le_*`). 8 tests nuevos M1l-e (117 tests, 6.261 comprobaciones).
 - **Arnés de paridad aleatoria (M1n-c):** `game/tools/parity/random_battles.cjs` (generador determinista
   por semilla + orquestador), `game/tools/parity/runner.cpp` y `build_runner.ps1` (binario
   `bin/CellZeroParityRunner.exe`, ignorado por git). Genera batallas en Showdown 0.11.11
@@ -592,8 +622,17 @@ node game\tools\parity\random_battles.cjs --profile p0 --case 20261228 --cases 1
     **Total objetos implementados M1h2–M1h5: 171** (los 171 implementables de la matriz; 581 en `items.json`).
     `items.json` exporta además `isBerry` (77), `isGem` (18), `boosts` (13) e `itemUser`; `MoveData` lee `flags.powder`
     (8 movimientos), `flags.sound` (33) y `flags.punch` (24); `SecondaryData.hasSelf` para Covert Cloak. 235 escenarios
-    nuevos `m1h2_*`–`m1h5_*` (551 en la sonda); los 551 se ejecutan sin errores y todos los `m1h*` con `queueLeft` vacío.- **Aún fuera (M1k+):** resto de movimientos con autoconmutación (U-turn, Volt Switch, Flip Turn, Baton Pass,
-  Parting Shot, Shed Tail, Teleport, Revival Blessing) y `selfdestruct: "always"` de Misty Explosion/Explosion/
+    nuevos `m1h2_*`–`m1h5_*` (551 en la sonda); los 551 se ejecutan sin errores y todos los `m1h*` con `queueLeft` vacío.
+  M1l-e: phazing, pivotes, Sucker/Upper Hand/Thunderclap, Focus Punch, Fake Out/First Impression y Mat Block
+  cubiertos (ver arriba); **Shed Tail** y el sustituto de **Baton Pass** quedan pendientes del volátil `substitute`
+  (M1l-a): Shed Tail falla con `Failed "nosub"` sin pagar PS; Baton Pass copia boosts, confusión y Focus Energy.
+  Protect/Detect/escudos y Sustituto (M1l-a) no están en esta rama: `flags.protect` solo se usa para Mat Block;
+  `DragOut` ignora Suction Cups/Guard Dog y Mirror Armor no está modelada (no hay habilidad que bloquee el arrastre
+  ni impida borrar `selfSwitch` de Parting Shot). Si el usuario cae por Casco Dentado con Dragon Tail siendo su último
+  Pokémon, Showdown arrastra tras `|win|` y el motor no (borde). `Beak Blast`/`Shell Trap` (`priorityCharge`) no
+  modelados; `callsMove` solo exportado.
+- **Aún fuera (M1k+):** `Shed Tail` y el sustituto que hereda Baton Pass (requieren el volátil `substitute` de M1l-a),
+  `selfdestruct: "always"` de Misty Explosion/Explosion/
   Self-Destruct (el usuario no cae), resto de `sideCondition` (Tailwind, Safeguard, Mist, Quick/Wide Guard…),
   objetos bloqueados hasta M1k+ (Ability Shield, Booster Energy, Eject Button/Pack, Red Card, Binding Band,
   Grip Claw, Mental Herb, Power Herb, Room Service, Shed Shell) y los 376 fuera de combate (Mega, Z, TR, Poké
@@ -642,9 +681,11 @@ node game/tools/build_data/check_data.mjs
 - 19 tipos (tabla de daño ya convertida a multiplicadores), **1.416 especies** (sin CAP/Custom;
   `nfe: true` en las 489 que pueden evolucionar, para Mineral Evolución),
   **951 movimientos** (con `sideCondition` en las 15 trampas/pantallas, `weather` en los 6 movimientos de
-  clima, `terrain` en los 4 de terreno, `selfSwitch` en 9 y `breaksScreens` en Brick Break/Psychic Fangs/
-  Raging Bull; el motor modela las 4 trampas, las 3 pantallas, los 5 climas, los 4 terrenos y Chilly
-  Reception), **317 habilidades** (flags en `moves.json`: `contact` 277, `bullet` 26, `sound` 33, `punch` 24,
+  clima, `terrain` en los 4 de terreno, `selfSwitch` en 9 con modo (`batonpass` `copyvolatile`, `shedtail`
+  `shedtail`), `forceSwitch` en 4 (Roar/Whirlwind/Dragon Tail/Circle Throw), `slotCondition` en 4, `priorityCharge`
+  en 4, `beforeMove` en 2, `callsMove` en 7, `flags.protect` en 686 y `breaksScreens` en Brick Break/Psychic Fangs/
+  Raging Bull; el motor modela las 4 trampas, las 3 pantallas, los 5 climas, los 4 terrenos, los 9 `selfSwitch`
+  —Shed Tail diferido—, los 4 phazing y Mat Block), **317 habilidades** (flags en `moves.json`: `contact` 277, `bullet` 26, `sound` 33, `punch` 24,
   `bite` 10, `pulse` 7, `slicing` 26 y `powder` 8, cargados en `MoveData` para M1g2 y validados en `check_data`),
   **25 naturalezas**, **581 objetos** (`isBerry` 77, `isGem` 18, `boosts` 13 e `itemUser`), **1.416 learnsets** (set completo por herencia) y **1.416 learnLevels**
   (niveles de subida; 0 = evolución); `growthRate` y `baseExp` Gen 9 en todas las especies.

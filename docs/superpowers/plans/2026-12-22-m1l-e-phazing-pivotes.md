@@ -1,0 +1,54 @@
+# M1l-e — Phazing, pivotes, Sucker/Focus Punch, Fake Out y First Impression (CellZeroCore)
+
+> **Estado:** implementado en la rama `feat/m1l-e-phazing-pivotes` (worktree `.worktrees/m1l-e-phazing`), desde `main` `ae3ab33`.
+> **Oráculo:** `pokemon-showdown@0.11.11`, `Dex.mod('gen9')` (fuente en `dist/sim/*.js` y `dist/data/*.js`), batallas reales en `gen9customgame` con RNG guionizado (sonda `probe.cjs`, escenarios `m1le_*`).
+> **Spec:** `docs/superpowers/specs/2026-12-22-m1l-volatiles-movimientos.md` (§7.1, §7.2, §7.4, §1.1, §9).
+> **Referencias:** plan `docs/superpowers/plans/2026-12-22-m1j-terreno-pantallas.md` (pivote de Chilly Reception, `NeedsPivotSwitch`, `Step`/`FinishTurn`).
+
+## Goal
+
+Añadir a `CellZeroCore` (individuales, C++20 puro, RNG por `IBattleRng`) los movimientos de M1l-e fieles a Showdown 0.11.11:
+
+- **Phazing** (`forceSwitch`): Roar, Whirlwind (estado, −6, atraviesan Protect por no tener `flags.protect`), Dragon Tail y Circle Throw (dañinos 60 BP, 90 %, −6, contacto): arrastre inmediato y aleatorio (`dragIn` → `Random(n)` entre los vivos de la banca) o fallo si no hay banca; el arrastrado cancela su acción pendiente y sufre trampas/habilidad de entrada; KO del objetivo o fallo de precisión/inmunidad ⇒ sin arrastre.
+- **Pivotes** (`selfSwitch`): U-turn, Volt Switch, Flip Turn (dañinos: pivote solo con éxito y usuario vivo), Parting Shot (Atk −1 / SpA −1 y pivote solo si algo baja), Teleport (−6, falla sin banca), Chilly Reception (prepare `-prepare [premajor]` añadido), Baton Pass (copia boosts + confusión + Focus Energy; sin banca falla), Shed Tail (diferido: falla `nosub` sin Sustituto), Revival Blessing (elección especial de debilitado, revive `floor(maxPS/2)`, el usuario sigue activo y el turno continúa).
+- **Sucker Punch / Upper Hand / Thunderclap**: `onTry` sobre la acción pendiente del rival (`pendingMove`/`pendingMoveIdx`); fallo sin tiradas si el rival ya movió, cambió o eligió estado (Upper Hand exige prioridad > 0).
+- **Focus Punch**: `priorityCharge` al inicio del turno volátil `focuspunch` (`-singleturn`), −3 de prioridad, pierde foco si un movimiento rival dañino le acierta antes (no gasta PP: `beforeMoveCallback` va antes de `deductPP`), no admite flinch mientras prepara.
+- **Fake Out / First Impression / Mat Block**: `activeMoveActions` (primera acción de movimiento desde que entra); Mat Block (`matblock` por lado, dura el turno, bloquea dañinos con `flags.protect`, NOT_FAIL; falla si el usuario es la última acción de la cola).
+
+## Architecture
+
+- **Datos**: `build_data.mjs` exporta `forceSwitch`, `slotCondition`, `priorityCharge` (marcador de `priorityChargeCallback`), `beforeMove` (marcador de `beforeMoveCallback`) y `callsMove`; `selfSwitch` ya se exportaba (bool o string `"copyvolatile"`/`"shedtail"`). `MoveData` gana `selfSwitchKind`, `forceSwitch`, `slotCondition`, `priorityCharge`, `beforeMove`, `callsMove` y `protectFlag` (`flags.protect`). `check_data.mjs` valida listas exactas y prioridades.
+- **Estado**: `BattlePokemon.activeMoveActions`, `focusPunch`, `focusPunchLost`, `chillyPrepare`, `forceSwitchFlag`; `Battle.pendingMoveIdx[2]`, `actionSelfSwitchKind/MoveId`, `pivotKind/pivotMoveId`, `queueWillAct`, `SideConds.matBlock`. API nueva `NeedsRevivalChoice(side)`; `SwitchIn(..., fromMove, copyKind)`; `Switched.moveId` = causa (`"drag"` o id del movimiento pivote). Evento `EventType::Prepare` (Focus Punch `-singleturn`, Chilly Reception `-prepare [premajor]`).
+- **Flujo**: `Step()` resuelve cambios voluntarios → `priorityCharge` (Focus Punch/Chilly) → movimientos; tras cada `ResolveAction` ejecuta `ApplyAfterMoveItems()` → `ResolveForceSwitches()` (drag) → `RunUpdate()`; si `actionSelfSwitch` pausa con `pivotPending`/`pivotKind`/`pivotMoveId`. La reanudación aplica `SwitchIn` (o revive) y continúa con `pivotRemaining`. `DragIn` usa `Random(nº vivos de banca)` (aunque n=1) y cancela la acción pendiente del arrastrado.
+
+## Reglas verificadas en fuente y sonda (Showdown 0.11.11)
+
+- **Phazing**: orden de `runAction` (`battle.js` L2326-2333): `forceSwitchFlag` ⇒ `dragIn` al final de la acción; `dragIn` → `getRandomSwitchable` = `sample(possibleSwitches)` ⇒ `Random(n)` siempre; `switchIn(..., isDrag=true)` sin `BeforeSwitchOut`, limpia volátiles, emite `|drag|`, y `runSwitch` inmediato (trampas + habilidad). `switchIn` hace `queue.cancelAction(oldActive)`: la acción pendiente del arrastrado se cancela (sonda `m1le_dragontail_cancels_action`: Mew 175 intacto).
+- **Rocky Helmet + Dragon Tail**: `forceSwitch()` corre en `spreadMoveHit` antes de `DamagingHit`: el flag se marca con el usuario aún vivo y el arrastre ocurre aunque Casco Dentado lo debilite después (verificado: Mew 10 PS cae y Pikachu es arrastrado igualmente). Si el objetivo cae con el golpe no hay flag.
+- **Roar/Whirlwind**: sin `flags.protect` atraviesan Protect (sonda `m1le_roar_vs_protect_drag`), `flags.sound` ⇒ Soundproof inmune; sin banca fallan (`-fail` + `[still]`, Stomping Tantrum dobla 235→155); con banca 1 tirada `Random(n)`.
+- **U-turn/Volt/Flip**: `selfSwitch` en `runMoveEffects` solo si el movimiento tuvo éxito; `runAction` exige `pokemon.hp` para el pivote (Life Orb/Casco Dentado que debilitan ⇒ sin pivote; KO del rival ⇒ sí pivote). Sin banca: éxito normal sin pivote.
+- **Parting Shot**: `onHit` borra `move.selfSwitch` si `boost({atk:-1,spa:-1})` no cambió nada; `damage=0` ⇒ el movimiento NO es fallido (`moveLastTurnResult = true`, Stomping Tantrum siguiente 40: 235→195 con Clear Amulet y a −6); sin banca baja etapas, no pivotea y es éxito; Soundproof inmune (`abilityimmune`, Stomping dobla).
+- **Teleport**: −6, `onTry = !!canSwitch(side)`; sin banca falla (Stomping dobla).
+- **Baton Pass**: `copyVolatileFrom(old, "copyvolatile")` antes de trampas/habilidad; copia boosts, confusión (con tiempo restante) y `focusenergy` (`noCopy` no definido); sin banca `onHit` hace `-fail` + `[still]` y el movimiento falla (Stomping dobla). Sustituto y volátiles de M1l-a/b pendientes.
+- **Shed Tail**: cuesta `ceil(maxPS/2)` (Mew 175→87), crea sustituto de `floor(maxPS/4)=43` y lo hereda el entrante; **diferido** en esta rama (sin volátil `substitute`): falla `Failed "nosub"` sin pagar PS ni pivotar (no-op seguro hasta integrar M1l-a).
+- **Revival Blessing**: con debilitado ⇒ pausa pidiendo un cambio especial (`forceSwitch` con `slotConditions[pos].revivalblessing`); el jugador elige un debilitado de la banca; acción `revivalblessing`: `fainted=false`, `status=""`, `hp=floor(maxPS/2)` (Pikachu L1 20→10), `-heal ... [from] move: Revival Blessing`, el usuario sigue activo (sin `|switch|`) y el turno continúa. Sin debilitado: `-fail` y fallido (Stomping dobla); PP 1→0.
+- **Sucker Punch/Thunderclap/Upper Hand**: `onTry` lee `queue.willMove(target)` (acción pendiente del rival, dañina; Upper Hand prioridad > 0). Falla sin tiradas contra estado, cambio o si el rival ya actuó; acierta contra rival dormido o con Focus Punch pendiente; el PP se gasta.
+- **Focus Punch**: `priorityChargeMove` (order 107) añade volátil al inicio del turno tras cambios voluntarios y antes de movimientos (también si el usuario duerme: `-singleturn` + `cant slp`); `beforeMoveCallback` va antes de descontar PP ⇒ al perder foco NO gasta PP y cuenta como fallido; lo rompe cualquier movimiento dañino que acierte (incluido daño fijo y Sucker Punch), no Swords Dance; si el rival cambia, golpea al que entra.
+- **Fake Out / First Impression / Mat Block**: `activeMoveActions++` en `runMove` (también si duerme/paraliza/flinch) y se reinicia a 0 en `switchIn`; `> 1` ⇒ hint + `-fail` (fallido, gasta PP); tras cambiar vuelve a funcionar.
+- **Mat Block**: `onTry` `activeMoveActions > 1` ⇒ falla; `!!queue.willAct()` ⇒ si el usuario es la última acción de la cola falla (Snorlax lento vs Mew Tackle: `-fail`, no protege); bloquea dañinos con `flags.protect` (`-activate target move: Mat Block <move>`, NOT_FAIL: Stomping Tantrum siguiente 40 ⇒ Mew 175→144), deja pasar estados (Thunder Wave paraliza), dura solo el turno.
+
+## As-built
+
+- **Datos:** `build_data.mjs`/`check_data.mjs`/`CcData`: nuevos campos y listas validadas (`forceSwitch` 4, `slotCondition` 4, `priorityCharge` 4, `beforeMove` 2, `callsMove` 7, `selfSwitch` 9 con modos, `flags.protect` 686). `moves.json` regenerado; `meta.json`/`natures.json` revertidos (fecha/saltos).
+- **Motor:** `CcBattle.h/.cpp` — `activeMoveActions`, `focusPunch`/`focusPunchLost`, `chillyPrepare`, `forceSwitchFlag`, `matBlock`, `pendingMoveIdx`, `pivotKind/pivotMoveId`, `queueWillAct`, `NeedsRevivalChoice`, `SwitchIn(fromMove, copyKind)`, `ResolveForceSwitches`, `DragIn`, `Prepare`, `Switched.moveId`; `ResolveAction`: `onTry` de Sucker/Upper/Thunderclap, Fake Out/First Impression/Mat Block, Teleport, Revival Blessing; bloqueo de Mat Block antes de habilidades/tipo/precisión; marcas `forceSwitchFlag`/`selfSwitch`/`focusPunchLost`; rama de estado para phazing, Parting Shot, Teleport, Baton Pass, Shed Tail, Revival Blessing y Mat Block; `Step`: priorityCharge y cancelación de acciones arrastradas; `FinishTurn`: limpieza de volátiles/Mat Block.
+- **Tests:** 8 tests nuevos (`m1le_phazing_roar_whirlwind`, `m1le_dragontail_forces_switch_only_alive`, `m1le_uturn_pivot_midturn_and_hazards`, `m1le_parting_shot_conditional_pivot`, `m1le_teleport_chilly_batonpass_revival`, `m1le_suckerpunch_upperhand_thunderclap`, `m1le_focuspunch_focus_break`, `m1le_fakeout_firstimpression_matblock`), todos con `ScriptedRng` y `rng.Empty()`. Los 109 tests previos siguen verdes.
+- **Sondas:** 46 escenarios `m1le_*` nuevos en `probe.cjs` (todos con `queueLeft` vacío; dorados reales; 680 en la sonda completa).
+- **Pendiente / diferencias documentadas:**
+  - **Shed Tail** falla `nosub` (requiere el volátil `substitute` de M1l-a; también el Sustituto de Baton Pass).
+  - **Revival Blessing** usa `ChooseSwitch(side, idx)` con el índice fijo del equipo debilitado y `NeedsRevivalChoice(side)`; la request de Showdown es `forceSwitch` con `slotConditions` y `switch N` usa posiciones reordenadas por Showdown.
+  - **DragOut** ignora Suction Cups/Guard Dog (habilidades no modeladas; se documenta). **Mirror Armor** no modelada.
+  - Si el usuario muere por Casco Dentado con Dragon Tail y además era su último Pokémon, Showdown arrastra tras `|win|`; el motor no arrastra si `winner >= 0` (borde).
+  - Acciones arrastradas: `queueWillAct` de Mat Block cuenta acciones restantes aunque alguna quede cancelada por un arrastre previo (borde).
+  - Empates de velocidad en `priorityCharge`/residuales no consumen `PRNG.shuffle` (determinista, ya documentado).
+  - `focuspunch` bloquea flinch (`onTryAddVolatile`), implementado pero inobservable en individuales sin movimientos de estado con flinch.
+  - `Beak Blast`/`Shell Trap` (`priorityCharge`) no modelados; `callsMove` solo exportado (para M1l-c/g).
