@@ -186,6 +186,13 @@ ok(dupCount(moves.map((m) => m.id)) === 0, `moves: hay ${dupCount(moves.map((m) 
 const hpVariants = moves.filter((m) => m.id.startsWith("hiddenpower"));
 ok(hpVariants.length === 17, `variantes de hidden power = ${hpVariants.length} (se esperaban 17)`);
 ok(M.hiddenpower?.type === "Normal" && M.hiddenpowerice?.type === "Ice" && M.hiddenpowerice?.nameEn === "Hidden Power Ice", `hidden power variantes mal: ${JSON.stringify({ base: M.hiddenpower?.type, ice: M.hiddenpowerice && [M.hiddenpowerice.nameEn, M.hiddenpowerice.type] })}`);
+// M1l-d: OHKO y selfdestruct
+ok(M.fissure?.ohko === true && M.guillotine?.ohko === true && M.horndrill?.ohko === true, `ohko true = ${JSON.stringify({ f: M.fissure?.ohko, g: M.guillotine?.ohko, h: M.horndrill?.ohko })}`);
+ok(M.sheercold?.ohko === "Ice", `sheercold ohko = ${JSON.stringify(M.sheercold?.ohko)}`);
+const ohkoMoves = moves.filter((m) => m.ohko !== undefined).map((m) => m.id).sort();
+ok(JSON.stringify(ohkoMoves) === JSON.stringify(["fissure", "guillotine", "horndrill", "sheercold"]), `ohko moves = ${JSON.stringify(ohkoMoves)}`);
+ok(M.explosion?.selfdestruct === "always" && M.selfdestruct?.selfdestruct === "always" && M.mistyexplosion?.selfdestruct === "always", `selfdestruct always = ${JSON.stringify({ e: M.explosion?.selfdestruct, s: M.selfdestruct?.selfdestruct, m: M.mistyexplosion?.selfdestruct })}`);
+ok(M.finalgambit?.selfdestruct === "ifHit" && M.healingwish?.selfdestruct === "ifHit" && M.lunardance?.selfdestruct === "ifHit" && M.memento?.selfdestruct === "ifHit", `selfdestruct ifHit = ${JSON.stringify({ f: M.finalgambit?.selfdestruct, h: M.healingwish?.selfdestruct, l: M.lunardance?.selfdestruct, m: M.memento?.selfdestruct })}`);
 
 // --- habilidades ---
 ok(abilities.length >= 300, `abilities: se esperaban >=300, hay ${abilities.length}`);
@@ -221,6 +228,15 @@ ok(I.absorbbulb?.boosts?.spa === 1 && I.throatspray?.boosts?.spa === 1, `absorbb
 ok(I.occaberry?.isBerry === true && I.occaberry?.isGem !== true, `occaberry isBerry = ${I.occaberry?.isBerry}/${I.occaberry?.isGem}`);
 ok(I.normalgem?.isGem === true && I.charcoal?.isGem !== true, `normalgem isGem = ${I.normalgem?.isGem}`);
 ok(I.lightball?.itemUser?.includes("Pikachu") && I.souldew?.itemUser?.length === 2, `itemUser lightball/souldew = ${JSON.stringify({ l: I.lightball?.itemUser?.length, s: I.souldew?.itemUser })}`);
+// M1l-d: Fling y Natural Gift por objeto
+ok(items.filter((i) => i.fling).length === 488, `items fling = ${items.filter((i) => i.fling).length} (se esperaban 488)`);
+ok(items.filter((i) => i.naturalGift).length === 77, `items naturalGift = ${items.filter((i) => i.naturalGift).length} (se esperaban 77)`);
+ok(I.leftovers?.fling?.basePower === 10 && I.lifeorb?.fling?.basePower === 30 && I.eviolite?.fling?.basePower === 40 && I.rockyhelmet?.fling?.basePower === 60 && I.assaultvest?.fling?.basePower === 80, "fling basePower de objetos modelados mal");
+ok(I.sitrusberry?.isBerry === true && I.sitrusberry?.fling?.basePower === 10 && I.sitrusberry?.naturalGift?.basePower === 80 && I.sitrusberry?.naturalGift?.type === "Psychic", `sitrusberry fling/naturalGift = ${JSON.stringify(I.sitrusberry)}`);
+ok(I.lumberry?.naturalGift?.basePower === 80 && I.lumberry?.naturalGift?.type === "Flying", `lumberry naturalGift = ${JSON.stringify(I.lumberry?.naturalGift)}`);
+ok(I.flameorb?.fling?.status === "brn" && I.toxicorb?.fling?.status === "tox" && I.lightball?.fling?.status === "par", `fling status = ${JSON.stringify({ f: I.flameorb?.fling, t: I.toxicorb?.fling, l: I.lightball?.fling })}`);
+ok(I.normaliumz?.fling === undefined && I.charizarditex?.fling?.basePower === 80, `fling normaliumz/charizarditex = ${JSON.stringify({ n: I.normaliumz?.fling, c: I.charizarditex?.fling })}`);
+ok(items.filter((i) => i.isBerry && !i.naturalGift).length === 0, "hay bayas sin naturalGift");
 // flags de movimiento usados por objetos (M1h3/M1h4)
 const powderMoves = moves.filter((m) => m.flags?.powder).map((m) => m.id).sort();
 ok(JSON.stringify(powderMoves) === JSON.stringify(["cottonspore", "magicpowder", "poisonpowder", "powder", "ragepowder", "sleeppowder", "spore", "stunspore"]), `powder moves = ${JSON.stringify(powderMoves)}`);

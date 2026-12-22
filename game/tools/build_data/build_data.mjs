@@ -323,6 +323,8 @@ async function main() {
     if (m.isMax) o.isMax = true;
     if (m.willCrit !== undefined) o.willCrit = m.willCrit;
     if (m.thawsTarget !== undefined) o.thawsTarget = m.thawsTarget;
+    if (m.selfdestruct !== undefined) o.selfdestruct = m.selfdestruct; // "always" (Explosion...) o "ifHit" (Final Gambit...)
+    if (m.ohko !== undefined) o.ohko = m.ohko; // true (Fissure/Guillotine/Horn Drill) o "Ice" (Sheer Cold)
     if (m.isNonstandard) o.isNonstandard = m.isNonstandard;
     moves.push(o);
   }
@@ -377,6 +379,14 @@ async function main() {
     if (it.zMove !== undefined) o.zMove = it.zMove;
     if (typeof it.zMoveType === "string") o.zMoveType = it.zMoveType;
     if (typeof it.zMoveFrom === "string") o.zMoveFrom = it.zMoveFrom;
+    if (it.fling) {
+      const fl = {};
+      if (typeof it.fling.basePower === "number") fl.basePower = it.fling.basePower;
+      if (typeof it.fling.status === "string") fl.status = it.fling.status;
+      if (typeof it.fling.volatileStatus === "string") fl.volatileStatus = it.fling.volatileStatus;
+      if (Object.keys(fl).length) o.fling = fl;
+    }
+    if (it.naturalGift) o.naturalGift = { basePower: it.naturalGift.basePower, type: it.naturalGift.type };
     if (it.isNonstandard) o.isNonstandard = it.isNonstandard;
     items.push(o);
   }
