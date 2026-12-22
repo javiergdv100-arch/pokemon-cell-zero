@@ -209,7 +209,10 @@ CcData LoadCcData(const std::string& dataDir) {
             m.pulse = flag("pulse");
             m.slicing = flag("slicing");
             m.powder = flag("powder");
+            m.dance = flag("dance");
         }
+        if (const Json* st = o.Find("smartTarget")) m.smartTarget = st->AsBool() || st->AsInt() != 0;
+        if (const Json* tt = o.Find("tracksTarget")) m.tracksTarget = tt->AsBool() || tt->AsInt() != 0;
         auto parseSecondary = [](const Json& sec, SecondaryData& out) {
             out.chance = OptInt(sec, "chance", 100); // sin chance en los datos = siempre (Showdown)
             out.status = ToLower(OptString(sec, "status"));

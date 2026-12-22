@@ -75,6 +75,9 @@ struct MoveData {
     bool pulse = false;                // flags.pulse (Mega Launcher)
     bool slicing = false;              // flags.slicing (Sharpness)
     bool powder = false;               // flags.powder (inmunidad natural de tipo Planta, Safety Goggles)
+    bool dance = false;                // flags.dance (Dancer)
+    bool smartTarget = false;          // smartTarget (Dragon Darts; tambien reconocido por id en el motor)
+    bool tracksTarget = false;         // tracksTarget (Snipe Shot; tambien reconocido por id en el motor)
     SecondaryData secondary;           // bloque secondary (respaldo; Showdown usa secondaries[])
     std::vector<SecondaryData> secondaries; // secondaries[] (Fire Fang, Triple Arrows...): una tirada Random(100) por entrada
     std::string shortDescEn;
