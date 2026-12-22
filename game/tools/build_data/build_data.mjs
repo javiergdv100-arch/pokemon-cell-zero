@@ -371,6 +371,9 @@ async function main() {
     };
     if (it.megaStone) o.megaStone = cleanObj(it.megaStone);
     if (Array.isArray(it.itemUser)) o.itemUser = [...it.itemUser];
+    if (it.isBerry) o.isBerry = true;
+    if (it.isGem) o.isGem = true;
+    if (it.boosts) o.boosts = cleanObj(it.boosts);
     if (it.zMove !== undefined) o.zMove = it.zMove;
     if (typeof it.zMoveType === "string") o.zMoveType = it.zMoveType;
     if (typeof it.zMoveFrom === "string") o.zMoveFrom = it.zMoveFrom;

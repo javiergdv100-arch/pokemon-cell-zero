@@ -196,6 +196,9 @@ CcData LoadCcData(const std::string& dataDir) {
         if (const Json* fl = o.Find("flags"); fl && fl->IsObject()) {
             if (const Json* df = fl->Find("defrost")) m.defrost = df->AsBool() || df->AsInt() != 0;
             if (const Json* ct = fl->Find("contact")) m.contact = ct->AsBool() || ct->AsInt() != 0;
+            if (const Json* pw = fl->Find("powder")) m.powder = pw->AsBool() || pw->AsInt() != 0;
+            if (const Json* sd = fl->Find("sound")) m.sound = sd->AsBool() || sd->AsInt() != 0;
+            if (const Json* pn = fl->Find("punch")) m.punch = pn->AsBool() || pn->AsInt() != 0;
         }
         auto parseSecondary = [](const Json& sec, SecondaryData& out) {
             out.chance = OptInt(sec, "chance", 100); // sin chance en los datos = siempre (Showdown)
@@ -205,6 +208,7 @@ CcData LoadCcData(const std::string& dataDir) {
                 for (const auto& kv : sb->obj) out.boosts[ToLower(kv.first)] = static_cast<int>(kv.second.AsNumber());
             }
             if (const Json* sself = sec.Find("self"); sself && sself->IsObject()) {
+                out.hasSelf = true;
                 if (const Json* sbo = sself->Find("boosts"); sbo && sbo->IsObject()) {
                     for (const auto& kv : sbo->obj) out.selfBoosts[ToLower(kv.first)] = static_cast<int>(kv.second.AsNumber());
                 }
@@ -268,6 +272,16 @@ CcData LoadCcData(const std::string& dataDir) {
         it.isNonstandard = OptString(o, "isNonstandard");
         if (const Json* ms = o.Find("megaStone"); ms && ms->IsObject()) {
             for (const auto& kv : ms->obj) it.megaStone[kv.first] = kv.second.AsString();
+        }
+        if (const Json* iu = o.Find("itemUser"); iu && iu->IsArray()) {
+            for (const Json& x : iu->AsArray()) {
+                if (x.IsString()) it.itemUser.push_back(x.str);
+            }
+        }
+        if (const Json* zb = o.Find("isBerry")) it.isBerry = zb->AsBool();
+        if (const Json* zg = o.Find("isGem")) it.isGem = zg->AsBool();
+        if (const Json* ib = o.Find("boosts"); ib && ib->IsObject()) {
+            for (const auto& kv : ib->obj) it.boosts[ToLower(kv.first)] = static_cast<int>(kv.second.AsNumber());
         }
         if (const Json* z = o.Find("zMove")) {
             it.hasZMove = true;

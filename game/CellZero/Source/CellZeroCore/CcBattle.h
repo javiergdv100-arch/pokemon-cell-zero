@@ -81,6 +81,14 @@ struct BattlePokemon {
     bool hitByFoeThisTurn = false; // el rival le hizo dano este turno (Avalanche, Revenge)
     bool lastTurnMoveFailed = false; // su movimiento del turno anterior fallo (Stomping Tantrum, Temper Flare)
     int happiness = 255;           // 0..255 (Return, Frustration, PikaPapow, VeeveeVolley); no se toca al iniciar batalla
+    // Estado de objetos (M1h3/M1h4):
+    bool focusEnergy = false;      // volatil focusenergy (Lansat Berry / Focus Energy); se pierde al cambiar
+    bool gemActive = false;        // volatil gem (gema consumida): potencia el movimiento actual; se limpia al final del turno
+    bool micleBerry = false;       // volatil micleberry (Micle Berry); se pierde al usarse o al cambiar
+    int mirrorHerbBoosts[BoostCount] = {0, 0, 0, 0, 0, 0, 0, 0};
+    bool mirrorHerbReady = false;
+    std::string metronomeLastMove; // objeto Metronome: ultimo movimiento usado
+    int metronomeCount = 0;        // usos consecutivos con exito (tabla 4096..8192)
 };
 
 // RNG con la misma semantica que el PRNG de Showdown: random(from) -> [0,from);
@@ -245,7 +253,12 @@ private:
     void TryUseSeed(int side);     // consume la semilla del activo si el terreno coincide y sube Def/SpD +1
     bool AnyAliveBench(int side) const;
     void FinishTurn(); // residual + limpieza + TurnEnd (se reutiliza al reanudar un pivote)
-    void TrySitrus(int side);
+    void RunUpdate();  // eachEvent("Update") de Showdown: handlers de objeto de ambos activos en orden de velocidad
+    void ApplySwitchInItems(); // onAnySwitchIn: White Herb (prioridad -2) y Mirror Herb (-3)
+    void ApplyAfterMoveItems(); // onAnyAfterMove: White Herb y Mirror Herb
+    bool ApplyWhiteHerb(int side);
+    bool ApplyMirrorHerb(int side);
+    bool ConsumeUseItem(int side, const std::string& itemId, const std::map<std::string, int>& boosts);
     void CheckWinner();
     bool IsGrounded(const BattlePokemon& p) const; // sin Volador ni Levitate
 
