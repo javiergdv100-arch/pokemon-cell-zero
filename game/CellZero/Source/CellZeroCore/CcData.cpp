@@ -241,10 +241,12 @@ CcData LoadCcData(const std::string& dataDir) {
             m.pulse = flag("pulse");
             m.slicing = flag("slicing");
             m.powder = flag("powder");
-            // M1k
             m.protectFlag = flag("protect");
-            m.bypassSubFlag = flag("bypasssub");
+            m.bypassSub = flag("bypasssub");
         }
+        if (const Json* sm = o.Find("stallingMove")) m.stallingMove = sm->AsBool() || sm->AsInt() != 0;
+        if (const Json* bp = o.Find("breaksProtect")) m.breaksProtect = bp->AsBool() || bp->AsInt() != 0;
+        m.nonGhostTarget = ToLower(OptString(o, "nonGhostTarget"));
         auto parseSecondary = [](const Json& sec, SecondaryData& out) {
             out.chance = OptInt(sec, "chance", 100); // sin chance en los datos = siempre (Showdown)
             out.status = ToLower(OptString(sec, "status"));

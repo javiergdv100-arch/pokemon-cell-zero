@@ -83,9 +83,12 @@ struct MoveData {
     bool pulse = false;                // flags.pulse (Mega Launcher)
     bool slicing = false;              // flags.slicing (Sharpness)
     bool powder = false;               // flags.powder (inmunidad natural de tipo Planta, Safety Goggles)
-    // M1k: flags extra y campos de Z/Max/Tera
-    bool protectFlag = false;          // flags.protect (bloqueable por Protect/Max Guard)
-    bool bypassSubFlag = false;        // flags.bypasssub
+    // flags de proteccion/sustituto (M1l-a) y campos de Z/Max/Tera (M1k)
+    bool protectFlag = false;          // flags.protect (lo bloquean los escudos de la familia Protect / Max Guard)
+    bool bypassSub = false;            // flags.bypasssub (ignora el sustituto)
+    bool stallingMove = false;         // stallingMove de Showdown (familia Protect, Endure, Max Guard, Mat Block)
+    bool breaksProtect = false;        // breaksProtect de Showdown (Feint, Phantom Force, Shadow Force, Hyperspace Fury/Hole)
+    std::string nonGhostTarget;        // nonGhostTarget de Showdown (Curse: "self") o ""
     int maxMovePower = 0;              // maxMove.basePower (0 si no aplica: Z, Max, estado y Struggle)
     int zMoveBasePower = 0;            // zMove.basePower (solo movimientos daninos genericos Z)
     bool hasZMove = false;             // existe el bloque zMove en los datos

@@ -181,6 +181,13 @@ ok(M.chillyreception?.weather === "snowscape" && M.chillyreception?.selfSwitch =
 ok(M.defog?.target === "normal" && M.defog?.accuracy === true, `defog = ${JSON.stringify({ t: M.defog?.target, a: M.defog?.accuracy })}`);
 ok(M.rapidspin?.basePower === 50 && M.rapidspin?.secondaries?.[0]?.self?.boosts?.spe === 1, `rapidspin = ${JSON.stringify({ b: M.rapidspin?.basePower, s: M.rapidspin?.secondaries })}`);
 ok(M.thunder?.accuracy === 70 && M.hurricane?.accuracy === 70 && M.blizzard?.accuracy === 70, `thunder/hurricane/blizzard acc = ${JSON.stringify({ t: M.thunder?.accuracy, h: M.hurricane?.accuracy, b: M.blizzard?.accuracy })}`);
+// M1l: familia Protect (stallingMove), rotura de Protect (breaksProtect) y Curse (nonGhostTarget)
+const stallMoves = moves.filter((m) => m.stallingMove === true).map((m) => m.id).sort();
+ok(JSON.stringify(stallMoves) === JSON.stringify(["banefulbunker", "burningbulwark", "detect", "endure", "kingsshield", "matblock", "maxguard", "obstruct", "protect", "silktrap", "spikyshield"]), `stallingMove = ${JSON.stringify(stallMoves)}`);
+const breakProtectMoves = moves.filter((m) => m.breaksProtect === true).map((m) => m.id).sort();
+ok(JSON.stringify(breakProtectMoves) === JSON.stringify(["feint", "hyperspacefury", "hyperspacehole", "phantomforce", "shadowforce"]), `breaksProtect = ${JSON.stringify(breakProtectMoves)}`);
+ok(M.curse?.nonGhostTarget === "self" && M.tackle?.nonGhostTarget === undefined, `nonGhostTarget = ${JSON.stringify({ curse: M.curse?.nonGhostTarget, tackle: M.tackle?.nonGhostTarget })}`);
+ok(M.protect?.stallingMove === true && M.substitute?.stallingMove === undefined && M.detect?.stallingMove === true && M.feint?.breaksProtect === true && M.tackle?.breaksProtect === undefined, "stallingMove/breaksProtect en movimientos de referencia");
 ok(moves.every((m) => m.nameEn && m.nameEs), "hay movimientos sin nameEn/nameEs");
 ok(dupCount(moves.map((m) => m.id)) === 0, `moves: hay ${dupCount(moves.map((m) => m.id))} ids duplicados`);
 const hpVariants = moves.filter((m) => m.id.startsWith("hiddenpower"));
