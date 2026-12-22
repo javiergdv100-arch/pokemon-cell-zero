@@ -236,6 +236,21 @@ ok(moves.filter((m) => m.flags?.sound).length === 33, `sound moves = ${moves.fil
 ok(moves.filter((m) => m.flags?.punch).length === 24, `punch moves = ${moves.filter((m) => m.flags?.punch).length} (se esperaban 24)`);
 ok(M.icepunch?.flags?.punch === 1 && M.icepunch?.flags?.contact === 1 && M.hypervoice?.flags?.sound === 1 && M.spore?.flags?.powder === 1, "flags punch/sound/powder mal");
 
+// M1l-b: volatiles de control, Leech Seed, Curse, trampas parciales, Perish Song, Yawn y Destiny Bond.
+const m1lbVolIds = ["leechseed", "curse", "taunt", "encore", "disable", "torment", "imprison", "yawn", "destinybond"];
+for (const id of m1lbVolIds) ok(M[id]?.volatileStatus === id, `M1l-b: ${id} volatileStatus = ${M[id]?.volatileStatus}`);
+const m1lbPartials = ["bind", "wrap", "firespin", "whirlpool", "sandtomb", "magmastorm", "thundercage", "infestation", "snaptrap", "clamp"];
+const m1lbTrapped = moves.filter((m) => m.volatileStatus === "partiallytrapped").map((m) => m.id).sort();
+ok(JSON.stringify(m1lbTrapped) === JSON.stringify([...m1lbPartials].sort()), `M1l-b: movimientos partiallytrapped = ${JSON.stringify(m1lbTrapped)}`);
+ok(M.perishsong && M.perishsong.target === "all" && M.perishsong.accuracy === true && M.perishsong.flags?.sound === 1 && M.perishsong.flags?.bypasssub === 1 && !M.perishsong.volatileStatus, "M1l-b: perishsong mal");
+ok(M.leechseed?.accuracy === 90 && M.leechseed?.flags?.protect === 1 && M.leechseed?.flags?.bypasssub === undefined, "M1l-b: leechseed mal");
+ok(M.curse?.nonGhostTarget === "self" && M.curse?.accuracy === true && M.curse?.flags?.bypasssub === 1, "M1l-b: curse mal");
+ok(M.yawn?.accuracy === true && M.yawn?.flags?.protect === 1 && M.yawn?.flags?.bypasssub === undefined, "M1l-b: yawn mal");
+ok(M.taunt?.flags?.bypasssub === 1 && M.encore?.flags?.bypasssub === 1 && M.disable?.flags?.bypasssub === 1 && M.torment?.flags?.bypasssub === 1, "M1l-b: bypasssub de control mal");
+const failEncoreMoves = moves.filter((m) => m.flags?.failencore).map((m) => m.id).sort();
+ok(failEncoreMoves.length === 18 && failEncoreMoves.includes("encore") && failEncoreMoves.includes("struggle") && failEncoreMoves.includes("sleeptalk"), `M1l-b: flags.failencore = ${JSON.stringify(failEncoreMoves)}`);
+ok(!!I.gripclaw && !!I.bindingband && !!I.bigroot, "M1l-b: faltan gripclaw/bindingband/bigroot en items.json");
+
 // --- M1k: Mega/Primal/Ultra/G-Max/Tera-formas, Z-movimientos y Max moves ---
 const ID_RE = /^[a-z0-9]+$/;
 const megaSpecies = species.filter((s) => s.isMega === true);
