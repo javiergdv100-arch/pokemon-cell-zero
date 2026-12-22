@@ -65,7 +65,7 @@ en el otro monitor, usar el script o moverla cuando ya esté colocada.
 daño y combates individuales con equipos y cambios; RNG inyectable y eventos).
 
 ```powershell
-# Compilar y pasar los tests (109 tests, 6.054 comprobaciones; usa MSVC via vcvars64)
+# Compilar y pasar los tests (116 tests, 6.435 comprobaciones; usa MSVC via vcvars64)
 .\game\tools\core_tests\build.ps1
 
 # Sonda de paridad con Showdown real (RNG guionizado): saca los números dorados
@@ -322,6 +322,63 @@ node game\tools\parity\random_battles.cjs --profile p0 --case 20261228 --cases 1
     por batalla por Pokémon (`swordBoostUsed`/`shieldBoostUsed`/`syrupUsed` persistentes a cambios);
     `speedboost` +1 Vel en residual 28/2 (respeta `activeTurns`: no sube en el turno en que entra por
     cambio voluntario).
+- **habilidades L2 (M1g3, 107 habilidades de la matriz):** lote L2 completo de
+    `docs/superpowers/specs/2026-12-22-m1-matrix-habilidades.md` (19 de daño/stats, 49 de
+    inmunidades/estados/contacto/residuales, 12 de prioridad/precisión/RNG de turno y 27 de
+    boosts/entrada/velocidad/objetos; incluye `scrappy` completo). `MoveData` carga también `wind` (17) y
+    `heal` (36) desde `flags` (validados en `check_data.mjs`). Daño/stats: `analytic` (×5325/4096 si el rival
+    ya no tiene movimiento pendiente), `aurabreak`/`darkaura`/`fairyaura` (Aura Break invierte las auras de
+    ambos bandos: 5448→3072/4096, prioridad 20), Ruin (`tabletsofruin`/`vesselofruin` bajan Atk/SpA del rival
+    ×0,75; `swordofruin`/`beadsofruin` Def/SpD ×0,75; sin efecto si ambos llevan la misma), `heavymetal`/
+    `lightmetal` (×2 y /2 truncado en Low Kick/Grass Knot/Heavy Slam/Heat Crash), `longreach` (anula contacto:
+    Tough Claws/Fluffy/Casco/Static/Sticky Barb…), `orichalcumpulse` (sol al entrar, 5/8 con Roca Calor, y Atk
+    ×5461/4096 en sol), `punkrock` (sonido propio ×5325/4096 y recibido ×0,5), `reckless` (×4915/4096 a
+    retroceso y `hasCrashDamage`: Axe Kick/High Jump Kick/Jump Kick/Supercell Slam), `serenegrace` (dobla
+    `chance` de secundarios y `self.chance`; Body Slam 30→60), `sheerforce` (borra `secondaries`/`self` y
+    `selfBoost` de Clangorous Soulblaze si había secundarios y no es Electro Shot/Order Up; ×5325/4096; omite
+    AfterMoveSecondary/Self —Berserk, Anger Shell, Kee/Maranga, Shell Bell, Throat Spray, retroceso de
+    Vidasfera, aunque conserva su +5324/4096— y no consume tiradas de secundarios), `stench` (flinch 10% extra),
+    `stakeout` (×2 contra el rival recién cambiado en el turno, `newlySwitched`), `supremeoverlord` (captura al
+    entrar los aliados debilitados 0..5; tabla 4096/4506/4915/5325/5734/6144). Inmunidades/estados/contacto/
+    residuales: `flashfire` (inmune a Fuego, volátil `flashFire`, Fuego propio ×1,5, se pierde al cambiar),
+    `windrider` (inmune a `flags.wind` y Atk +1), `overcoat` (inmune a polvo, arena y granizo), `goodasgold`
+    (inmune a movimientos de Estado rivales dirigidos a él; no a foeSide), `sturdy` (sobrevive con 1 PS a PS
+    lleno; OHKO sin modelar), `damp` (anula el daño de Aftermath); `ApplyStatus` añade `leafguard` (inmune con
+    sol), `flowerveil` (Planta: bloquea estados y bajadas de etapas del rival), `corrosion` (salta la inmunidad
+    de tipo psn/tox), `synchronize` (refleja antes de la Baya Ziuela) y `poisonpuppeteer` (Pecharunt envenena
+    con movimiento y confunde). `DamagingHit` por golpe en orden Showdown: order 1 `roughskin`/`ironbarbs`/
+    `aftermath`/`innardsout` (daño real del golpe; Magic Guard lo bloquea) → order 2 Casco Dentado → resto
+    (`static`/`flamebody`/`poisonpoint` 30% con Random(10), `effectspore` 11/10/9% slp/par/psn sin tirada si el
+    atacante es inmune a polvo, `gooey`/`tanglinghair`/`cottondown` Vel −1, `weakarmor`, `stamina`, `justified`,
+    `rattled`, `steamengine`, `watercompaction`, `thermalexchange`, `toxicdebris` 2 capas, `sandspit` arena,
+    `mummy`/`lingeringaroma`, `wanderingspirit` con skillSwap y Start de las nuevas habilidades, `shielddust`
+    filtra secundarios antes de Random(100)) → `poisontouch` (contacto; quirk de 0.11.11: comprueba Protective
+    Pads del objetivo) / `toxicchain` (cualquier dañino) 30% → `angerpoint` (crítico Atk +6), `berserk`/
+    `angershell` al cruzar ≤1/2 (bloquean bayas curativas en el Update del golpe y disparan antes de comerlas;
+    se omiten con Sheer Force), `moxie`/`chillingneigh`/`grimneigh`/`beastboost` (no si el KO decide el
+    combate), `soulheart` en cualquier debilitamiento, `baddreams`/`moody`/`poisonheal` en residual 28/2,
+    `liquidooze` (daña al usuario; Magic Guard lo bloquea) y `steadfast`. Prioridad/precisión/RNG: `prankster`
+    (+1 Estado y bloqueo a Siniestro sin RNG), `galewings`, `triage` (`flags.heal` +3), `armortail`/`dazzling`/
+    `queenlymajesty` (bloquean prioridad efectiva >0 tras gastar PP y sin RNG), `quickdraw` (+0,1 con
+    Random(10)<3 en no Estado; orden p1→p2) y `stall` (−0,1) con semántica de reemplazo en FractionalPriority
+    antes de Quick Claw/Custap; `noguard` acierta sin tirada (también en multiaccuracy); ModifyAccuracy ordena
+    `wonderskin` (precisión 50 en Estado) → Sand Veil/Snow Cloak → `tangledfeet` (confuso ×0,5) / Hustle /
+    Compound Eyes / Victory Star → objetos; `keeneye`/`illuminate`/`mindseye` ignoran evasión y `mindseye`/
+    `scrappy` hacen que Normal/Lucha golpeen Fantasma (Mind's Eye NO bloquea Intimidate). Boosts/entrada/
+    objetos: `ApplyBoosts` sigue boost() de Showdown: ChangeBoost (`contrary` invierte, `simple` dobla) → tope
+    ±6 → TryBoost (`guarddog` cancela Intimidate y +1 Atk; Clear Amulet; Flower Veil; `bigpecks`;
+    `hypercutter`; `clearbody`/`whitesmoke`/`fullmetalbody`; Keen Eye/Illuminate/Mind's Eye precisión; Own
+    Tempo/Inner Focus/Oblivious/Scrappy vs Intimidate; `mirrorarmor` redirige) → AfterEachBoost (`defiant` Atk
+    +2 / `competitive` SpA +2 por bajada rival, incluidos Sticky Web/Gooey/Cotton Down) → AfterBoost
+    (Adrenaline Orb, Rattled, Mirror Herb y `opportunist`). `unaware` ignora etapas de ataque/defensa/evasión/
+    precisión; `download` compara Def y SpD con etapas; `pressure` cobra 1 PP extra a movimientos que apuntan
+    al rival; `airlock`/`cloudnine` suprimen el clima efectivo sin borrarlo ni parar su duración
+    (`EffectiveWeather()`); `quickfeet` ×1,5 con estado e ignora /2 de parálisis; `unburden` ×2 tras consumir
+    objeto; `slowstart` 5 turnos; `truant` alterna turno; `klutz` anula todos los handlers y `hasItem` de su
+    objeto (Choice/Chaleco/Mineral/Bayas/Restos/Vidasfera/Casco/Botas/rocas de clima/semillas…); `unnerve`
+    impide comer bayas al rival. `BattlePokemon` añade `flashFire`, `truantSkip`, `unburdenActive`,
+    `slowStartTurns`, `supremeOverlordFallen`, `opportunistBoosts` y `healBerryBlock`. 186 escenarios `m1g3_*`
+    nuevos (820 en la sonda, todos con `queueLeft` vacío y ejecutados sin errores).
 - **Paridad:** los números de daño/turno de los tests salen de `probe.cjs` ejecutando Showdown
   `0.11.11` real con cola de tiradas guionizada (p. ej. Pikachu L50 Trueno→Blastoise L50: 60 con roll
   15, 72 con roll 0, 90 crítico; Surf→Pikachu 76/91; Tackle de Snorlax quemado 15 vs 31; Mew Aerial
@@ -598,11 +655,15 @@ node game\tools\parity\random_battles.cjs --profile p0 --case 20261228 --cases 1
   objetos bloqueados hasta M1k+ (Ability Shield, Booster Energy, Eject Button/Pack, Red Card, Binding Band,
   Grip Claw, Mental Herb, Power Herb, Room Service, Shed Shell) y los 376 fuera de combate (Mega, Z, TR, Poké
   Balls, evolución, fósiles, recuerdos, drives, bayas Past/EVs...); interacciones de objetos no modeladas
-  (Unnerve/Klutz/Ripen/Gluttony/Sheer Force/Contrary/Cloud Nine/Air Lock, Trick/Knock Off/Pickpocket/Sticky
-  Hold, Substitute, cambios de forma por objeto, Curse no-Ghost, Stone Axe, Venom Drench y demás onHit; PP del
+  (Ripen/Gluttony, Trick/Knock Off/Pickpocket/Sticky Hold,
+  Substitute, cambios de forma por objeto, Curse no-Ghost, Stone Axe, Venom Drench y demás onHit; PP del
   motor = PP base sin PP Ups y Leppa restaura con tope en PP base)
-  y de habilidades (Flash Fire, contacto como Static/Flame Body/Rough Skin, Clear Body, Contrary, Unaware,
-  Mold Breaker, Cloud Nine/Air Lock, Overcoat, Protosynthesis/Quark Drive, Surge Surfer, Sand Spit…),
+  y de habilidades L3 (Mold Breaker/Teravolt/Turboblaze, Protosynthesis/Quark Drive, Surge Surfer, terreno,
+  formas, cambio de tipo, volátiles, bayas de umbral, etc.) y huecos concretos de L2: Damp no bloquea
+  explosiones/autodestrucción (auto-KO sin modelar; sí anula Aftermath), Sturdy sin inmunidad a OHKO (OHKO sin
+  modelar), Wind Rider sin la parte de Tailwind, Flower Veil/Leaf Guard sin yawn, Guard Dog sin DragOut (no hay
+  movimientos de forzado), el `onStart` de Truant al entrar a mitad de turno no está modelado, y Sturdy/Damp no
+  cubren daño de confusión/daño fijo fuera de lo indicado (Sturdy sí cubre daño fijo de movimientos),
   Mega/Tera/Z/Dinamax, STAB Tera, **dobles y triples**, y el envoltorio
   Unreal (módulo `CellZeroCore` + tests de automatización). En v0 aún no se calculan: callbacks
   multi-turno o de campo (Fury Cutter, Rollout,
@@ -613,19 +674,20 @@ node game\tools\parity\random_battles.cjs --profile p0 --case 20261228 --cases 1
   Smelling Salts/Wake-Up Slap, Steel Roller/Aurora Veil y la rotura de pantallas; p. ej. Clangorous Soul no
   pierde PS, Dream Eater no exige rival dormido), efectos de secundarios con `volatileStatus` distinto de
   confusión/flinch (Protección, Sustituto, Trampa…), `secondaries[]` con `onHit` propio, otros
-  `onBasePower`/condiciones no listados, modificadores de peso por habilidad/objeto, ni el reinicio de etapa
-  de tóxico al salir está validado contra Showdown; drenaje y retroceso no se aplican si el golpe decide el
-  combate (regla del plan M1c; Showdown sí los aplica). En clima/terreno, Cloud Nine/Air Lock no suprimen el
-  clima y el desempate de velocidad entre habilidades de clima, semillas o residuales no consume RNG
+  `onBasePower`/condiciones no listados; drenaje y retroceso no se aplican si el golpe decide el
+  combate (regla del plan M1c; Showdown sí los aplica). En clima/terreno, el desempate de velocidad entre
+  habilidades de clima, semillas o residuales no consume RNG
   (Showdown baraja con `PRNG.shuffle`; en particular, con dos pantallas activas en el mismo lado Showdown
   baraja los handlers de `ModifyDamage`, algo que el motor no hace: las sondas evitan consumidores de RNG
   posteriores en ese caso). El orden de residuales mantiene el agrupado por suborden de M1i (Mudar/Hidratación,
   Restos) en vez de ordenar por velocidad primero; los números coinciden en lo probado. El PS de Shedinja no
-  se fija a 1 (limitación previa del cálculo de stats). Habilidades L1 (M1g2): la inmunidad natural a polvo cubre
-  solo al tipo Planta (Overcoat sigue pendiente); las curas/estados de `RunUpdateCures` (Water Bubble, Thermal
-  Exchange, Pastel Veil…) se ejecutan al entrar/cambiar/reemplazo/pivote y en el residual; `Speed Boost` usa
-  `newlySwitched` como sustituto de `activeTurns`; Well-Baked Body emite `Failed abilityimmune` también a +6
-  (cosmético); el orden de `ModifyDamage` mantiene defensor → atacante → objeto → pantallas.
+  se fija a 1 (limitación previa del cálculo de stats). Habilidades L1/L2: la inmunidad natural a polvo cubre
+  tipo Planta y Overcoat (y Gafas de Seguridad como objeto); las curas/estados de `RunUpdateCures` (Water
+  Bubble, Thermal Exchange, Pastel Veil…) se ejecutan al entrar/cambiar/reemplazo/pivote y en el residual;
+  `Speed Boost` y `Slow Start` usan `newlySwitched` como sustituto de `activeTurns`; Well-Baked Body emite
+  `Failed abilityimmune` también a +6 (cosmético); el orden de `ModifyDamage` mantiene defensor → atacante →
+  objeto → pantallas; el `Damage` de `Rocky Helmet`/`Rough Skin` y similares se aplica dentro del golpe y el
+  `AfterFaint` no salta si el KO cierra el combate (como Showdown).
 - `game/tools/core_tests/.gitignore` ignora `bin/`; `game/tools/parity/.gitignore` ignora `.cache/`
   (la sonda instala `pokemon-showdown@0.11.11` ahí si no se le pasa `SD_CACHE`).
 
@@ -645,7 +707,8 @@ node game/tools/build_data/check_data.mjs
   clima, `terrain` en los 4 de terreno, `selfSwitch` en 9 y `breaksScreens` en Brick Break/Psychic Fangs/
   Raging Bull; el motor modela las 4 trampas, las 3 pantallas, los 5 climas, los 4 terrenos y Chilly
   Reception), **317 habilidades** (flags en `moves.json`: `contact` 277, `bullet` 26, `sound` 33, `punch` 24,
-  `bite` 10, `pulse` 7, `slicing` 26 y `powder` 8, cargados en `MoveData` para M1g2 y validados en `check_data`),
+  `bite` 10, `pulse` 7, `slicing` 26, `powder` 8, `wind` 17 y `heal` 36, cargados en `MoveData` para M1g2/M1g3
+  y validados en `check_data`),
   **25 naturalezas**, **581 objetos** (`isBerry` 77, `isGem` 18, `boosts` 13 e `itemUser`), **1.416 learnsets** (set completo por herencia) y **1.416 learnLevels**
   (niveles de subida; 0 = evolución); `growthRate` y `baseExp` Gen 9 en todas las especies.
 - Nombres EN + ES en todo; `meta.json` lleva `esFallbacks`: 0 especies base sin ES, 47 formas
