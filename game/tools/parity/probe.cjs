@@ -3728,6 +3728,53 @@ const SCENARIOS = {
   }, [
     { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 0, 23, 15, 23, 15, 0] },
   ]],
+  // Regresiones revision fresca M1g2 (habilidades L1)
+  // Adrenaline Orb + Inner Focus vs Intimidate: Showdown borra boost.atk (undefined !== 0) -> consume el objeto y Spe +1.
+  l1rev_orb_innerfocus: [{
+    p1: [m1hAb("Snorlax", "Inner Focus", "Adrenaline Orb", ["splash"])],
+    p2: [m1hAb("Arcanine", "Intimidate", undefined, ["splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+  ]],
+  // Solar Power usa effectiveWeather: con Utility Umbrella no hay sol (Snorlax 187, Mew 175); sin paraguas 164 y Mew 154.
+  l1rev_solar_umbrella: [{
+    p1: [m1hAb("Mew", "Solar Power", "Utility Umbrella", ["flamethrower"])],
+    p2: [m1hAb("Snorlax", "Drought", undefined, ["splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 1, 15, 99] },
+  ]],
+  l1rev_solar_noumbrella: [{
+    p1: [m1hAb("Mew", "Solar Power", undefined, ["flamethrower"])],
+    p2: [m1hAb("Snorlax", "Drought", undefined, ["splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 1, 15, 99] },
+  ]],
+  // Freeze-Dry onEffectiveness (Agua debil x2): Tinted Lens no aplica (Blastoise 102); Neuroforce x1.25 (89).
+  l1rev_fd_tintedlens: [{
+    p1: [m1hAb("Mew", "Tinted Lens", undefined, ["freezedry"])],
+    p2: [m1hAb("Blastoise", "Run Away", undefined, ["splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 1, 15, 99] },
+  ]],
+  l1rev_fd_neuroforce: [{
+    p1: [m1hAb("Mew", "Neuroforce", undefined, ["freezedry"])],
+    p2: [m1hAb("Blastoise", "Run Away", undefined, ["splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 1, 15, 99] },
+  ]],
+  // Flying Press onEffectiveness (Lucha + Volador): Aggron (Acero/Roca) neutro 122 (Tinted Lens igual); Tyranitar 2x 105.
+  l1rev_fp_aggron: [{
+    p1: [m1hAb("Mew", "Tinted Lens", undefined, ["flyingpress"])],
+    p2: [m1hAb("Aggron", "Run Away", undefined, ["splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 1, 15] },
+  ]],
+  l1rev_fp_tyranitar: [{
+    p1: [m1hAb("Mew", "Run Away", undefined, ["flyingpress"])],
+    p2: [m1hAb("Tyranitar", "Run Away", undefined, ["splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 1, 15] },
+  ]],
 };
 
 if (require.main === module) {

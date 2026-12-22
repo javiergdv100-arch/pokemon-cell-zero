@@ -10622,6 +10622,115 @@ TEST(m1l_endure_and_stall_shared) {
     }
 }
 
+// Regresiones de la revision fresca M1g2 (habilidades L1)
+TEST(m1g2_review_regressions) {
+    CcData& d = D();
+    // Adrenaline Orb con habilidades que borran boost.atk de Intimidate (Inner Focus/Own Tempo/Oblivious/Scrappy):
+    // Showdown deja boost.atk undefined (!== 0) -> consume el objeto y sube Velocidad +1; Atk no baja.
+    for (const char* ab : {"innerfocus", "owntempo", "oblivious", "scrappy"}) {
+        ScriptedRng rng({});
+        Battle b(d, std::vector<BattlePokemon>{MonIt("snorlax", 50, ab, "adrenalineorb", {"splash"})},
+                 std::vector<BattlePokemon>{MonAb("arcanine", 50, "intimidate", {"splash"})}, rng);
+        b.Start();
+        CHECK(b.Get(0).boosts[StatAtk] == 0);
+        CHECK(b.Get(0).boosts[StatSpe] == 1);
+        CHECK(b.Get(0).itemId.empty());
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(rng.Empty());
+    }
+    // A Atk -6 el boost queda en 0 antes de TryBoost: la habilidad no borra la clave y el objeto no se activa.
+    {
+        ScriptedRng rng({});
+        Battle b(d, std::vector<BattlePokemon>{MonIt("snorlax", 50, "innerfocus", "adrenalineorb", {"splash"})},
+                 std::vector<BattlePokemon>{Mon("pikachu", 50, {"splash"}), MonAb("arcanine", 50, "intimidate", {"splash"})}, rng);
+        b.Start();
+        b.Mutable(0).boosts[StatAtk] = -6;
+        b.ChooseMove(0, 0);
+        b.ChooseSwitch(1, 1);
+        b.Step();
+        CHECK(b.Get(0).boosts[StatAtk] == -6);
+        CHECK(b.Get(0).boosts[StatSpe] == 0);
+        CHECK(b.Get(0).itemId == "adrenalineorb");
+        CHECK(rng.Empty());
+    }
+    // Solar Power usa el clima efectivo del portador: con Utility Umbrella no hay sol (ni x1.5 al dano ni residual
+    // de 1/8). Sin paraguas: Snorlax 164 y Mew 154 (residual 21); con paraguas: Snorlax 187 y Mew 175.
+    {
+        ScriptedRng rngU({0, 1, 15, 99});
+        Battle bu(d, std::vector<BattlePokemon>{MonIt("mew", 50, "solarpower", "utilityumbrella", {"flamethrower"})},
+                  std::vector<BattlePokemon>{MonAb("snorlax", 50, "drought", {"splash"})}, rngU);
+        bu.Start();
+        bu.ChooseMove(0, 0);
+        bu.ChooseMove(1, 0);
+        bu.Step();
+        CHECK(bu.Get(1).hp == 187);
+        CHECK(bu.Get(0).hp == 175);
+        CHECK(rngU.Empty());
+        ScriptedRng rngN({0, 1, 15, 99});
+        Battle bn(d, std::vector<BattlePokemon>{MonAb("mew", 50, "solarpower", {"flamethrower"})},
+                  std::vector<BattlePokemon>{MonAb("snorlax", 50, "drought", {"splash"})}, rngN);
+        bn.Start();
+        bn.ChooseMove(0, 0);
+        bn.ChooseMove(1, 0);
+        bn.Step();
+        CHECK(bn.Get(1).hp == 164);
+        CHECK(bn.Get(0).hp == 154);
+        CHECK(rngN.Empty());
+    }
+    // Freeze-Dry (onEffectiveness: Agua debil x2): Tinted Lens no aplica (2x -> 102), Neuroforce x1.25 (89),
+    // sin habilidad 102; vs Swampert (Agua/Tierra) 4x -> 59.
+    {
+        auto fdHp = [&](const char* ability, const char* species, ScriptedRng& rng) {
+            Battle b(d, std::vector<BattlePokemon>{MonAb("mew", 50, ability, {"freezedry"})},
+                     std::vector<BattlePokemon>{MonAb(species, 50, "runaway", {"splash"})}, rng);
+            b.Start();
+            b.ChooseMove(0, 0);
+            b.ChooseMove(1, 0);
+            b.Step();
+            return b.Get(1).hp;
+        };
+        ScriptedRng r1({0, 1, 15, 99});
+        CHECK(fdHp("tintedlens", "blastoise", r1) == 102);
+        CHECK(r1.Empty());
+        ScriptedRng r2({0, 1, 15, 99});
+        CHECK(fdHp("neuroforce", "blastoise", r2) == 89);
+        CHECK(r2.Empty());
+        ScriptedRng r3({0, 1, 15, 99});
+        CHECK(fdHp("runaway", "blastoise", r3) == 102);
+        CHECK(r3.Empty());
+        ScriptedRng r4({0, 1, 15, 99});
+        CHECK(fdHp("runaway", "swampert", r4) == 59);
+        CHECK(r4.Empty());
+    }
+    // Flying Press (onEffectiveness: Lucha + Volador por tipo): Aggron (Acero/Roca) neutro -> 122 (con Tinted Lens
+    // tampoco cambia); Tyranitar (Roca/Siniestro) 2x -> 105; Gengar inmune (135).
+    {
+        auto fpHp = [&](const char* ability, const char* species, ScriptedRng& rng) {
+            Battle b(d, std::vector<BattlePokemon>{MonAb("mew", 50, ability, {"flyingpress"})},
+                     std::vector<BattlePokemon>{MonAb(species, 50, "runaway", {"splash"})}, rng);
+            b.Start();
+            b.ChooseMove(0, 0);
+            b.ChooseMove(1, 0);
+            b.Step();
+            return b.Get(1).hp;
+        };
+        ScriptedRng r1({0, 1, 15});
+        CHECK(fpHp("runaway", "aggron", r1) == 122);
+        CHECK(r1.Empty());
+        ScriptedRng r2({0, 1, 15});
+        CHECK(fpHp("tintedlens", "aggron", r2) == 122);
+        CHECK(r2.Empty());
+        ScriptedRng r3({0, 1, 15});
+        CHECK(fpHp("runaway", "tyranitar", r3) == 105);
+        CHECK(r3.Empty());
+        ScriptedRng r4({}); // inmune antes de la tirada de precision: no consume RNG
+        CHECK(fpHp("runaway", "gengar", r4) == 135);
+        CHECK(r4.Empty());
+    }
+}
+
 int main(int argc, char** argv) {
     if (argc < 2) {
         std::printf("Uso: CellZeroCoreTests <ruta a game/CellZero/Data>\n");

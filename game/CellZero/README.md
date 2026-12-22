@@ -65,7 +65,7 @@ en el otro monitor, usar el script o moverla cuando ya esté colocada.
 daño y combates individuales con equipos y cambios; RNG inyectable y eventos).
 
 ```powershell
-# Compilar y pasar los tests (117 tests, 6.277 comprobaciones; usa MSVC via vcvars64)
+# Compilar y pasar los tests (118 tests, 6.319 comprobaciones; usa MSVC via vcvars64)
 .\game\tools\core_tests\build.ps1
 
 # Sonda de paridad con Showdown real (RNG guionizado): saca los números dorados
@@ -479,7 +479,12 @@ node game\tools\parity\random_battles.cjs --profile p0 --case 20261228 --cases 1
   Intrepid Sword/Dauntless Shield +1 una vez por batalla; Supersweet Syrup Evasión −1 una vez; Speed Boost
   +1/+2 y sin subir en el turno de cambio voluntario. 77 escenarios `m1g2_*` en total (393 en la sonda;
   `m1g2_pastelveil` incluye los dos shuffles 0-2 de Showdown por tener `onSetStatus` y `onAllySetStatus` en
-  el mismo portador, que el motor no consume).
+  el mismo portador, que el motor no consume). Revisión fresca L1 (corregido): Adrenaline Orb se consume también
+  cuando Inner Focus/Own Tempo/Oblivious/Scrappy borran `boost.atk` de Intimidate (Showdown lo deja `undefined`,
+  no `0`; a Atk −6 no se activa); Solar Power usa el clima efectivo del portador (Utility Umbrella anula sol y
+  lluvia); Freeze-Dry (Agua débil ×2) y Flying Press (Lucha + Volador por tipo) aplican su `onEffectiveness` al
+  daño, Wonder Guard, bayas de resistencia/Enigma/Weakness Policy y Tinted Lens/Neuroforce/Filter. 7 escenarios
+  `l1rev_*` nuevos (670 en la sonda).
   - **objetos M1h2 (68): cintas/placas/inciensos/orbes/máscaras, gemas y bayas de resistencia (M1h2):** tablas por id
     en `CcBattle.cpp`. Cintas de tipo (18), placas (17; 1.2x para cualquier portador, sin cambio de forma de Arceus),
     inciensos (5), orbes/cristales/Soul Dew (Dialga/Palkia/Giratina por `num`; Latias/Latios; 1.2x a sus tipos) y

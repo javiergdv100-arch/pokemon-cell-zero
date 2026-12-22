@@ -223,6 +223,49 @@ double TypeEffectiveness(const CcData& data, const std::string& moveType, const 
     return eff;
 }
 
+namespace {
+
+// Exponento de eficacia de Showdown (getEffectiveness: +1 debil, -1 resiste, 0 neutro/inmune) de un tipo defensor.
+int TypeExponent(double m) {
+    if (m >= 1.5) return 1;
+    if (m > 0.0 && m < 1.0) return -1;
+    return 0;
+}
+
+// Multiplicador 2^exponente (exponente de un tipo: -1..2).
+double TypeExpMult(int e) {
+    return e >= 0 ? static_cast<double>(1 << e) : 1.0 / static_cast<double>(1 << (-e));
+}
+
+// Eficacia de tipos de un movimiento concreto aplicando onEffectiveness de Showdown: Freeze-Dry trata Agua como
+// debil (exponente +1, x2 en vez de x0.5 de Hielo); Flying Press combina Lucha + Volador por tipo defensor
+// (getEffectiveness(Fighting) + getEffectiveness(Flying)). Devuelve el producto de multiplicadores por tipo
+// (0 si hay inmunidad del tipo base del movimiento).
+double MoveTypeEffectiveness(const CcData& data, const MoveData& move, const std::vector<std::string>& defTypes) {
+    const bool flyingPress = (move.id == "flyingpress");
+    const bool freezeDry = (move.id == "freezedry");
+    double eff = 1.0;
+    for (const std::string& dt : defTypes) {
+        const TypeData& td = data.Type(dt);
+        auto taken = [&td](const std::string& t) -> double {
+            auto it = td.damageTaken.find(t);
+            return it != td.damageTaken.end() ? it->second : 1.0;
+        };
+        const double m = taken(move.type);
+        if (m <= 0.0) return 0.0;
+        if (freezeDry && dt == "water") {
+            eff *= 2.0;
+        } else if (flyingPress) {
+            eff *= TypeExpMult(TypeExponent(m) + TypeExponent(taken("flying")));
+        } else {
+            eff *= m;
+        }
+    }
+    return eff;
+}
+
+} // namespace
+
 // Stat tras etapas (sin modificadores de estado/objeto como paralisis).
 int StagedStat(const BattlePokemon& p, int statIdx) {
     if (statIdx < 0 || statIdx >= StatCount) return 0;
@@ -467,7 +510,7 @@ int CalcDamageImpl(const CcData& data, const BattlePokemon& attacker, BattlePoke
         if (abA == "rockypayload" && move.type == "rock") add(5, attSpeed, 6144);
         if (abA == "steelworker" && move.type == "steel") add(5, attSpeed, 6144);
         if (abA == "transistor" && move.type == "electric") add(5, attSpeed, 5325);
-        if (!physical && abA == "solarpower" && weather == Weather::Sun) add(5, attSpeed, 6144);
+        if (!physical && abA == "solarpower" && attWeather == Weather::Sun) add(5, attSpeed, 6144);
         if (abA == "waterbubble" && move.type == "water") add(0, attSpeed, 8192);
         // Habilidad del defensor (onSourceModifyAtk/onSourceModifySpA; prioridad 6 en fisico, 5 en especial).
         const int defPrio = physical ? 6 : 5;
@@ -594,9 +637,23 @@ int CalcDamageImpl(const CcData& data, const BattlePokemon& attacker, BattlePoke
             if (!neutralized) return 0;
             continue; // inmunidad ignorada: cuenta como neutro
         }
+        if (move.id == "freezedry" && dt == "water") {
+            // onEffectiveness de Freeze-Dry: Agua recibe +1 (debil x2) en vez del -1 de Hielo.
+            typeEff *= 2.0;
+            typeMod += 1;
+            continue;
+        }
+        if (move.id == "flyingpress") {
+            // onEffectiveness de Flying Press: exponente Lucha + Volador para este tipo.
+            auto it2 = td.damageTaken.find("flying");
+            const double m2 = (it2 != td.damageTaken.end()) ? it2->second : 1.0;
+            const int e = TypeExponent(m) + TypeExponent(m2);
+            typeEff *= TypeExpMult(e);
+            typeMod += e;
+            continue;
+        }
         typeEff *= m;
-        if (m >= 1.5) typeMod += 1;
-        else if (m < 1.0) typeMod -= 1;
+        typeMod += TypeExponent(m);
     }
     if (typeMod > 6) typeMod = 6;
     if (typeMod < -6) typeMod = -6;
@@ -1304,9 +1361,29 @@ void Battle::ApplyIntimidate(int side) {
     const int foe = 1 - side;
     BattlePokemon& target = team[foe][active[foe]];
     if (target.fainted) return;
-    // Inmunes a Intimidate (en este lote, Own Tempo; el resto de habilidades no estan modeladas).
+    // Habilidades que borran boost.atk en onTryBoost (Inner Focus, Own Tempo, Oblivious, Scrappy): Showdown emite
+    // -fail ... unboost pero boost() sigue ejecutando AfterBoost. Con la clave borrada, Adrenaline Orb ve
+    // boost.atk === undefined (no 0) y se consume igualmente. A Atk -6 el boost ya queda en 0 antes de TryBoost:
+    // no hay borrado y el objeto no se activa.
     const std::string& ab = target.abilityId;
-    if (ab == "owntempo" || ab == "innerfocus" || ab == "oblivious" || ab == "scrappy") return;
+    const bool blocksIntimidate = (ab == "owntempo" || ab == "innerfocus" || ab == "oblivious" || ab == "scrappy");
+    if (blocksIntimidate && target.boosts[StatAtk] > -6) {
+        Event e;
+        e.type = EventType::BoostFailed;
+        e.side = foe;
+        e.moveId = "intimidate";
+        e.text = ab;
+        e.stat = "atk";
+        e.value = -1;
+        Emit(e);
+        if (target.itemId == "adrenalineorb" && !target.fainted && target.hp > 0 && target.boosts[StatSpe] != 6) {
+            target.itemId.clear();
+            std::map<std::string, int> b;
+            b["spe"] = 1;
+            ApplyBoosts(foe, b, "adrenalineorb", foe);
+        }
+        return;
+    }
     std::map<std::string, int> drop;
     drop["atk"] = -1;
     ApplyBoosts(foe, drop, "intimidate", side);
@@ -2527,7 +2604,7 @@ void Battle::ResolveAction(int side, int idx) {
             }
             if (!immune && ab == "wonderguard" && mv.IsDamaging() && mv.id != "struggle") {
                 // Wonder Guard: solo pasan los movimientos supereficaces.
-                if (!(TypeEffectiveness(data, mv.type, defSp.types) > 1.0)) immune = true;
+                if (!(MoveTypeEffectiveness(data, mv, defSp.types) > 1.0)) immune = true;
             }
             if (immune) {
                 if (healQuarter) {
@@ -2606,7 +2683,7 @@ void Battle::ResolveAction(int side, int idx) {
                 else grounded = true;
                 typeImmune = !grounded;
             } else {
-                typeImmune = TypeEffectiveness(data, mv.type, defSp.types) <= 0.0 && def.itemId != "ringtarget";
+                typeImmune = MoveTypeEffectiveness(data, mv, defSp.types) <= 0.0 && def.itemId != "ringtarget";
             }
         }
         if (typeImmune) {
@@ -2973,7 +3050,7 @@ void Battle::ResolveAction(int side, int idx) {
             }
         }
         if (hits == 10 && att.itemId == "loadeddice") hits -= rng.Random(7);
-        const double eff = TypeEffectiveness(data, mv.type, defSp.types);
+        const double eff = MoveTypeEffectiveness(data, mv, defSp.types);
 
         int totalActual = 0;
         int hitsDone = 0;
