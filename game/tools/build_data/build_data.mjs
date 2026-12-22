@@ -323,7 +323,7 @@ async function main() {
       critRatio: m.critRatio,
       shortDescEn: m.shortDesc || "",
     };
-    for (const k of ["flags", "secondary", "secondaries", "boosts", "status", "volatileStatus", "drain", "recoil", "multihit", "multiaccuracy", "ignoreEvasion", "ignoreDefensive", "zMove", "self", "selfBoost", "heal", "damage", "sideCondition", "weather", "terrain", "selfSwitch", "slotCondition", "selfdestruct", "stallingMove", "breaksProtect", "nonGhostTarget"]) {
+    for (const k of ["flags", "secondary", "secondaries", "boosts", "status", "volatileStatus", "drain", "recoil", "multihit", "multiaccuracy", "ignoreEvasion", "ignoreDefensive", "zMove", "self", "selfBoost", "heal", "damage", "sideCondition", "weather", "terrain", "selfSwitch", "slotCondition", "selfdestruct", "stallingMove", "breaksProtect", "nonGhostTarget", "overrideOffensivePokemon", "overrideOffensiveStat", "overrideDefensivePokemon", "overrideDefensiveStat", "stealsBoosts", "pseudoWeather"]) {
       const v = cleanObj(m[k]);
       if (v !== undefined && v !== "") o[k] = v;
     }

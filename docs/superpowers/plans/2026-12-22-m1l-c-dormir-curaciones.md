@@ -166,22 +166,30 @@ de `ApplyEntryHazards`. `ApplyEndOfTurn` resuelve Wish en orden residual 4. `Eve
     toca PP/`lastMove`/choice/Metronome). **Integración M1l-d/M1n-a:** Sleep Talk respeta `flags.nosleeptalk` (Bide
     excluido -> `noeffect` sin RNG) y los llamados Stockpile/Spit Up/Swallow/Fling/Explosion/Final Gambit/Healing
     Wish conservan el resultado del movimiento llamado (`called=true`; Explosion `always` debilita antes del daño,
-    Final Gambit `ifHit` deja `Winner() == -1` en KO mutuo, divergencia conocida; Memento sigue sin modelar `ifHit`);
-    `MoveData.selfdestruct` se normaliza a minúsculas (`always`/`ifhit`) como M1l-d. `CcBattleSerialization.cpp`
-    combina el inventario de main (12 campos M1l-d por Pokémon, `partyOrder[2]`, `ohko`/`selfdestruct` de
-    `ActiveMove`) con `slotConditions` por lado (`wish{active,heal,startingTurn,wisher}`, `healingWish`,
-    `lunarDance`; opcionales con default vacío, validados rango/coherencia; Wish inactivo canónico al consumirse) y
-    conserva el estado de sueño (`status`/`statusCounter`); tests `save_roundtrip_m1lc_sleep_and_slots` y
-    `save_roundtrip_m1l_d_state`.
-- **Pruebas:** **183 tests, 11.083 comprobaciones, 0 fallos** (168 de main con be5ea74/M1l-d/M1n-a y su revisión
-  1648898, incluido `save_roundtrip_m1l_d_state` + 15 M1l-c: 10 de la slice + 3 de integración con M1l-a/M1l-b/M1k + 1
-  de integración con M1l-d + 1 de serialización):
+    Final Gambit `ifhit` deja `Winner() == -1` en KO mutuo, divergencia conocida; Memento sigue sin modelar `ifhit`);
+    `MoveData.selfdestruct` se normaliza a minúsculas (`always`/`ifhit`) como M1l-d; la serialización del `ActiveMove`
+    acepta también el `ifHit` histórico y lo canonicaliza a `ifhit`. **Integración M1l-f:** lecturas de habilidad de
+    M1l-c con `EffAbility` (Gastro Acid suprime Insomnia/Vital Spirit en Rest y Early Bird en el contador de sueño);
+    inmunidad genérica de main bloquea Snore con Soundproof usando habilidad efectiva; Sleep Talk llama movimientos
+    M1l-f (Knock Off, Trick/Switcheroo, Strength Sap, Core Enforcer, Poltergeist, Purify, Sappy Seed...) con
+    `called=true` y ejecuta sus onHit/onAfterHit (objeto, Gastro Acid, Leech Seed, curar/Atk, Poltergeist); Haze/Clear
+    Smog no marcan `statsLoweredThisTurn` (clearBoosts de Showdown); Healing Wish/Lunar Dance llaman a `NoteFaint`
+    (faintedThisTurn/faintedLastTurn para Retaliate). `CcBattleSerialization.cpp` combina el inventario de main
+    (101 campos por Pokémon, `partyOrder[2]`, claves M1l-f, `ohko`/`selfdestruct` de `ActiveMove`) con
+    `slotConditions` por lado (`wish{active,heal,startingTurn,wisher}`, `healingWish`, `lunarDance`; opcionales con
+    default vacío, validados rango/coherencia; Wish inactivo canónico al consumirse) y conserva el estado de sueño
+    (`status`/`statusCounter`); tests `save_roundtrip_m1lc_sleep_and_slots`, `save_roundtrip_m1l_d_state` y
+    `m1lf_serialization_roundtrip`.
+- **Pruebas:** **192 tests, 11.666 comprobaciones, 0 fallos** (176 de main con be5ea74/M1l-b/M1l-d/M1l-f/M1n-a,
+    incluidos `save_roundtrip_m1l_d_state` y `m1lf_serialization_roundtrip`, + 16 M1l-c: 10 de la slice + 3 de
+    integración con M1l-a/M1l-b/M1k + 1 de integración con M1l-d + 1 de integración con M1l-f + 1 de serialización):
   `m1lc_data_fields`, `rest_cycle_and_rng`, `sleep_talk_selection_and_calls`,
   `snore_and_dream_eater`, `painsplit_clamps`, `bellydrum_edges`, `haze_clearsmog`,
   `healbell_aromatherapy_party`, `wish_slot_timing`, `healingwish_lunardance_before_hazards`,
   `m1lc_integration_protect_maxguard`, `m1lc_integration_substitute`,
   `m1lc_integration_sleep_talk_shields_encore`, `m1lc_integration_m1ld_called_moves`,
-  `save_roundtrip_m1lc_sleep_and_slots`. Cada bloque usa `ScriptedRng` y comprueba `rng.Empty()`. Goldens:
+  `m1lc_integration_m1lf_interactions`, `save_roundtrip_m1lc_sleep_and_slots`. Cada bloque usa `ScriptedRng` y
+  comprueba `rng.Empty()`. Goldens:
   Rest 100→235/sc=3 y ciclo T4; Rest PS lleno/Insomnia/Vital Spirit/Sweet Veil/Lum; Sleep Talk Tackle 25 y Snore
   21 + flinch 99; Rest llamado falla; sin elegibles/despierto/PP 0/Snore vs Soundproof; Snore 5 a Shuckle + flinch y
   Soundproof; Dream Eater despierto inmune, dormido 52/+26 y Dark inmune; Pain Split 167/167, 20/20, 172/14 (Snorlax
@@ -196,27 +204,36 @@ de `ApplyEntryHazards`. `ApplyEndOfTurn` resuelve Wish en orden residual 4. `Eve
   bypasssub 132→111, Rest/Heal Bell/Aromatherapy con sub propio, Sleep Talk llamado a Pain Split vs sub), Sleep Talk
   llamado vs Protect y Encore en request; M1l-d: Bide excluido (`noeffect` sin RNG), Sleep Talk→Stockpile/Spit Up
   (Mew 133, consume capas), Spit Up sin capas y Fling sin objeto fallan (`noeffect`/`noitem`), Explosion (Mew 22,
-  Snorlax cae), Final Gambit (ambos caen, `Winner() == -1`), Healing Wish con banca (cae y deja slot); serialización:
+  Snorlax cae), Final Gambit (ambos caen, `Winner() == -1`), Healing Wish con banca (cae y deja slot); M1l-f:
+  Sleep Talk→Knock Off (Mew 95 y sin Leftovers), Trick (intercambia Choice Band/Leftovers), Strength Sap (Mew Atk
+  −1, Snorlax 100→220), Core Enforcer (Bronzong 142→130 y gastroacid), Poltergeist (Mew 85→95 con Leftovers),
+  Purify (cura brn y Snorlax 100→218), Rest con Insomnia + Gastro Acid duerme y cura a 235, y Healing Wish→
+  Retaliate x2 330→321 y luego 321→315; serialización:
   Wish (heal 87, startingTurn 0, wisher mew) + Snorlax dormido (sc 2) + cola scripted, y Healing Wish/Lunar Dance
   activos con reemplazo pendiente.
 - **Sonda:** `runScenario` unifica el `turn.hp` de main (restaurado por la revisión de objetos y usado por
   `m1h3_*`/`itemsrev_*`, con guarda de activo) y conserva `prep`/`bench`/`showpp` y el parámetro `format` de M1k;
-  46 escenarios `m1lc_*` + 7 `m1lc_st_*` de integración M1l-d (**921 en total** en la sonda fusionada con las 62
-  `m1lb_*`, las 82 `m1ld_*` y las 720+ de main; ejecución completa OK, 0 errores; todos los `m1lc_*`/`m1lc_st_*` con
-  `queueLeft` vacío; los 4 `queueLeft` no vacíos siguen siendo los previos `howl_allies`, `bullet_seed`,
-  `double_iron_bash_ko`, `bullet_seed_ko`). `m1lc_painsplit_clamp` usa Snorlax L1 (maxPS 14 real) para el clamp;
-  `m1lc_healingwish_sr` prepara Pikachu en banca 20 PS psn; `m1lc_lunardance_pp` muestra los PP de Showdown (24/56).
+  46 escenarios `m1lc_*` + 13 `m1lc_st_*` (7 de integración M1l-d + 6 de integración M1l-f) + 2 extra de
+  integración M1l-f (`m1lc_rest_gastroacid`, `m1lc_healingwish_retaliate`) = 61 (**994 en total** en la sonda
+  fusionada con las 62 `m1lb_*`, las 82 `m1ld_*`, las 65 `m1lf_*` y main; ejecución completa OK, 0 errores; todos
+  los `m1lc_*`/`m1lc_st_*` con `queueLeft` vacío; los 6 `queueLeft` no vacíos son los 4 previos `howl_allies`,
+  `bullet_seed`, `double_iron_bash_ko`, `bullet_seed_ko` y los 2 de M1l-f `m1lf_octolock_ghost`/
+  `m1lf_spectralthief_immune`). `m1lc_painsplit_clamp` usa Snorlax L1
+  (maxPS 14 real) para el clamp; `m1lc_healingwish_sr` prepara Pikachu en banca 20 PS psn; `m1lc_lunardance_pp`
+  muestra los PP de Showdown (24/56).
   `build_runner.ps1` + `random_battles.cjs --profile p0 --cases 10 --seed 20261222 --roundtrip`: 10/10 pass,
   roundtrip OK (94 comprobaciones Serialize/Restore).
 - **Commits:** `6cd08d2` (datos M1l-c), `c9bf194` (motor + tests + sonda), `381f870` (README + plan), `35c137b`
   (primer merge de main con M1g2/M1h2–M1h5/M1n-c/M1l-a/M1k), `b9c8871` (merge de main con M1l-b y fixes de objetos
-  b9b5e38), `9b186f4` (merge de main `4887011`: M1l-d + M1n-a + revisión M1l-a be5ea74) y merge final de main
-  `1648898` (revisión M1n-a: 12 campos M1l-d, `partyOrder`, `ohko`/`selfdestruct` en ActiveMove) combinando
-  `slotConditions` con el inventario de serialización, tests y README actualizados (183 tests / 11.083 comprobaciones /
-  921 escenarios; el inventario queda en 91 campos por Pokémon + `partyOrder` + `slotConditions` por lado).
+  b9b5e38), `9b186f4` (merge de main `4887011`: M1l-d + M1n-a + revisión M1l-a be5ea74), `82001a3` (merge de main
+  `1648898`: revisión M1n-a) y merge final de main `74e8a2d` (M1l-f: trapping familiar, soporte, overrides de stats
+  y movimientos simples L2) combinando `slotConditions` con el inventario de serialización (101 campos + `partyOrder`
+  + 3 claves M1l-f), `EffAbility`/`NoteFaint`, tests y README actualizados (192 tests / 11.666 comprobaciones / 994
+  escenarios).
 - **Pendiente / limitaciones (documentadas en README):** Stockpile/Spit Up/Swallow ya están en M1l-d e integrados;
-  quedan Memento (`ifHit`) y Bide (L3) sin modelar, Contrary/Simple no modeladas en Belly Drum, PP Ups (Lunar Dance
+  quedan Memento (`ifhit`) y Bide (L3) sin modelar, Contrary/Simple no modeladas en Belly Drum, PP Ups (Lunar Dance
   restaura al PP base del motor), el quirk de Wish en el turno 255 se replica con `turnCount % 256`, Rest con Sweet
   Veil/terreno emite `Failed statusimmune` (cosmético), empates de velocidad en Wish simultáneo no consumen
   `PRNG.shuffle`, y en dobles activos Soundproof/Sap Sipper sí bloquearían aliados en Heal Bell/Aromatherapy. La
-  interacción con M1l-a/M1k/M1l-b/M1l-d/M1n-a queda cubierta por los tests de integración, serialización y la sonda.
+  interacción con M1l-a/M1k/M1l-b/M1l-d/M1l-f/M1n-a queda cubierta por los tests de integración, serialización y la
+  sonda.
