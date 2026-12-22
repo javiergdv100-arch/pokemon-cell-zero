@@ -105,6 +105,17 @@ struct BattlePokemon {
     int partialTrapDivisor = 8;   // 8 (o 6 con Banda Atadura)
     int partialTrapSourceSide = -1; // lado de la fuente
     int partialTrapSourceTeam = -1; // indice de equipo de la fuente
+    // --- M1l-f: trapping familiar, soporte y overrides (se limpian al salir/entrar; serializar en M1n-a) ---
+    std::string boundTrapMove;      // volatil "trapped" (Mean Look/Block/Spider Web/Jaw Lock/Spirit Shackle/Thousand Waves) ligado al "trapper" fuente; "" = ninguno
+    int boundTrapSourceSide = -1;   // lado del Pokemon que mantiene el volatil "trapper" ligado
+    int boundTrapSourceTeam = -1;   // indice de equipo de ese Pokemon
+    std::string octolockMove;       // "octolock" si tiene el volatil Octolock (fuente en los dos campos siguientes); "" = ninguno
+    int octolockSourceSide = -1;
+    int octolockSourceTeam = -1;
+    bool noRetreat = false;         // volatil noretreat (No Retreat): autoatrapa salvo Ghost
+    bool gastroacid = false;        // volatil gastroacid (Core Enforcer): suprime la habilidad (se pierde al cambiar)
+    bool statsLoweredThisTurn = false; // Lash Out: alguna etapa bajo este turno (se resetea al final del turno)
+    bool sideFaintedLastTurn = false;  // espejo por Pokemon de Battle::faintedLastTurn[side] (Retaliate; lo sincroniza FinishTurn)
     // Estado de objetos (M1h3/M1h4):
     bool focusEnergy = false;      // volatil focusenergy (Focus Energy / Lansat Berry / Z crit2); +2 ratio critico; se pierde al cambiar
     bool gemActive = false;        // volatil gem (gema consumida): potencia el movimiento actual; se limpia al final del turno
@@ -279,6 +290,9 @@ enum class EventType {
                       // "focusenergy","followme"...): side = dueno, otherSide = atacante/usuario, moveId, value
     ClearAllBoosts,   // side -1, text = "haze"
     MaxMove,          // side, moveId = max/gmax id, text = baseMoveId
+    // M1l-f
+    Item,             // side = Pokemon afectado, otherSide = otro (si aplica), moveId = causa, text = itemId, value = 0 perdido / 1 ganado
+    ClearPositiveBoost, // side = objetivo, otherSide = usuario, moveId (Spectral Thief): etapas positivas robadas
 };
 
 struct Event {
@@ -343,6 +357,13 @@ public:
     bool NeedsPivotSwitch(int side) const { return pivotPending && pivotSide == side; }
     // M1l-a: PS restantes del sustituto del activo (mismo que Get(side).subHp; -1 = sin sustituto).
     int SubstituteHp(int side) const { return team[side][active[side]].subHp; }
+    // M1l-f: trapping familiar. IsBoundTrapped = volatil "trapped" (Mean Look/Block/Spider Web/Jaw Lock/Spirit Shackle/
+    // Thousand Waves) con fuente activa y viva, sin inmunidad Ghost; BindingMove = id del movimiento que lo aplico.
+    // Al fusionar con M1l-b (trampas parciales) se unificaran en IsTrapped(side).
+    bool IsBoundTrapped(int side) const;
+    std::string BindingMove(int side) const;
+    // Regla completa de bloqueo de cambio voluntario (bound trap + Octolock + No Retreat + Fairy Lock; Ghost inmune).
+    bool IsSwitchBlockedByTrap(int side) const;
     const std::vector<Event>& Events() const { return events; }
     const Event* FindEvent(EventType type) const;
 
@@ -394,8 +415,9 @@ private:
     void Emit(Event e) { events.push_back(std::move(e)); }
     bool AnyAlive(int side) const;
     bool IsValidMoveChoice(int side, int moveIndex) const;
-    bool IsValidSwitchChoice(int side, int teamIndex) const;
-    bool IsValidChoice(int side, const Choice& c) const;
+    // forced = true para reemplazos y pivotes (no los bloquea trapped); false = cambio voluntario (respeta trapped).
+    bool IsValidSwitchChoice(int side, int teamIndex, bool forced = false) const;
+    bool IsValidChoice(int side, const Choice& c, bool forced = false) const;
     void SwitchIn(int side, int teamIndex, bool runEntryAbility = true, bool runHazards = true, bool runUpdate = true);
     struct PendingMove {
         int side = -1;
@@ -408,6 +430,14 @@ private:
     bool ApplyVolatileConfusion(int targetSide);
     void ApplySubstituteDamage(int attackerSide, int targetSide, const MoveData& mv, int dmg);
     bool RunSpinCleanup(int side, const std::string& moveId);
+    // M1l-f: helpers de trapping/soporte
+    bool AddBoundTrap(int targetSide, int sourceSide, const std::string& moveId); // anade volatil "trapped" ligado al trapper
+    void ReleaseBoundTrapsFrom(int sourceSide, int sourceTeam); // al salir/debilitarse la fuente del trapper
+    bool CanSourceTrap(int targetSide, int sourceSide, int sourceTeam) const; // fuente activa/viva y target no Ghost/fainted
+    void TryGastroAcid(int attackerSide, int targetSide);
+    void EatBerryOn(int side, const std::string& itemId, const std::string& moveId);
+    void ApplyAfterSubDamageHooks(int attackerSide, int targetSide, const MoveData& mv);
+    void NoteFaint(int side) { if (side >= 0 && side <= 1) faintedThisTurn[side] = true; }
     void ApplyLifeOrbRecoil(int side);
     void ApplyEndOfTurn();
     void ApplyIntimidate(int side);
@@ -492,6 +522,10 @@ private:
     bool pivotPending = false;            // turno pausado esperando ChooseSwitch del bando que pivota
     int pivotSide = -1;
     std::vector<PendingMove> pivotRemaining; // movimientos pendientes tras el pivote (con su ActiveMove)
+    // M1l-f: pseudo-clima Fairy Lock (duracion 2, sin onEnd) y faints por turno para Retaliate
+    int fairyLockTurns = 0;
+    bool faintedThisTurn[2] = {false, false};
+    bool faintedLastTurn[2] = {false, false};
     std::vector<Event> events;
 };
 
