@@ -364,6 +364,16 @@ CcData LoadCcData(const std::string& dataDir) {
         data.items[it.id] = it;
     }
 
+    // meta.json: version de Showdown de referencia y (cuando exista, M1n-b) dataHash.
+    {
+        const Json meta = ParseJson(ReadTextFile(dataDir + "/meta.json"));
+        if (!meta.IsObject()) throw std::runtime_error("meta.json: se esperaba un objeto");
+        const Json* sd = meta.Find("showdownVersion");
+        if (!sd || !sd->IsString() || sd->str.empty()) throw std::runtime_error("meta.json: falta showdownVersion");
+        data.showdownVersion = sd->str;
+        if (const Json* dh = meta.Find("dataHash"); dh && dh->IsString()) data.dataHash = dh->str;
+    }
+
     return data;
 }
 

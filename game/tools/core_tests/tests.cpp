@@ -4,9 +4,13 @@
 #include "CcJson.h"
 #include "CcProgress.h"
 
+#include <cmath>
 #include <cstdio>
 #include <functional>
+#include <limits>
+#include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 using namespace cc;
@@ -14241,6 +14245,2088 @@ TEST(m1lb_destiny_bond_multihit_and_cleanup) {
         b.Step();
         CHECK(b.TeamMember(0, 0).destinyBond == false && !b.HasDestinyBond(0));
         CHECK(rng.Empty());
+    }
+}
+
+// ---------------------------------------------------------------- serializacion (M1n-a)
+
+// Helpers de JSON para mutar instantaneas en los tests de corrupcion.
+static Json TNum(double v) { Json j; j.type = Json::Type::Number; j.num = v; return j; }
+static Json TStr(std::string s) { Json j; j.type = Json::Type::String; j.str = std::move(s); return j; }
+static Json TBool(bool b) { Json j; j.type = Json::Type::Bool; j.b = b; return j; }
+static Json TNull() { return Json{}; }
+static Json TArr() { Json j; j.type = Json::Type::Array; return j; }
+static Json TObj() { Json j; j.type = Json::Type::Object; return j; }
+
+static bool SameBattlePokemon(const BattlePokemon& a, const BattlePokemon& b) {
+    if (a.speciesId != b.speciesId || a.level != b.level || a.natureId != b.natureId) return false;
+    if (a.moveIds != b.moveIds || a.iv != b.iv || a.ev != b.ev) return false;
+    for (int i = 0; i < StatCount; ++i) {
+        if (a.stats[i] != b.stats[i]) return false;
+    }
+    if (a.hp != b.hp) return false;
+    for (int i = 0; i < 4; ++i) {
+        if (a.pp[i] != b.pp[i]) return false;
+    }
+    if (a.status != b.status || a.statusCounter != b.statusCounter) return false;
+    for (int i = 0; i < BoostCount; ++i) {
+        if (a.boosts[i] != b.boosts[i] || a.mirrorHerbBoosts[i] != b.mirrorHerbBoosts[i]) return false;
+    }
+    return a.fainted == b.fainted && a.confused == b.confused && a.confusionTime == b.confusionTime &&
+           a.flinch == b.flinch && a.timesAttacked == b.timesAttacked && a.abilityId == b.abilityId &&
+           a.itemId == b.itemId && a.choiceLockSlot == b.choiceLockSlot &&
+           a.newlySwitched == b.newlySwitched && a.hurtThisTurn == b.hurtThisTurn &&
+           a.hitByFoeThisTurn == b.hitByFoeThisTurn && a.lastTurnMoveFailed == b.lastTurnMoveFailed &&
+           a.happiness == b.happiness && a.swordBoostUsed == b.swordBoostUsed &&
+           a.shieldBoostUsed == b.shieldBoostUsed && a.syrupUsed == b.syrupUsed &&
+           a.focusEnergy == b.focusEnergy && a.gemActive == b.gemActive &&
+           a.micleBerry == b.micleBerry && a.micleBerryTurns == b.micleBerryTurns &&
+           a.mirrorHerbReady == b.mirrorHerbReady && a.metronomeLastMove == b.metronomeLastMove &&
+           a.metronomeCount == b.metronomeCount && a.subHp == b.subHp && a.protectKind == b.protectKind &&
+           a.stallTurns == b.stallTurns && a.stallCounter == b.stallCounter && a.lastMoveId == b.lastMoveId &&
+           a.activeTurns == b.activeTurns && a.leechSeed == b.leechSeed &&
+           a.partialTrapTurns == b.partialTrapTurns && a.partialTrapMove == b.partialTrapMove &&
+           a.partialTrapDivisor == b.partialTrapDivisor && a.partialTrapSourceSide == b.partialTrapSourceSide &&
+           a.partialTrapSourceTeam == b.partialTrapSourceTeam && a.baseSpeciesId == b.baseSpeciesId &&
+           a.megaFormId == b.megaFormId && a.teraType == b.teraType && a.teraTypeActive == b.teraTypeActive &&
+           a.terastallized == b.terastallized && a.megad == b.megad && a.primal == b.primal &&
+           a.gigantamaxFactor == b.gigantamaxFactor && a.dynamaxed == b.dynamaxed && a.dynamaxTurns == b.dynamaxTurns &&
+           a.dynamaxLevel == b.dynamaxLevel && a.baseMaxHp == b.baseMaxHp && a.stellarBoosted == b.stellarBoosted &&
+           a.gmaxChiStrikeLayers == b.gmaxChiStrikeLayers && a.followMe == b.followMe && a.tailwind == b.tailwind &&
+           a.lastMoveBaseId == b.lastMoveBaseId && a.lastMoveWasZ == b.lastMoveWasZ && a.lastMoveWasMax == b.lastMoveWasMax &&
+           a.cursed == b.cursed && a.tauntTurns == b.tauntTurns && a.encoreMoveId == b.encoreMoveId &&
+           a.encoreTurns == b.encoreTurns && a.disableMoveId == b.disableMoveId && a.disableTurns == b.disableTurns &&
+           a.torment == b.torment && a.imprison == b.imprison && a.perishTurns == b.perishTurns &&
+           a.yawnTurns == b.yawnTurns && a.destinyBond == b.destinyBond &&
+           a.lastTurnMoveSucceeded == b.lastTurnMoveSucceeded;
+}
+
+static bool SameEvent(const Event& a, const Event& b) {
+    return a.type == b.type && a.side == b.side && a.otherSide == b.otherSide && a.moveId == b.moveId &&
+           a.value == b.value && a.mult == b.mult && a.status == b.status && a.stat == b.stat && a.text == b.text;
+}
+
+static bool SameEvents(const std::vector<Event>& a, const std::vector<Event>& b) {
+    if (a.size() != b.size()) return false;
+    for (size_t i = 0; i < a.size(); ++i) {
+        if (!SameEvent(a[i], b[i])) return false;
+    }
+    return true;
+}
+
+static bool RestoreThrows(const CcData& d, const Json& root, IBattleRng& rng, const std::string& expectedSubstr = "") {
+    bool threw = false;
+    std::string msg;
+    try {
+        Battle b = Battle::Restore(d, JsonToString(root), rng);
+        (void)b;
+    } catch (const std::exception& e) {
+        threw = true;
+        msg = e.what();
+    }
+    if (!threw) {
+        std::printf("  (Restore no lanzo excepcion; se esperaba contener: %s)\n", expectedSubstr.c_str());
+        return false;
+    }
+    if (!expectedSubstr.empty() && msg.find(expectedSubstr) == std::string::npos) {
+        std::printf("  (mensaje inesperado: %s; se esperaba contener: %s)\n", msg.c_str(), expectedSubstr.c_str());
+        return false;
+    }
+    return true;
+}
+
+// Eleccion determinista para continuar batallas en los tests de round-trip: usa movimientos validos
+// (respeta choiceLockSlot y PP > 0) y, si hay que reemplazar/pivotar, el primer miembro vivo de la banca.
+static bool SaveChooseSide(Battle& b, int s, int variant, int step) {
+    const BattlePokemon& p = b.Get(s);
+    if (p.fainted) return false;
+    int slot = -1;
+    if (p.choiceLockSlot >= 0 && !p.moveIds[p.choiceLockSlot].empty()) {
+        slot = p.choiceLockSlot;
+    } else {
+        for (int k = 0; k < 4; ++k) {
+            const int idx = (step + s * 2 + variant + k) % 4;
+            if (!p.moveIds[idx].empty() && p.pp[idx] > 0) { slot = idx; break; }
+        }
+    }
+    if (slot < 0) {
+        for (int k = 0; k < 4; ++k) {
+            if (!p.moveIds[k].empty()) { slot = k; break; }
+        }
+    }
+    if (slot < 0) return false;
+    b.ChooseMove(s, slot);
+    return true;
+}
+
+static void SaveAutoChoose(Battle& b, int variant, int step) {
+    if (b.Winner() >= 0) return;
+    if (b.NeedsReplacement(0) || b.NeedsReplacement(1)) {
+        for (int s = 0; s < 2; ++s) {
+            if (!b.NeedsReplacement(s)) continue;
+            for (int i = 0; i < b.TeamSize(s); ++i) {
+                if (i != b.ActiveIndex(s) && !b.TeamMember(s, i).fainted) { b.ChooseSwitch(s, i); break; }
+            }
+        }
+        return;
+    }
+    if (b.NeedsPivotSwitch(0) || b.NeedsPivotSwitch(1)) {
+        for (int s = 0; s < 2; ++s) {
+            if (!b.NeedsPivotSwitch(s)) continue;
+            for (int i = 0; i < b.TeamSize(s); ++i) {
+                if (i != b.ActiveIndex(s) && !b.TeamMember(s, i).fainted) { b.ChooseSwitch(s, i); break; }
+            }
+        }
+        return;
+    }
+    for (int s = 0; s < 2; ++s) {
+        if (SaveChooseSide(b, s, variant, step)) continue;
+        for (int i = 0; i < b.TeamSize(s); ++i) {
+            if (i != b.ActiveIndex(s) && !b.TeamMember(s, i).fainted) { b.ChooseSwitch(s, i); break; }
+        }
+    }
+}
+
+TEST(json_dump_roundtrip) {
+    Json j = TObj();
+    j.obj["b"] = TArr();
+    j.obj["b"].arr.push_back(TNum(1));
+    j.obj["b"].arr.push_back(TBool(true));
+    j.obj["b"].arr.push_back(TNull());
+    j.obj["b"].arr.push_back(TStr("x\"y\\z\n\t\xC3\xA9"));
+    j.obj["a"] = TNum(42);
+    j.obj["c"] = TNum(-2.5);
+    const std::string s = JsonToString(j);
+    CHECK(s.rfind("{\"a\":42,\"b\":[1,true,null,", 0) == 0);
+    CHECK(s.find("\"c\":-2.5}") != std::string::npos);
+    const Json r = ParseJson(s);
+    CHECK(r.At("a").AsInt() == 42);
+    CHECK(r.At("c").AsNumber() == -2.5);
+    const std::vector<Json>& arr = r.At("b").AsArray();
+    CHECK(arr.size() == 4);
+    CHECK(arr[0].IsNumber() && arr[0].AsNumber() == 1.0);
+    CHECK(arr[1].IsBool() && arr[1].AsBool());
+    CHECK(arr[2].IsNull());
+    CHECK(arr[3].AsString() == "x\"y\\z\n\t\xC3\xA9");
+
+    const std::string weird = "a\"b\\c\bd\fe\nf\rg\th\x01i\x1Fj\xC3\xB1\xE2\x9C\x93";
+    CHECK(ParseJson(JsonToString(TStr(weird))).AsString() == weird);
+    const std::string ctrlDump = JsonToString(TStr(std::string("a\x01\n", 3)));
+    CHECK(ctrlDump == "\"a\\u0001\\n\"");
+
+    CHECK(JsonToString(TNum(0)) == "0");
+    CHECK(JsonToString(TNum(-7)) == "-7");
+    CHECK(JsonToString(TNum(9007199254740992.0)) == "9007199254740992");
+    CHECK(ParseJson(JsonToString(TNum(1.25))).AsNumber() == 1.25);
+    CHECK(ParseJson(JsonToString(TNum(1e-9))).AsNumber() == 1e-9);
+    CHECK(ParseJson(JsonToString(TNum(-123456.789))).AsNumber() == -123456.789);
+
+    Json o = TObj();
+    o.obj["z"] = TNum(1);
+    o.obj["a"] = TNum(2);
+    o.obj["m"] = TNum(3);
+    CHECK(JsonToString(o) == "{\"a\":2,\"m\":3,\"z\":1}");
+    CHECK(JsonToString(TArr()) == "[]");
+    CHECK(JsonToString(TObj()) == "{}");
+
+    const std::string pretty = JsonToString(j, true);
+    CHECK(pretty.find('\n') != std::string::npos);
+    CHECK(JsonToString(ParseJson(pretty)) == s);
+    CHECK(JsonToString(TArr(), true) == "[]");
+    CHECK(JsonToString(TObj(), true) == "{}");
+
+    bool threw = false;
+    try { JsonToString(TNum(std::numeric_limits<double>::infinity())); } catch (const std::exception&) { threw = true; }
+    CHECK(threw);
+    threw = false;
+    try { JsonToString(TNum(std::numeric_limits<double>::quiet_NaN())); } catch (const std::exception&) { threw = true; }
+    CHECK(threw);
+    threw = false;
+    try { Json bad; bad.type = static_cast<Json::Type>(99); JsonToString(bad); } catch (const std::exception&) { threw = true; }
+    CHECK(threw);
+}
+
+TEST(prng_state_get_set) {
+    Prng a(12345);
+    for (int i = 0; i < 100; ++i) a.Random(1000);
+    Prng b(1);
+    b.SetState(a.State());
+    for (int i = 0; i < 100; ++i) {
+        const int va = a.Random(1000);
+        const int vb = b.Random(1000);
+        CHECK(va == vb);
+    }
+    CHECK(a.State() == b.State());
+    const uint64_t saved = b.State();
+    Prng c(5);
+    c.SetState(saved);
+    for (int i = 0; i < 50; ++i) {
+        const int va = b.Random(2, 100);
+        const int vb = c.Random(2, 100);
+        CHECK(va == vb);
+        const bool ca = b.RandomChance(1, 4);
+        const bool cb = c.RandomChance(1, 4);
+        CHECK(ca == cb);
+    }
+    const uint64_t before = c.State();
+    bool threw = false;
+    bool invalidArg = false;
+    try {
+        c.SetState(0);
+    } catch (const std::invalid_argument&) {
+        threw = true;
+        invalidArg = true;
+    } catch (const std::exception&) {
+        threw = true;
+    }
+    CHECK(threw && invalidArg);
+    CHECK(c.State() == before);
+    Prng z(0);
+    Prng def;
+    CHECK(z.State() != 0 && def.State() != 0);
+    for (int i = 0; i < 20; ++i) {
+        const int v1 = z.Random(100);
+        const int v2 = def.Random(100);
+        CHECK(v1 == v2);
+    }
+    CHECK(z.State() == def.State());
+}
+
+TEST(rng_state_roundtrip) {
+    Prng p(42);
+    Prng p2(7);
+    for (int i = 0; i < 10; ++i) p.Random(100);
+    RngState st;
+    CHECK(p.GetRngState(st));
+    CHECK(st.kind == "prng" && st.prngState == p.State() && st.scriptValues.empty() && st.scriptOverdraws == 0);
+    CHECK(p2.SetRngState(st));
+    CHECK(p2.State() == p.State());
+    for (int i = 0; i < 50; ++i) {
+        const int va = p.Random(500);
+        const int vb = p2.Random(500);
+        CHECK(va == vb);
+    }
+    // Estado con bit alto (se serializa como hex de 16 digitos, sin perder precision)
+    p2.SetState(0xFEDCBA9876543210ull);
+    RngState high;
+    CHECK(p2.GetRngState(high) && high.prngState == 0xFEDCBA9876543210ull);
+
+    ScriptedRng s({1, 2, 3, 4, 5, 6});
+    s.Random(10);
+    RngState ss;
+    CHECK(s.GetRngState(ss));
+    CHECK(ss.kind == "scripted" && ss.scriptValues.size() == 5 && ss.scriptOverdraws == 0);
+    CHECK((ss.scriptValues == std::vector<int>{2, 3, 4, 5, 6}));
+    // tipo cruzado falla sin tocar el RNG
+    const uint64_t p2State = p2.State();
+    CHECK(!p2.SetRngState(ss));
+    CHECK(p2.State() == p2State);
+    const size_t sRemBefore = s.Remaining();
+    CHECK(!s.SetRngState(st));
+    CHECK(s.Remaining() == sRemBefore && s.Overdraws() == 0);
+    CHECK(sRemBefore == 5);
+
+    // Cola vacia con overdraws > 0 se conserva (Empty() sigue false)
+    ScriptedRng e({5});
+    CHECK(e.Random(10) == 5);
+    CHECK(e.Empty());
+    CHECK(e.Random(10) == 0);
+    CHECK(!e.Empty() && e.Remaining() == 0 && e.Overdraws() == 1);
+    RngState es;
+    CHECK(e.GetRngState(es));
+    CHECK(es.kind == "scripted" && es.scriptValues.empty() && es.scriptOverdraws == 1);
+    ScriptedRng e2({9});
+    CHECK(e2.SetRngState(es));
+    CHECK(e2.Remaining() == 0 && e2.Overdraws() == 1 && !e2.Empty());
+    CHECK(e2.Random(10) == 0 && e2.Overdraws() == 2);
+
+    // Estados invalidos rechazados sin modificar
+    RngState bad;
+    bad.kind = "prng";
+    bad.prngState = 0;
+    CHECK(!p2.SetRngState(bad));
+    CHECK(p2.State() == p2State);
+    bad.kind = "scripted";
+    bad.scriptOverdraws = -1;
+    CHECK(!e2.SetRngState(bad));
+    CHECK(e2.Overdraws() == 2);
+    bad.kind = "otro";
+    CHECK(!p2.SetRngState(bad));
+    CHECK(!e2.SetRngState(bad));
+
+    // RemainingValues / SetValues
+    ScriptedRng q({9, 8, 7});
+    CHECK(q.Random(100) == 9);
+    CHECK((q.RemainingValues() == std::vector<int>{8, 7}));
+    q.SetValues({1, 2, 3, 4}, 2);
+    CHECK(q.Remaining() == 4 && q.Overdraws() == 2 && !q.Empty());
+    bool threw = false;
+    try { q.SetValues({1}, -1); } catch (const std::invalid_argument&) { threw = true; } catch (const std::exception&) { threw = true; }
+    CHECK(threw);
+    CHECK(q.Remaining() == 4 && q.Overdraws() == 2);
+    q.SetValues({});
+    CHECK(q.Remaining() == 0 && q.Overdraws() == 0 && q.Empty());
+}
+
+TEST(save_initial_and_determinism) {
+    CcData& d = D();
+    CHECK(!d.showdownVersion.empty());
+    Prng rng(20261222);
+    Battle b(d, std::vector<BattlePokemon>{Mon("pikachu", 50, {"thunderbolt", "quickattack"})},
+             std::vector<BattlePokemon>{Mon("snorlax", 50, {"tackle", "splash"})}, rng);
+    b.Start();
+    const std::string s1 = b.Serialize();
+    const std::string s2 = b.Serialize();
+    CHECK(s1 == s2);
+    const Json root = ParseJson(s1);
+    CHECK(root.At("format").AsString() == "cellzero.battle");
+    CHECK(root.At("version").AsInt() == 1);
+    CHECK(root.At("turn").AsInt() == 0 && root.At("winner").AsInt() == -1);
+    CHECK(root.At("engine").At("showdown").AsString() == d.showdownVersion);
+    if (d.dataHash.empty()) CHECK(!root.At("engine").Has("dataHash"));
+    else CHECK(root.At("engine").At("dataHash").AsString() == d.dataHash);
+    CHECK(root.At("weather").AsString() == "" && root.At("weatherTurns").AsInt() == 0);
+    CHECK(root.At("terrain").AsString() == "" && root.At("terrainTurns").AsInt() == 0);
+    CHECK(root.At("active").AsArray().size() == 2 && root.At("active").AsArray()[0].AsInt() == 0);
+    CHECK(root.At("chosen").AsArray().size() == 2);
+    CHECK(root.At("chosen").AsArray()[0].At("kind").AsString() == "none" && root.At("chosen").AsArray()[0].At("index").AsInt() == -1);
+    CHECK(root.At("pendingMove").AsArray().size() == 2 && root.At("turnMoveResult").AsArray().size() == 2);
+    CHECK(root.At("pivot").At("pending").AsBool() == false && root.At("pivot").At("side").AsInt() == -1);
+    CHECK(root.At("rng").At("kind").AsString() == "prng");
+    CHECK(root.At("rng").At("state").AsString().size() == 16);
+
+    const std::vector<std::string> expectedOrder = {
+        "actionSelfSwitch", "active", "chosen", "dynamaxUsed", "engine", "extremeWeatherSource", "format", "megaUsed",
+        "pendingGimmick", "pendingMove", "pivot", "rng", "sides", "team", "teraUsed", "terrain", "terrainTurns", "turn",
+        "turnMoveResult", "version", "weather", "weatherTurns", "winner", "zMoveUsed"};
+    std::vector<std::string> actualOrder;
+    for (const auto& kv : root.obj) actualOrder.push_back(kv.first);
+    CHECK(actualOrder == expectedOrder);
+
+    Prng rng2(999);
+    Battle r = Battle::Restore(d, s1, rng2);
+    CHECK(r.Serialize() == s1);
+    CHECK(rng2.State() == rng.State());
+    CHECK(r.Events().empty());
+    CHECK(r.TurnCount() == 0 && r.Winner() == -1 && r.TeamSize(0) == 1 && r.TeamSize(1) == 1);
+    CHECK(r.TeamMember(0, 0).speciesId == "pikachu" && r.TeamMember(0, 0).stats[StatHp] == 110);
+    CHECK(SameBattlePokemon(r.TeamMember(0, 0), b.TeamMember(0, 0)));
+    CHECK(SameBattlePokemon(r.TeamMember(1, 0), b.TeamMember(1, 0)));
+
+    // ScriptedRng: mismo round-trip y cola intacta
+    ScriptedRng srng({0, 1, 15, 99});
+    Battle sb(d, std::vector<BattlePokemon>{Mon("pikachu", 50, {"thunderbolt"})},
+              std::vector<BattlePokemon>{Mon("snorlax", 50, {"tackle"})}, srng);
+    sb.Start();
+    const std::string ss = sb.Serialize();
+    const Json sroot = ParseJson(ss);
+    CHECK(sroot.At("rng").At("kind").AsString() == "scripted");
+    CHECK(sroot.At("rng").At("values").AsArray().size() == 4);
+    CHECK(sroot.At("rng").At("overdraws").AsInt() == 0);
+    ScriptedRng srng2({});
+    Battle sr = Battle::Restore(d, ss, srng2);
+    CHECK(sr.Serialize() == ss);
+    CHECK(srng2.Remaining() == 4 && srng2.Overdraws() == 0 && !srng2.Empty());
+    CHECK((srng2.RemainingValues() == std::vector<int>{0, 1, 15, 99}));
+
+    // Prng con bit alto: hex de 16 digitos y mismas tiradas tras restaurar
+    Prng hi(1);
+    hi.SetState(0xFEDCBA9876543210ull);
+    Battle hb(d, std::vector<BattlePokemon>{Mon("pikachu", 50, {"tackle"})},
+              std::vector<BattlePokemon>{Mon("snorlax", 50, {"splash"})}, hi);
+    hb.Start();
+    const std::string hs = hb.Serialize();
+    CHECK(ParseJson(hs).At("rng").At("state").AsString() == "fedcba9876543210");
+    Prng hi2(2);
+    Battle hr = Battle::Restore(d, hs, hi2);
+    CHECK(hi2.State() == 0xFEDCBA9876543210ull);
+    for (int i = 0; i < 20; ++i) {
+        const int va = hi.Random(1000);
+        const int vb = hi2.Random(1000);
+        CHECK(va == vb);
+    }
+
+    // RNG no serializable: ni Serialize ni Restore lo aceptan
+    struct OpaqueRng : IBattleRng {
+        int Random(int from, int to = -1) override {
+            (void)from;
+            (void)to;
+            return 0;
+        }
+    };
+    OpaqueRng opaque;
+    Battle ob(d, std::vector<BattlePokemon>{Mon("pikachu", 50, {"tackle"})},
+              std::vector<BattlePokemon>{Mon("snorlax", 50, {"splash"})}, opaque);
+    ob.Start();
+    bool threw = false;
+    try { ob.Serialize(); } catch (const std::exception&) { threw = true; }
+    CHECK(threw);
+    threw = false;
+    try { Battle rr = Battle::Restore(d, s1, opaque); (void)rr; } catch (const std::exception&) { threw = true; }
+    CHECK(threw);
+}
+
+TEST(save_roundtrip_prng_continues_identically) {
+    CcData& d = D();
+    auto makeTeams = [&]() {
+        std::vector<BattlePokemon> t0 = {
+            MonIt("mew", 50, "", "choiceband", {"psychic", "tackle", "stealthrock", "swordsdance"}),
+            MonIt("snorlax", 50, "", "leftovers", {"bodyslam", "earthquake", "rest", "splash"}),
+            MonIt("ninetales", 50, "", "heatrock", {"sunnyday", "flamethrower", "willowisp", "reflect"})};
+        std::vector<BattlePokemon> t1 = {
+            MonIt("blastoise", 50, "", "leftovers", {"surf", "toxic", "rapidspin", "lightscreen"}),
+            MonIt("snorlax", 50, "", "chestoberry", {"bodyslam", "rest", "splash", "earthquake"}),
+            MonIt("skarmory", 50, "", "leftovers", {"spikes", "stealthrock", "toxic", "tackle"})};
+        return std::make_pair(std::move(t0), std::move(t1));
+    };
+    auto [t0, t1] = makeTeams();
+    Prng rng(20261222);
+    Battle b(d, std::move(t0), std::move(t1), rng);
+    b.Start();
+    for (int step = 0; step < 2; ++step) {
+        SaveAutoChoose(b, 0, step);
+        CHECK(b.BothChosen());
+        b.Step();
+    }
+    CHECK(b.Winner() == -1);
+    const std::string snap = b.Serialize();
+
+    std::vector<std::vector<Event>> eventsA;
+    for (int step = 0; step < 3; ++step) {
+        SaveAutoChoose(b, 0, step + 2);
+        CHECK(b.BothChosen());
+        b.Step();
+        eventsA.push_back(b.Events());
+    }
+    const std::string finalA = b.Serialize();
+    const uint64_t stateA = rng.State();
+
+    Prng rngR(999);
+    Battle r = Battle::Restore(d, snap, rngR);
+    CHECK(r.Serialize() == snap);
+    for (int step = 0; step < 3; ++step) {
+        SaveAutoChoose(r, 0, step + 2);
+        CHECK(r.BothChosen());
+        r.Step();
+        CHECK(SameEvents(r.Events(), eventsA[step]));
+    }
+    CHECK(r.Serialize() == finalA);
+    CHECK(rngR.State() == stateA);
+    CHECK(r.Winner() == b.Winner() && r.TurnCount() == b.TurnCount());
+
+    // Rama distinta (cambio voluntario en el primer paso de la continuacion): dos restauraciones de la misma
+    // instantanea con PRNG distinto deben evolucionar identicas (mismas elecciones, eventos, estado y RNG).
+    Prng rngB1(111);
+    Prng rngB2(222);
+    Battle b1 = Battle::Restore(d, snap, rngB1);
+    Battle b2 = Battle::Restore(d, snap, rngB2);
+    for (int step = 0; step < 3; ++step) {
+        for (Battle* pb : {&b1, &b2}) {
+            if (step == 0 && !pb->NeedsReplacement(0) && !pb->NeedsReplacement(1) &&
+                !pb->NeedsPivotSwitch(0) && !pb->NeedsPivotSwitch(1)) {
+                int bench = -1;
+                for (int i = 0; i < pb->TeamSize(0); ++i) {
+                    if (i != pb->ActiveIndex(0) && !pb->TeamMember(0, i).fainted) { bench = i; break; }
+                }
+                if (bench >= 0) {
+                    pb->ChooseSwitch(0, bench);
+                    if (!SaveChooseSide(*pb, 1, 1, 0)) {
+                        for (int i = 0; i < pb->TeamSize(1); ++i) {
+                            if (i != pb->ActiveIndex(1) && !pb->TeamMember(1, i).fainted) { pb->ChooseSwitch(1, i); break; }
+                        }
+                    }
+                } else {
+                    SaveAutoChoose(*pb, 1, step);
+                }
+            } else {
+                SaveAutoChoose(*pb, 1, step);
+            }
+            CHECK(pb->BothChosen());
+            pb->Step();
+        }
+        CHECK(SameEvents(b1.Events(), b2.Events()));
+    }
+    CHECK(b1.Serialize() == b2.Serialize());
+    CHECK(rngB1.State() == rngB2.State());
+}
+
+TEST(save_roundtrip_scripted_continues_identically) {
+    CcData& d = D();
+    auto makeTeams = [&]() {
+        return std::make_pair(
+            std::vector<BattlePokemon>{
+                MonIt("mew", 50, "", "leftovers", {"psychic", "tackle", "stealthrock", "swordsdance"}),
+                MonIt("snorlax", 50, "", "leftovers", {"bodyslam", "earthquake", "rest", "splash"})},
+            std::vector<BattlePokemon>{
+                MonIt("blastoise", 50, "", "leftovers", {"surf", "toxic", "rapidspin", "lightscreen"}),
+                MonIt("snorlax", 50, "", "chestoberry", {"bodyslam", "rest", "splash", "earthquake"})});
+    };
+    auto buildValues = [](int n) {
+        std::vector<int> v;
+        v.reserve(static_cast<size_t>(n));
+        for (int i = 0; i < n; ++i) v.push_back((i * 37 + 11) % 100);
+        return v;
+    };
+    // 1) Medir el consumo exacto de 5 turnos con una cola sobrada (mismos valores que la partida real).
+    const std::vector<int> big = buildValues(4000);
+    int consumed = 0;
+    {
+        auto [t0, t1] = makeTeams();
+        ScriptedRng rng(big);
+        Battle b(d, std::move(t0), std::move(t1), rng);
+        b.Start();
+        for (int step = 0; step < 5; ++step) {
+            SaveAutoChoose(b, 2, step);
+            CHECK(b.BothChosen());
+            b.Step();
+        }
+        CHECK(rng.Overdraws() == 0);
+        CHECK(b.Winner() == -1);
+        consumed = static_cast<int>(big.size() - rng.Remaining());
+        CHECK(consumed > 0 && consumed < static_cast<int>(big.size()));
+    }
+    // 2) Partida con la cola exacta: 2 turnos -> snapshot -> 3 turnos en original y restaurado.
+    const std::vector<int> vals(big.begin(), big.begin() + consumed);
+    auto [u0, u1] = makeTeams();
+    ScriptedRng rng(vals);
+    Battle b(d, std::move(u0), std::move(u1), rng);
+    b.Start();
+    for (int step = 0; step < 2; ++step) {
+        SaveAutoChoose(b, 2, step);
+        CHECK(b.BothChosen());
+        b.Step();
+    }
+    CHECK(!rng.Empty() && rng.Remaining() > 0);
+    const std::string snap = b.Serialize();
+    const Json root = ParseJson(snap);
+    CHECK(root.At("rng").At("kind").AsString() == "scripted");
+    CHECK(root.At("rng").At("values").AsArray().size() == rng.Remaining());
+    CHECK(root.At("rng").At("overdraws").AsInt() == 0);
+    {
+        const std::vector<int> remValues = rng.RemainingValues();
+        bool remOk = remValues.size() == root.At("rng").At("values").AsArray().size();
+        for (size_t i = 0; remOk && i < remValues.size(); ++i) {
+            if (root.At("rng").At("values").AsArray()[i].AsInt() != remValues[i]) remOk = false;
+            if (remValues[i] != vals[consumed - static_cast<int>(remValues.size()) + static_cast<int>(i)]) remOk = false;
+        }
+        CHECK(remOk);
+    }
+    std::vector<std::vector<Event>> evs;
+    for (int step = 0; step < 3; ++step) {
+        SaveAutoChoose(b, 2, step + 2);
+        CHECK(b.BothChosen());
+        b.Step();
+        evs.push_back(b.Events());
+    }
+    CHECK(rng.Empty());
+    const std::string finalSnap = b.Serialize();
+    CHECK(rng.Remaining() == 0 && rng.Overdraws() == 0);
+
+    ScriptedRng rngR({});
+    Battle r = Battle::Restore(d, snap, rngR);
+    CHECK(r.Serialize() == snap);
+    CHECK(rngR.Remaining() == root.At("rng").At("values").AsArray().size() && rngR.Overdraws() == 0);
+    for (int step = 0; step < 3; ++step) {
+        SaveAutoChoose(r, 2, step + 2);
+        CHECK(r.BothChosen());
+        r.Step();
+        CHECK(SameEvents(r.Events(), evs[step]));
+    }
+    CHECK(rngR.Empty());
+    CHECK(rngR.Remaining() == rng.Remaining() && rngR.Overdraws() == rng.Overdraws());
+    CHECK(r.Serialize() == finalSnap);
+
+    // 3) Overdraws: cola vacia -> overdraws se conservan en el snapshot y al restaurar (Empty() sigue false).
+    auto [w0, w1] = makeTeams();
+    ScriptedRng wrng({});
+    Battle w(d, std::move(w0), std::move(w1), wrng);
+    w.Start();
+    SaveAutoChoose(w, 2, 0);
+    CHECK(w.BothChosen());
+    w.Step();
+    CHECK(wrng.Overdraws() > 0 && wrng.Remaining() == 0 && !wrng.Empty());
+    const std::string wsnap = w.Serialize();
+    const Json wroot = ParseJson(wsnap);
+    CHECK(wroot.At("rng").At("overdraws").AsInt() == wrng.Overdraws());
+    CHECK(wroot.At("rng").At("values").AsArray().empty());
+    ScriptedRng wrngR({});
+    Battle wr = Battle::Restore(d, wsnap, wrngR);
+    CHECK(wr.Serialize() == wsnap);
+    CHECK(wrngR.Overdraws() == wrng.Overdraws() && wrngR.Empty() == wrng.Empty() && !wrngR.Empty());
+    const int beforeOver = wrng.Overdraws();
+    CHECK(wrngR.Random(5) == 0);
+    CHECK(wrngR.Overdraws() == beforeOver + 1);
+}
+
+TEST(save_roundtrip_preserves_all_fields) {
+    CcData& d = D();
+    ScriptedRng rng(std::vector<int>(200, 0));
+    Battle b(d,
+             std::vector<BattlePokemon>{Mon("mew", 50, {"stickyweb", "spikes", "stealthrock", "toxicspikes"}),
+                                        MonAb("blastoise", 50, "electricsurge", {"reflect", "lightscreen", "sunnyday", "tackle"})},
+             std::vector<BattlePokemon>{Mon("snorlax", 50, {"splash"})}, rng);
+    b.Start();
+    // T1-T7: las 4 trampas en lado 1 en orden no alfabetico [stickyweb, spikes, stealthrock, toxicspikes]
+    b.ChooseMove(0, 0); b.ChooseMove(1, 0); b.Step();
+    for (int k = 0; k < 3; ++k) { b.ChooseMove(0, 1); b.ChooseMove(1, 0); b.Step(); }
+    b.ChooseMove(0, 2); b.ChooseMove(1, 0); b.Step();
+    for (int k = 0; k < 2; ++k) { b.ChooseMove(0, 3); b.ChooseMove(1, 0); b.Step(); }
+    CHECK(b.TurnCount() == 7);
+    CHECK(b.SideLayers(1, "stickyweb") == 1 && b.SideLayers(1, "spikes") == 3);
+    CHECK(b.SideLayers(1, "stealthrock") == 1 && b.SideLayers(1, "toxicspikes") == 2);
+
+    // T8: entra Blastoise (Electric Surge -> Electric Terrain 5); T9 Reflect; T10 Light Screen; T11 Sunny Day
+    b.ChooseSwitch(0, 1); b.ChooseMove(1, 0); b.Step();
+    CHECK(b.Get(0).speciesId == "blastoise" && b.CurrentTerrain() == Terrain::Electric && b.TerrainTurnsLeft() > 0);
+    b.ChooseMove(0, 0); b.ChooseMove(1, 0); b.Step();
+    b.ChooseMove(0, 1); b.ChooseMove(1, 0); b.Step();
+    b.ChooseMove(0, 2); b.ChooseMove(1, 0); b.Step();
+    CHECK(b.TurnCount() == 11);
+    CHECK(b.CurrentWeather() == Weather::Sun && b.WeatherTurnsLeft() > 0);
+    CHECK(b.CurrentTerrain() == Terrain::Electric && b.TerrainTurnsLeft() > 0);
+    CHECK(b.SideConditionTurnsLeft(0, "reflect") > 0 && b.SideConditionTurnsLeft(0, "lightscreen") > 0);
+
+    // T12: Snorlax a 1 PS y Tackle lo debilita -> winner = 0 (sin residual: clima/terreno/pantallas no bajan)
+    b.Mutable(1).hp = 1;
+    b.ChooseMove(0, 3); b.ChooseMove(1, 0); b.Step();
+    CHECK(b.Get(1).fainted && b.Get(1).hp == 0 && b.Winner() == 0 && b.TurnCount() == 12);
+
+    // Estado no por defecto en TODOS los campos de los activos (Blastoise aleatorio y Snorlax debilitado).
+    BattlePokemon& p0 = b.Mutable(0);
+    p0.status = Status::Burn;
+    p0.statusCounter = 3;
+    const int boosts0[BoostCount] = {0, -2, 1, 3, -1, 4, -3, 2};
+    const int mirror0[BoostCount] = {0, 1, 2, 3, 4, 5, 6, 5};
+    for (int i = 0; i < BoostCount; ++i) { p0.boosts[i] = boosts0[i]; p0.mirrorHerbBoosts[i] = mirror0[i]; }
+    p0.confused = true;
+    p0.confusionTime = 2;
+    p0.flinch = true;
+    p0.timesAttacked = 4;
+    p0.abilityId = "torrent";
+    p0.itemId = "choiceband";
+    p0.choiceLockSlot = 0;
+    p0.newlySwitched = true;
+    p0.hurtThisTurn = true;
+    p0.hitByFoeThisTurn = true;
+    p0.lastTurnMoveFailed = true;
+    p0.lastTurnMoveSucceeded = true;
+    p0.happiness = 37;
+    p0.swordBoostUsed = true;
+    p0.shieldBoostUsed = true;
+    p0.syrupUsed = true;
+    p0.focusEnergy = true;
+    p0.gemActive = true;
+    p0.micleBerry = true;
+    p0.micleBerryTurns = 1;
+    p0.mirrorHerbReady = true;
+    p0.metronomeLastMove = "tackle";
+    p0.metronomeCount = 3;
+    p0.subHp = 17;
+    p0.protectKind = "kingsshield";
+    p0.stallTurns = 2;
+    p0.stallCounter = 9;
+    p0.lastMoveId = "tackle";
+    p0.activeTurns = 5;
+    p0.leechSeed = true;
+    p0.partialTrapTurns = 4;
+    p0.partialTrapMove = "bind";
+    p0.partialTrapDivisor = 6;
+    p0.partialTrapSourceSide = 1;
+    p0.partialTrapSourceTeam = 0;
+    p0.pp[0] = 7; p0.pp[1] = 9; p0.pp[2] = 4; p0.pp[3] = 11;
+    // M1k: Tera activo, Mega, Dynamax con turnos restantes, PS maximos efectivos 284 (= floor(154*37/20)),
+    // Tera Stellar parcial, G-Max Chi Strike, followMe, tailwind y tracking de ultimo movimiento.
+    p0.baseSpeciesId = "blastoise";
+    p0.megaFormId = "blastoisemega";
+    p0.teraType = "water";
+    p0.terastallized = true;
+    p0.teraTypeActive = "water";
+    p0.megad = true;
+    p0.primal = false;
+    p0.gigantamaxFactor = true;
+    p0.dynamaxed = true;
+    p0.dynamaxTurns = 2;
+    p0.dynamaxLevel = 7;
+    p0.baseMaxHp = 154;
+    p0.stats[StatHp] = 284;
+    p0.hp = 200;
+    p0.stellarBoosted[0] = true;
+    p0.stellarBoosted[5] = true;
+    p0.stellarBoosted[18] = true;
+    p0.gmaxChiStrikeLayers = 2;
+    p0.followMe = true;
+    p0.tailwind = true;
+    p0.lastMoveBaseId = "tackle";
+    p0.lastMoveWasZ = true;
+    p0.lastMoveWasMax = false;
+    // M1l-b: volatiles de control, Curse, Perish Song, Yawn y Destiny Bond.
+    p0.cursed = true;
+    p0.tauntTurns = 3;
+    p0.encoreMoveId = "tackle";
+    p0.encoreTurns = 2;
+    p0.disableMoveId = "reflect";
+    p0.disableTurns = 4;
+    p0.torment = true;
+    p0.imprison = true;
+    p0.perishTurns = 3;
+    p0.yawnTurns = 1;
+    p0.destinyBond = true;
+
+    BattlePokemon& p1 = b.Mutable(1);
+    p1.status = Status::BadlyPoisoned;
+    p1.statusCounter = 9;
+    const int boosts1[BoostCount] = {0, 5, -4, 2, -3, 1, -1, -5};
+    const int mirror1[BoostCount] = {0, 5, 4, 3, 2, 1, 1, 6};
+    for (int i = 0; i < BoostCount; ++i) { p1.boosts[i] = boosts1[i]; p1.mirrorHerbBoosts[i] = mirror1[i]; }
+    p1.confused = true;
+    p1.confusionTime = 1;
+    p1.flinch = false;
+    p1.timesAttacked = 9;
+    p1.abilityId = "thickfat";
+    p1.itemId = "chestoberry";
+    p1.choiceLockSlot = 1;
+    p1.newlySwitched = true;
+    p1.hurtThisTurn = true;
+    p1.hitByFoeThisTurn = true;
+    p1.lastTurnMoveFailed = true;
+    p1.happiness = 13;
+    p1.swordBoostUsed = true;
+    p1.shieldBoostUsed = true;
+    p1.syrupUsed = true;
+    p1.focusEnergy = true;
+    p1.gemActive = true;
+    p1.micleBerry = true;
+    p1.micleBerryTurns = 2;
+    p1.mirrorHerbReady = true;
+    p1.metronomeLastMove = "splash";
+    p1.metronomeCount = 7;
+    p1.subHp = 0;
+    p1.protectKind = "endure";
+    p1.stallTurns = 1;
+    p1.stallCounter = 3;
+    p1.lastMoveId = "splash";
+    p1.activeTurns = 3;
+    p1.leechSeed = true;
+    p1.partialTrapTurns = 2;
+    p1.partialTrapMove = "wrap";
+    p1.partialTrapDivisor = 8;
+    p1.partialTrapSourceSide = 0;
+    p1.partialTrapSourceTeam = 0;
+    p1.pp[0] = 3;
+    // M1k en el debilitado: valores alternativos (sin Dynamax, Tera configurado sin activar, tracking Z/Max).
+    p1.baseSpeciesId = "snorlax";
+    p1.megaFormId = "";
+    p1.teraType = "normal";
+    p1.terastallized = false;
+    p1.teraTypeActive = "";
+    p1.megad = false;
+    p1.primal = true;
+    p1.gigantamaxFactor = false;
+    p1.dynamaxed = false;
+    p1.dynamaxTurns = 0;
+    p1.dynamaxLevel = 3;
+    p1.baseMaxHp = 235;
+    p1.stellarBoosted[2] = true;
+    p1.stellarBoosted[17] = true;
+    p1.gmaxChiStrikeLayers = 3;
+    p1.followMe = false;
+    p1.tailwind = false;
+    p1.lastMoveBaseId = "splash";
+    p1.lastMoveWasZ = false;
+    p1.lastMoveWasMax = true;
+    p1.cursed = true;
+    p1.tauntTurns = 1;
+    p1.encoreMoveId = "splash";
+    p1.encoreTurns = 4;
+    p1.disableMoveId = "splash";
+    p1.disableTurns = 5;
+    p1.torment = false;
+    p1.imprison = false;
+    p1.perishTurns = 1;
+    p1.yawnTurns = 2;
+    p1.destinyBond = false;
+
+    const BattlePokemon orig0 = b.TeamMember(0, 1);
+    const BattlePokemon orig1 = b.TeamMember(1, 0);
+    const std::string snap = b.Serialize();
+    const Json root = ParseJson(snap);
+    CHECK(root.At("pivot").At("pending").AsBool() == false);
+    const std::vector<Json>& ord = root.At("sides").AsArray()[1].At("order").AsArray();
+    std::vector<std::string> orderIds;
+    for (const Json& x : ord) orderIds.push_back(x.AsString());
+    CHECK((orderIds == std::vector<std::string>{"stickyweb", "spikes", "stealthrock", "toxicspikes"}));
+    CHECK(root.At("sides").AsArray()[0].At("hazards").At("spikes").AsInt() == 0);
+    CHECK(root.At("weather").AsString() == "sun");
+    CHECK(root.At("terrain").AsString() == "electric");
+    CHECK(root.At("sides").AsArray()[0].At("screens").At("reflect").AsInt() > 0);
+    CHECK(root.At("sides").AsArray()[0].At("screens").At("lightscreen").AsInt() > 0);
+    CHECK(root.At("sides").AsArray()[0].At("screens").At("auroraveil").AsInt() == 0);
+    CHECK(root.At("team").AsArray()[0].AsArray()[0].At("item").AsString() == ""); // Mew sin objeto
+    CHECK(root.At("team").AsArray()[0].AsArray()[1].At("sub").AsInt() == 17);
+    CHECK(root.At("team").AsArray()[0].AsArray()[1].At("protectKind").AsString() == "kingsshield");
+    CHECK(root.At("team").AsArray()[0].AsArray()[1].At("partialTrapMove").AsString() == "bind");
+    CHECK(root.At("team").AsArray()[0].AsArray()[1].At("teraTypeActive").AsString() == "water");
+    CHECK(root.At("team").AsArray()[0].AsArray()[1].At("dynamaxed").AsBool());
+    CHECK(root.At("team").AsArray()[0].AsArray()[1].At("baseMaxHp").AsInt() == 154);
+    CHECK(root.At("team").AsArray()[1].AsArray()[0].At("lastMoveWasMax").AsBool());
+
+    ScriptedRng rng2({});
+    Battle r = Battle::Restore(d, snap, rng2);
+    CHECK(r.Serialize() == snap);
+    CHECK(r.TurnCount() == 12 && r.Winner() == 0);
+    CHECK(r.ActiveIndex(0) == 1 && r.ActiveIndex(1) == 0);
+    CHECK(r.TeamSize(0) == 2 && r.TeamSize(1) == 1);
+    CHECK(r.CurrentWeather() == Weather::Sun && r.WeatherTurnsLeft() == b.WeatherTurnsLeft());
+    CHECK(r.CurrentTerrain() == Terrain::Electric && r.TerrainTurnsLeft() == b.TerrainTurnsLeft());
+    CHECK(r.WeatherTurnsLeft() > 0 && r.TerrainTurnsLeft() > 0);
+    for (const char* id : {"stealthrock", "spikes", "toxicspikes", "stickyweb"}) {
+        CHECK(r.SideLayers(0, id) == 0 && r.SideLayers(1, id) == b.SideLayers(1, id));
+    }
+    for (const char* id : {"reflect", "lightscreen", "auroraveil"}) {
+        CHECK(r.SideConditionTurnsLeft(0, id) == b.SideConditionTurnsLeft(0, id));
+        CHECK(r.SideConditionTurnsLeft(1, id) == 0);
+    }
+    CHECK(SameBattlePokemon(r.TeamMember(0, 0), b.TeamMember(0, 0)));
+    CHECK(SameBattlePokemon(r.TeamMember(0, 1), orig0));
+    CHECK(SameBattlePokemon(r.TeamMember(1, 0), orig1));
+
+    const BattlePokemon& r0 = r.TeamMember(0, 1);
+    CHECK(r0.status == Status::Burn && r0.statusCounter == 3);
+    CHECK(r0.hp == b.TeamMember(0, 1).hp && r0.hp > 0 && r0.hp < r0.stats[StatHp]);
+    CHECK(r0.boosts[StatAtk] == -2 && r0.boosts[StatDef] == 1 && r0.boosts[StatSpa] == 3 &&
+          r0.boosts[StatSpd] == -1 && r0.boosts[StatSpe] == 4 && r0.boosts[StatAccuracy] == -3 && r0.boosts[StatEvasion] == 2);
+    CHECK(r0.mirrorHerbBoosts[StatAtk] == 1 && r0.mirrorHerbBoosts[StatDef] == 2 && r0.mirrorHerbBoosts[StatSpa] == 3 &&
+          r0.mirrorHerbBoosts[StatSpd] == 4 && r0.mirrorHerbBoosts[StatSpe] == 5 && r0.mirrorHerbBoosts[StatAccuracy] == 6 &&
+          r0.mirrorHerbBoosts[StatEvasion] == 5);
+    CHECK(r0.confused && r0.confusionTime == 2 && r0.flinch && r0.timesAttacked == 4);
+    CHECK(r0.abilityId == "torrent" && r0.itemId == "choiceband" && r0.choiceLockSlot == 0);
+    CHECK(r0.newlySwitched && r0.hurtThisTurn && r0.hitByFoeThisTurn && r0.lastTurnMoveFailed && r0.happiness == 37);
+    CHECK(r0.lastTurnMoveSucceeded && !r.TeamMember(1, 0).lastTurnMoveSucceeded); // M1l-a (be5ea74): true/false preservados
+    CHECK(r0.swordBoostUsed && r0.shieldBoostUsed && r0.syrupUsed && r0.focusEnergy && r0.gemActive);
+    CHECK(r0.micleBerry && r0.micleBerryTurns == 1 && r0.mirrorHerbReady);
+    CHECK(r0.metronomeLastMove == "tackle" && r0.metronomeCount == 3);
+    CHECK(r0.subHp == 17 && r.SubstituteHp(0) == 17 && r0.protectKind == "kingsshield");
+    CHECK(r0.stallTurns == 2 && r0.stallCounter == 9 && r0.lastMoveId == "tackle" && r0.activeTurns == 5);
+    CHECK(r0.leechSeed && r0.partialTrapTurns == 4 && r0.partialTrapMove == "bind");
+    CHECK(r0.partialTrapDivisor == 6 && r0.partialTrapSourceSide == 1 && r0.partialTrapSourceTeam == 0);
+    CHECK(r0.pp[0] == 7 && r0.pp[1] == 9 && r0.pp[2] == 4 && r0.pp[3] == 11);
+    const BattlePokemon& r1 = r.TeamMember(1, 0);
+    CHECK(r1.fainted && r1.hp == 0 && r1.status == Status::BadlyPoisoned && r1.statusCounter == 9);
+    CHECK(r1.abilityId == "thickfat" && r1.itemId == "chestoberry" && r1.choiceLockSlot == 1);
+    CHECK(r1.boosts[StatAtk] == 5 && r1.boosts[StatDef] == -4 && r1.boosts[StatSpa] == 2 &&
+          r1.boosts[StatSpd] == -3 && r1.boosts[StatSpe] == 1 && r1.boosts[StatAccuracy] == -1 && r1.boosts[StatEvasion] == -5);
+    CHECK(r1.mirrorHerbBoosts[StatAtk] == 5 && r1.mirrorHerbBoosts[StatEvasion] == 6);
+    CHECK(r1.confused && r1.confusionTime == 1 && !r1.flinch && r1.timesAttacked == 9);
+    CHECK(r1.swordBoostUsed && r1.shieldBoostUsed && r1.syrupUsed && r1.focusEnergy && r1.gemActive);
+    CHECK(r1.micleBerry && r1.micleBerryTurns == 2 && r1.mirrorHerbReady && r1.metronomeLastMove == "splash" &&
+          r1.metronomeCount == 7 && r1.pp[0] == 3);
+    CHECK(r1.subHp == 0 && r.SubstituteHp(1) == 0 && r1.protectKind == "endure");
+    CHECK(r1.stallTurns == 1 && r1.stallCounter == 3 && r1.lastMoveId == "splash" && r1.activeTurns == 3);
+    CHECK(r1.leechSeed && r1.partialTrapTurns == 2 && r1.partialTrapMove == "wrap");
+    CHECK(r1.partialTrapDivisor == 8 && r1.partialTrapSourceSide == 0 && r1.partialTrapSourceTeam == 0);
+    CHECK(r0.baseSpeciesId == "blastoise" && r0.megaFormId == "blastoisemega" && r0.megad && !r0.primal);
+    CHECK(r0.teraType == "water" && r0.terastallized && r0.teraTypeActive == "water" && r.IsTerastallized(0));
+    CHECK(r0.dynamaxed && r.IsDynamaxed(0) && r0.dynamaxTurns == 2 && r.DynamaxTurnsLeft(0) == 1);
+    CHECK(r0.dynamaxLevel == 7 && r0.baseMaxHp == 154 && r0.stats[StatHp] == 284 && r0.hp == 200);
+    CHECK(r0.gigantamaxFactor && r0.gmaxChiStrikeLayers == 2 && r0.followMe && r0.tailwind);
+    CHECK(r0.stellarBoosted[0] && r0.stellarBoosted[5] && !r0.stellarBoosted[1] && r0.stellarBoosted[18]);
+    CHECK(r0.lastMoveBaseId == "tackle" && r0.lastMoveWasZ && !r0.lastMoveWasMax);
+    CHECK(r1.baseSpeciesId == "snorlax" && r1.megaFormId.empty() && !r1.megad && r1.primal);
+    CHECK(r1.teraType == "normal" && !r1.terastallized && r1.teraTypeActive.empty() && !r.IsTerastallized(1));
+    CHECK(!r1.dynamaxed && r1.dynamaxTurns == 0 && r1.dynamaxLevel == 3 && r1.baseMaxHp == 235);
+    CHECK(r1.stellarBoosted[2] && r1.stellarBoosted[17] && !r1.stellarBoosted[0]);
+    CHECK(r1.gmaxChiStrikeLayers == 3 && !r1.followMe && !r1.tailwind);
+    CHECK(r1.lastMoveBaseId == "splash" && !r1.lastMoveWasZ && r1.lastMoveWasMax);
+    CHECK(r0.cursed && r0.tauntTurns == 3 && r0.encoreMoveId == "tackle" && r0.encoreTurns == 2);
+    CHECK(r0.disableMoveId == "reflect" && r0.disableTurns == 4 && r0.torment && r0.imprison);
+    CHECK(r0.perishTurns == 3 && r0.yawnTurns == 1 && r0.destinyBond);
+    CHECK(r1.cursed && r1.tauntTurns == 1 && r1.encoreMoveId == "splash" && r1.encoreTurns == 4);
+    CHECK(r1.disableMoveId == "splash" && r1.disableTurns == 5 && !r1.torment && !r1.imprison);
+    CHECK(r1.perishTurns == 1 && r1.yawnTurns == 2 && !r1.destinyBond);
+    CHECK(r.Events().empty());
+
+    // Batalla terminada: Step no hace nada
+    r.Step();
+    CHECK(r.Winner() == 0 && r.TurnCount() == 12 && r.Events().empty() && r.Serialize() == snap);
+    r.ChooseMove(0, 0);
+    r.Step();
+    CHECK(r.Winner() == 0 && r.TurnCount() == 12 && r.Events().empty());
+}
+
+TEST(save_roundtrip_mid_choice_and_replacement) {
+    CcData& d = D();
+    // (a) Eleccion parcial: solo el lado 0 ha elegido movimiento
+    {
+        ScriptedRng rng1({0, 1, 15, 99, 0, 1, 15});
+        Battle b(d, std::vector<BattlePokemon>{Mon("pikachu", 50, {"thunderbolt"})},
+                 std::vector<BattlePokemon>{Mon("snorlax", 50, {"tackle"})}, rng1);
+        b.Start();
+        b.ChooseMove(0, 0);
+        CHECK(b.HasChosen(0) && !b.HasChosen(1) && !b.BothChosen());
+        const std::string snap = b.Serialize();
+        const Json root = ParseJson(snap);
+        CHECK(root.At("chosen").AsArray()[0].At("kind").AsString() == "move");
+        CHECK(root.At("chosen").AsArray()[0].At("index").AsInt() == 0);
+        CHECK(root.At("chosen").AsArray()[1].At("kind").AsString() == "none");
+        CHECK(root.At("chosen").AsArray()[1].At("index").AsInt() == -1);
+        ScriptedRng rng2({});
+        Battle r = Battle::Restore(d, snap, rng2);
+        CHECK(r.HasChosen(0) && !r.HasChosen(1));
+        CHECK(r.Serialize() == snap);
+        r.ChooseMove(1, 0);
+        b.ChooseMove(1, 0);
+        CHECK(b.BothChosen() && r.BothChosen());
+        b.Step();
+        r.Step();
+        CHECK(SameEvents(b.Events(), r.Events()));
+        CHECK(b.Serialize() == r.Serialize());
+        CHECK(rng1.Empty() && rng2.Empty());
+    }
+    // (b) Reemplazo obligatorio en el lado 1 tras debilitar a su activo
+    {
+        ScriptedRng rng3({0, 1, 15, 99});
+        Battle b(d, std::vector<BattlePokemon>{Mon("mew", 50, {"psychic"})},
+                 std::vector<BattlePokemon>{MonAb("snorlax", 5, "", {"splash"}), Mon("pikachu", 50, {"splash"})}, rng3);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).fainted && b.Winner() == -1 && b.NeedsReplacement(1) && !b.NeedsReplacement(0));
+        CHECK(b.TurnCount() == 1); // el turno en que cae el activo si cuenta; el reemplazo (siguiente Step) no
+        const std::string snap = b.Serialize();
+        ScriptedRng rng4({});
+        Battle r = Battle::Restore(d, snap, rng4);
+        CHECK(r.Serialize() == snap);
+        CHECK(r.NeedsReplacement(1) && !r.NeedsReplacement(0) && r.Winner() == -1 && r.TurnCount() == 1);
+        CHECK(r.ActiveIndex(1) == 0 && r.TeamMember(1, 0).fainted && !r.TeamMember(1, 1).fainted);
+        b.ChooseSwitch(1, 1);
+        r.ChooseSwitch(1, 1);
+        CHECK(b.BothChosen() && r.BothChosen());
+        b.Step();
+        r.Step();
+        CHECK(SameEvents(b.Events(), r.Events()));
+        CHECK(r.Serialize() == b.Serialize());
+        CHECK(r.ActiveIndex(1) == 1 && r.Get(1).speciesId == "pikachu");
+        CHECK(r.TurnCount() == 1 && r.Winner() == -1);
+        CHECK(rng3.Empty() && rng4.Empty());
+    }
+}
+
+TEST(save_roundtrip_probe_pivot) {
+    CcData& d = D();
+    // Sonda real de probe.cjs m1j_chilly_faster_pivot: Chilly Reception pausa el turno y deja el Tackle de
+    // Snorlax pendiente en pivotRemaining; las 3 tiradas del Tackle siguen en la cola del RNG.
+    ScriptedRng rng({0, 23, 15});
+    Battle b(d, std::vector<BattlePokemon>{MonAb("blastoise", 50, "", {"chillyreception", "splash"}), MonAb("pikachu", 50, "", {"splash"})},
+             std::vector<BattlePokemon>{MonAb("snorlax", 50, "", {"tackle", "splash"})}, rng);
+    b.Start();
+    b.ChooseMove(0, 0);
+    b.ChooseMove(1, 0);
+    b.Step();
+    CHECK(b.NeedsPivotSwitch(0) && !b.NeedsPivotSwitch(1));
+    CHECK(b.CurrentWeather() == Weather::Snow && b.WeatherTurnsLeft() == 5);
+    CHECK(b.TurnCount() == 0 && b.Get(1).hp == 235);
+    const std::string snap = b.Serialize();
+    const Json root = ParseJson(snap);
+    CHECK(root.At("pivot").At("pending").AsBool());
+    CHECK(root.At("pivot").At("side").AsInt() == 0);
+    CHECK(root.At("pivot").At("remaining").AsArray().size() == 1);
+    CHECK(root.At("pivot").At("remaining").AsArray()[0].At("side").AsInt() == 1);
+    CHECK(root.At("pivot").At("remaining").AsArray()[0].At("index").AsInt() == 0);
+    CHECK(root.At("pivot").At("remaining").AsArray()[0].Has("activeMove"));
+    CHECK(root.At("actionSelfSwitch").AsBool());
+    CHECK(root.At("rng").At("kind").AsString() == "scripted");
+    CHECK(root.At("rng").At("values").AsArray().size() == 3);
+    ScriptedRng rngR({});
+    Battle r = Battle::Restore(d, snap, rngR);
+    CHECK(r.Serialize() == snap);
+    CHECK(r.NeedsPivotSwitch(0) && !r.NeedsPivotSwitch(1));
+    CHECK(r.CurrentWeather() == Weather::Snow && r.WeatherTurnsLeft() == 5 && r.TurnCount() == 0);
+    CHECK(!r.BothChosen());
+    r.ChooseSwitch(0, 0);
+    CHECK(!r.BothChosen());
+    b.ChooseSwitch(0, 1);
+    r.ChooseSwitch(0, 1);
+    CHECK(b.BothChosen() && r.BothChosen());
+    b.Step();
+    r.Step();
+    // Dorados de la sonda m1j_chilly_faster_pivot
+    CHECK(b.Get(0).speciesId == "pikachu" && b.Get(0).hp == 59);
+    CHECK(r.Get(0).speciesId == "pikachu" && r.Get(0).hp == 59);
+    CHECK(b.Get(1).hp == 235 && r.Get(1).hp == 235);
+    CHECK(b.CurrentWeather() == Weather::Snow && b.WeatherTurnsLeft() == 4);
+    CHECK(r.CurrentWeather() == Weather::Snow && r.WeatherTurnsLeft() == 4);
+    CHECK(b.TurnCount() == 1 && r.TurnCount() == 1);
+    CHECK(!r.NeedsPivotSwitch(0) && !r.NeedsPivotSwitch(1));
+    CHECK(SameEvents(b.Events(), r.Events()));
+    CHECK(r.Serialize() == b.Serialize());
+    CHECK(rng.Empty() && rngR.Empty());
+}
+
+TEST(save_roundtrip_after_end) {
+    CcData& d = D();
+    // 1v1: Mew debilita a Snorlax nivel 5 -> winner = 0
+    {
+        ScriptedRng rng({0, 23, 15});
+        Battle b(d, std::vector<BattlePokemon>{Mon("mew", 50, {"tackle"})},
+                 std::vector<BattlePokemon>{MonAb("snorlax", 5, "", {"splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Winner() == 0 && b.Get(1).fainted && b.Get(1).hp == 0);
+        const std::string snap = b.Serialize();
+        ScriptedRng rng2({});
+        Battle r = Battle::Restore(d, snap, rng2);
+        CHECK(r.Serialize() == snap);
+        CHECK(r.Winner() == 0 && r.TurnCount() == 1 && r.TeamSize(0) == 1 && r.TeamSize(1) == 1);
+        CHECK(r.TeamMember(0, 0).fainted == false && r.TeamMember(1, 0).fainted == true);
+        CHECK(SameBattlePokemon(r.TeamMember(0, 0), b.TeamMember(0, 0)));
+        CHECK(SameBattlePokemon(r.TeamMember(1, 0), b.TeamMember(1, 0)));
+        CHECK(!r.BothChosen());
+        r.Step();
+        CHECK(r.Winner() == 0 && r.TurnCount() == 1 && r.Events().empty() && r.Serialize() == snap);
+        r.ChooseMove(0, 0);
+        r.ChooseMove(1, 0);
+        CHECK(!r.BothChosen());
+        r.Step();
+        CHECK(r.Winner() == 0 && r.TurnCount() == 1 && r.Events().empty());
+    }
+    // Mismo escenario con los bandos intercambiados -> winner = 1
+    {
+        ScriptedRng rng({0, 23, 15});
+        Battle b(d, std::vector<BattlePokemon>{MonAb("snorlax", 5, "", {"splash"})},
+                 std::vector<BattlePokemon>{Mon("mew", 50, {"tackle"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Winner() == 1);
+        const std::string snap = b.Serialize();
+        ScriptedRng rng2({});
+        Battle r = Battle::Restore(d, snap, rng2);
+        CHECK(r.Winner() == 1 && r.Serialize() == snap);
+    }
+}
+
+TEST(save_restore_rejects_invalid) {
+    CcData& d = D();
+    Prng prng(777);
+    Battle base(d, std::vector<BattlePokemon>{Mon("mew", 50, {"tackle", "quickattack"}), Mon("snorlax", 50, {"tackle"})},
+                std::vector<BattlePokemon>{Mon("blastoise", 50, {"splash", "tackle"}), Mon("snorlax", 50, {"splash"})}, prng);
+    base.Start();
+    base.ChooseMove(0, 0);
+    base.ChooseMove(1, 0);
+    base.Step();
+    CHECK(base.Winner() == -1);
+    const std::string baseSnap = base.Serialize();
+    const Json baseJson = ParseJson(baseSnap);
+
+    Prng target(4242);
+    const uint64_t targetState = target.State();
+    auto Rejects = [&](const Json& root, const std::string& why) {
+        const bool ok = RestoreThrows(d, root, target, why);
+        CHECK(ok);
+        CHECK(target.State() == targetState);
+    };
+    ScriptedRng targetSc({9, 9});
+    auto RejectsSc = [&](const Json& root, const std::string& why) {
+        const bool ok = RestoreThrows(d, root, targetSc, why);
+        CHECK(ok);
+        CHECK(targetSc.Remaining() == 2 && targetSc.Overdraws() == 0);
+        CHECK((targetSc.RemainingValues() == std::vector<int>{9, 9}));
+    };
+
+    // JSON invalido / raiz no objeto
+    {
+        bool threw = false;
+        std::string msg;
+        try { Battle z = Battle::Restore(d, "{esto no es json", target); (void)z; } catch (const std::exception& e) { threw = true; msg = e.what(); }
+        CHECK(threw && msg.find("JSON") != std::string::npos);
+        CHECK(target.State() == targetState);
+        threw = false;
+        try { Battle z = Battle::Restore(d, "[]", target); (void)z; } catch (const std::exception& e) { threw = true; msg = e.what(); }
+        CHECK(threw && msg.find("$") != std::string::npos);
+        CHECK(target.State() == targetState);
+        threw = false;
+        try { Battle z = Battle::Restore(d, "", target); (void)z; } catch (const std::exception&) { threw = true; }
+        CHECK(threw);
+        CHECK(target.State() == targetState);
+    }
+    // format / version
+    { Json m = baseJson; m.obj["format"] = TStr("cellzero.battle2"); Rejects(m, "format"); }
+    { Json m = baseJson; m.obj.erase("format"); Rejects(m, "format"); }
+    { Json m = baseJson; m.obj["format"] = TNum(1); Rejects(m, "format"); }
+    { Json m = baseJson; m.obj["version"] = TNum(2); Rejects(m, "version no soportada"); }
+    { Json m = baseJson; m.obj["version"] = TNum(0); Rejects(m, "version"); }
+    { Json m = baseJson; m.obj["version"] = TNum(1.5); Rejects(m, "version"); }
+    { Json m = baseJson; m.obj["version"] = TStr("1"); Rejects(m, "version"); }
+    { Json m = baseJson; m.obj.erase("version"); Rejects(m, "version"); }
+    // engine / datos
+    { Json m = baseJson; m.obj.erase("engine"); Rejects(m, "engine"); }
+    { Json m = baseJson; m.obj["engine"] = TStr("x"); Rejects(m, "engine"); }
+    { Json m = baseJson; m.obj["engine"].obj.erase("showdown"); Rejects(m, "engine.showdown"); }
+    { Json m = baseJson; m.obj["engine"].obj["showdown"] = TStr("0.0.1"); Rejects(m, "engine.showdown"); }
+    { Json m = baseJson; m.obj["engine"].obj["showdown"] = TNum(1); Rejects(m, "engine.showdown"); }
+    {
+        Json m = baseJson;
+        m.obj["engine"].obj["dataHash"] = TStr("deadbeef00000000");
+        if (d.dataHash != "deadbeef00000000") Rejects(m, "engine.dataHash");
+        Prng relax(1);
+        bool ok = true;
+        try { Battle z = Battle::Restore(d, JsonToString(m), relax, true); (void)z; } catch (const std::exception&) { ok = false; }
+        CHECK(ok);
+        m.obj["engine"].obj["dataHash"] = TNum(5);
+        Rejects(m, "engine.dataHash");
+    }
+    // turn / winner
+    { Json m = baseJson; m.obj["turn"] = TNum(-1); Rejects(m, "turn"); }
+    { Json m = baseJson; m.obj["turn"] = TNum(1.5); Rejects(m, "turn"); }
+    { Json m = baseJson; m.obj["turn"] = TStr("3"); Rejects(m, "turn"); }
+    { Json m = baseJson; m.obj.erase("turn"); Rejects(m, "turn"); }
+    { Json m = baseJson; m.obj["winner"] = TNum(2); Rejects(m, "winner"); }
+    { Json m = baseJson; m.obj["winner"] = TNum(-2); Rejects(m, "winner"); }
+    { Json m = baseJson; m.obj["winner"] = TNum(0); Rejects(m, "winner"); } // bando 1 sigue vivo
+    {
+        Json m = baseJson;
+        for (Json& mon : m.obj["team"].arr[1].arr) { mon.obj["hp"] = TNum(0); mon.obj["fainted"] = TBool(true); }
+        Rejects(m, "winner"); // winner -1 con solo un bando agotado
+        m.obj["winner"] = TNum(0); // coherente: bando 1 agotado -> aceptado
+        Prng tmp(5);
+        bool ok = true;
+        try { Battle z = Battle::Restore(d, JsonToString(m), tmp); (void)z; } catch (const std::exception&) { ok = false; }
+        CHECK(ok);
+    }
+    // weather / terrain
+    { Json m = baseJson; m.obj["weather"] = TStr("SunnyDay"); Rejects(m, "weather"); }
+    { Json m = baseJson; m.obj["weather"] = TStr("fog"); Rejects(m, "weather"); }
+    { Json m = baseJson; m.obj["weather"] = TNum(1); Rejects(m, "weather"); }
+    { Json m = baseJson; m.obj["weather"] = TStr("sun"); Rejects(m, "weatherTurns"); }
+    { Json m = baseJson; m.obj["weather"] = TStr("sun"); m.obj["weatherTurns"] = TNum(9); Rejects(m, "weatherTurns"); }
+    { Json m = baseJson; m.obj["weatherTurns"] = TNum(-1); Rejects(m, "weatherTurns"); }
+    { Json m = baseJson; m.obj["weatherTurns"] = TNum(3); Rejects(m, "weatherTurns"); }
+    { Json m = baseJson; m.obj["terrain"] = TStr("electricterrain"); Rejects(m, "terrain"); }
+    { Json m = baseJson; m.obj["terrain"] = TStr("electric"); Rejects(m, "terrainTurns"); }
+    { Json m = baseJson; m.obj["terrain"] = TStr("electric"); m.obj["terrainTurns"] = TNum(9); Rejects(m, "terrainTurns"); }
+    { Json m = baseJson; m.obj["terrainTurns"] = TNum(2); Rejects(m, "terrainTurns"); }
+    { Json m = baseJson; m.obj["terrain"] = TNum(1); Rejects(m, "terrain"); }
+    // M1k: climas extremos (persistentes, weatherTurns 0, extremeWeatherSource 0/1)
+    { Json m = baseJson; m.obj["weather"] = TStr("desolateland"); m.obj["weatherTurns"] = TNum(5); Rejects(m, "weatherTurns"); }
+    { Json m = baseJson; m.obj["weather"] = TStr("primordialsea"); Rejects(m, "extremeWeatherSource"); }
+    { Json m = baseJson; m.obj["weather"] = TStr("deltastream"); Rejects(m, "extremeWeatherSource"); }
+    { Json m = baseJson; m.obj["weather"] = TStr("desolateland"); m.obj["extremeWeatherSource"] = TNum(2); Rejects(m, "extremeWeatherSource"); }
+    { Json m = baseJson; m.obj["weather"] = TStr("desolateland"); m.obj["weatherTurns"] = TNum(0); m.obj["extremeWeatherSource"] = TNum(-1); Rejects(m, "extremeWeatherSource"); }
+    { Json m = baseJson; m.obj["extremeWeatherSource"] = TNum(0); Rejects(m, "extremeWeatherSource"); } // sin clima extremo
+    {
+        Json m = baseJson;
+        m.obj["weather"] = TStr("desolateland");
+        m.obj["weatherTurns"] = TNum(0);
+        m.obj["extremeWeatherSource"] = TNum(0);
+        Prng tmp(5);
+        bool ok = true;
+        std::string out;
+        try { Battle z = Battle::Restore(d, JsonToString(m), tmp); out = z.Serialize(); } catch (const std::exception&) { ok = false; }
+        CHECK(ok && out == JsonToString(m));
+    }
+    // sides: trampas, orden y pantallas
+    { Json m = baseJson; m.obj["sides"].arr.pop_back(); Rejects(m, "sides"); }
+    { Json m = baseJson; m.obj["sides"].arr[0] = TNum(1); Rejects(m, "sides[0]"); }
+    { Json m = baseJson; m.obj["sides"].arr[0].obj.erase("hazards"); Rejects(m, "sides[0].hazards"); }
+    { Json m = baseJson; m.obj["sides"].arr[0].obj["hazards"].obj.erase("stealthrock"); Rejects(m, "sides[0].hazards.stealthrock"); }
+    { Json m = baseJson; m.obj["sides"].arr[0].obj["hazards"].obj["spikes"] = TNum(4); Rejects(m, "sides[0].hazards.spikes"); }
+    { Json m = baseJson; m.obj["sides"].arr[0].obj["hazards"].obj["spikes"] = TNum(-1); Rejects(m, "sides[0].hazards.spikes"); }
+    { Json m = baseJson; m.obj["sides"].arr[0].obj["hazards"].obj["stealthrock"] = TNum(2); Rejects(m, "sides[0].hazards.stealthrock"); }
+    { Json m = baseJson; m.obj["sides"].arr[0].obj["hazards"].obj["toxicspikes"] = TNum(3); Rejects(m, "sides[0].hazards.toxicspikes"); }
+    { Json m = baseJson; m.obj["sides"].arr[0].obj["hazards"].obj["stickyweb"] = TNum(2); Rejects(m, "sides[0].hazards.stickyweb"); }
+    { Json m = baseJson; m.obj["sides"].arr[0].obj["hazards"].obj["spikes"] = TNum(1.5); Rejects(m, "sides[0].hazards.spikes"); }
+    { Json m = baseJson; m.obj["sides"].arr[0].obj.erase("order"); Rejects(m, "sides[0].order"); }
+    { Json m = baseJson; m.obj["sides"].arr[0].obj["order"] = TStr("x"); Rejects(m, "sides[0].order"); }
+    { Json m = baseJson; m.obj["sides"].arr[0].obj["order"].arr.push_back(TStr("tailwind")); Rejects(m, "sides[0].order[0]"); }
+    { Json m = baseJson; m.obj["sides"].arr[0].obj["order"].arr.push_back(TNum(1)); Rejects(m, "sides[0].order[0]"); }
+    {
+        Json m = baseJson;
+        m.obj["sides"].arr[0].obj["hazards"].obj["spikes"] = TNum(1);
+        m.obj["sides"].arr[0].obj["order"].arr.push_back(TStr("spikes"));
+        m.obj["sides"].arr[0].obj["order"].arr.push_back(TStr("spikes"));
+        Rejects(m, "sides[0].order[1]");
+    }
+    {
+        Json m = baseJson;
+        m.obj["sides"].arr[0].obj["order"].arr.push_back(TStr("stealthrock")); // capas 0
+        Rejects(m, "sides[0].order[0]");
+    }
+    {
+        Json m = baseJson;
+        m.obj["sides"].arr[0].obj["screens"] = TNum(1);
+        Rejects(m, "sides[0].screens");
+    }
+    {
+        Json m = baseJson;
+        m.obj["sides"].arr[0].obj["screens"].obj["reflect"] = TNum(9);
+        Rejects(m, "sides[0].screens.reflect");
+    }
+    {
+        Json m = baseJson;
+        m.obj["sides"].arr[0].obj["screens"].obj["lightscreen"] = TNum(-1);
+        Rejects(m, "sides[0].screens.lightscreen");
+    }
+    // M1k: efectos de lado (G-Max, gmaxsteelsurge, healreplacement, tailwind)
+    { Json m = baseJson; m.obj["sides"].arr[0].obj["gmaxwildfire"] = TNum(5); Rejects(m, "sides[0].gmaxwildfire"); }
+    { Json m = baseJson; m.obj["sides"].arr[0].obj["gmaxvinelash"] = TNum(-1); Rejects(m, "sides[0].gmaxvinelash"); }
+    { Json m = baseJson; m.obj["sides"].arr[0].obj["gmaxcannonade"] = TNum(5); Rejects(m, "sides[0].gmaxcannonade"); }
+    { Json m = baseJson; m.obj["sides"].arr[1].obj["gmaxvolcalith"] = TNum(-1); Rejects(m, "sides[1].gmaxvolcalith"); }
+    { Json m = baseJson; m.obj["sides"].arr[0].obj["gmaxsteelsurge"] = TNum(1); Rejects(m, "sides[0].gmaxsteelsurge"); }
+    { Json m = baseJson; m.obj["sides"].arr[0].obj["healreplacement"] = TNum(1); Rejects(m, "sides[0].healreplacement"); }
+    { Json m = baseJson; m.obj["sides"].arr[0].obj["tailwindTurns"] = TNum(5); Rejects(m, "sides[0].tailwindTurns"); }
+    { Json m = baseJson; m.obj["sides"].arr[0].obj["tailwindTurns"] = TNum(-1); Rejects(m, "sides[0].tailwindTurns"); }
+    {
+        Json m = baseJson;
+        m.obj["sides"].arr[0].obj["order"].arr.push_back(TStr("gmaxsteelsurge")); // sin gmaxsteelsurge=true
+        Rejects(m, "sides[0].order[0]");
+    }
+    {
+        Json m = baseJson;
+        m.obj["sides"].arr[0].obj["gmaxsteelsurge"] = TBool(true);
+        m.obj["sides"].arr[0].obj["order"].arr.push_back(TStr("gmaxsteelsurge"));
+        Prng tmp(5);
+        bool ok = true;
+        std::string out;
+        try { Battle z = Battle::Restore(d, JsonToString(m), tmp); out = z.Serialize(); } catch (const std::exception&) { ok = false; }
+        CHECK(ok && out == JsonToString(m));
+    }
+    // team / campos de Pokemon
+    { Json m = baseJson; m.obj["team"].arr.pop_back(); Rejects(m, "team"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr.clear(); Rejects(m, "team[0]"); }
+    {
+        Json m = baseJson;
+        while (m.obj["team"].arr[0].arr.size() < 7) m.obj["team"].arr[0].arr.push_back(m.obj["team"].arr[0].arr[0]);
+        Rejects(m, "team[0]");
+    }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0] = TNum(1); Rejects(m, "team[0][0]"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["species"] = TStr("missingno"); Rejects(m, "team[0][0].species"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["species"] = TNum(1); Rejects(m, "team[0][0].species"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["level"] = TNum(0); Rejects(m, "team[0][0].level"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["level"] = TNum(1001); Rejects(m, "team[0][0].level"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["level"] = TNum(50.5); Rejects(m, "team[0][0].level"); }
+    { Json m = baseJson; m.obj["team"].arr[1].arr[0].obj["nature"] = TStr("naturalezaFalsa"); Rejects(m, "team[1][0].nature"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["moves"].arr[1] = TStr("movfalso"); Rejects(m, "team[0][0].moves[1]"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["moves"].arr.pop_back(); Rejects(m, "team[0][0].moves"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["moves"].arr[0] = TNum(1); Rejects(m, "team[0][0].moves[0]"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["iv"].obj.erase("spe"); Rejects(m, "team[0][0].iv.spe"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["iv"].obj["spa"] = TNum(32); Rejects(m, "team[0][0].iv.spa"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["iv"].obj["atk"] = TNum(-1); Rejects(m, "team[0][0].iv.atk"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["iv"] = TNum(1); Rejects(m, "team[0][0].iv"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["ev"].obj.erase("hp"); Rejects(m, "team[0][0].ev.hp"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["ev"].obj["spe"] = TNum(253); Rejects(m, "team[0][0].ev.spe"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["ev"].obj["def"] = TNum(-1); Rejects(m, "team[0][0].ev.def"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["stats"].obj["hp"] = TNum(0); Rejects(m, "team[0][0].stats.hp"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["stats"].obj["atk"] = TNum(-5); Rejects(m, "team[0][0].stats.atk"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["stats"].obj.erase("spe"); Rejects(m, "team[0][0].stats.spe"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["stats"].obj["def"] = TNum(10.5); Rejects(m, "team[0][0].stats.def"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["hp"] = TNum(9999); Rejects(m, "team[0][0].hp"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["hp"] = TNum(-1); Rejects(m, "team[0][0].hp"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["hp"] = TNum(0); Rejects(m, "team[0][0].hp"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["fainted"] = TBool(true); Rejects(m, "team[0][0].fainted"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["pp"].arr[2] = TNum(1); Rejects(m, "team[0][0].pp[2]"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["pp"].arr[0] = TNum(-1); Rejects(m, "team[0][0].pp[0]"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["pp"].arr[0] = TNum(10000); Rejects(m, "team[0][0].pp[0]"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["pp"].arr.pop_back(); Rejects(m, "team[0][0].pp"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["pp"].arr[0] = TStr("x"); Rejects(m, "team[0][0].pp[0]"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["status"] = TStr("fnt"); Rejects(m, "team[0][0].status"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["status"] = TStr("BRN"); Rejects(m, "team[0][0].status"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["statusCounter"] = TNum(256); Rejects(m, "team[0][0].statusCounter"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["statusCounter"] = TNum(-1); Rejects(m, "team[0][0].statusCounter"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["boosts"].obj.erase("atk"); Rejects(m, "team[0][0].boosts.atk"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["boosts"].obj["atk"] = TNum(7); Rejects(m, "team[0][0].boosts.atk"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["boosts"].obj["def"] = TNum(-7); Rejects(m, "team[0][0].boosts.def"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["boosts"] = TArr(); Rejects(m, "team[0][0].boosts"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["boosts"].obj["accuracy"] = TNum(1.5); Rejects(m, "team[0][0].boosts.accuracy"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["confused"] = TNum(1); Rejects(m, "team[0][0].confused"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["confusionTime"] = TNum(-1); Rejects(m, "team[0][0].confusionTime"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["confusionTime"] = TNum(256); Rejects(m, "team[0][0].confusionTime"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["flinch"] = TNum(1); Rejects(m, "team[0][0].flinch"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["timesAttacked"] = TNum(-1); Rejects(m, "team[0][0].timesAttacked"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["timesAttacked"] = TNum(1.5); Rejects(m, "team[0][0].timesAttacked"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["ability"] = TStr("habilidadFalsa"); Rejects(m, "team[0][0].ability"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["ability"] = TNum(1); Rejects(m, "team[0][0].ability"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["item"] = TStr("objetoFalso"); Rejects(m, "team[0][0].item"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["item"] = TNum(1); Rejects(m, "team[0][0].item"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["choiceLockSlot"] = TNum(-2); Rejects(m, "team[0][0].choiceLockSlot"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["choiceLockSlot"] = TNum(4); Rejects(m, "team[0][0].choiceLockSlot"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["choiceLockSlot"] = TNum(1.5); Rejects(m, "team[0][0].choiceLockSlot"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["newlySwitched"] = TNum(1); Rejects(m, "team[0][0].newlySwitched"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["hurtThisTurn"] = TStr("true"); Rejects(m, "team[0][0].hurtThisTurn"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["hitByFoeThisTurn"] = TNum(0); Rejects(m, "team[0][0].hitByFoeThisTurn"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["lastTurnMoveFailed"] = TNum(1); Rejects(m, "team[0][0].lastTurnMoveFailed"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["lastTurnMoveSucceeded"] = TNum(1); Rejects(m, "team[0][0].lastTurnMoveSucceeded"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["lastTurnMoveSucceeded"] = TStr("si"); Rejects(m, "team[0][0].lastTurnMoveSucceeded"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["happiness"] = TNum(-1); Rejects(m, "team[0][0].happiness"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["happiness"] = TNum(256); Rejects(m, "team[0][0].happiness"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["happiness"] = TNum(1.5); Rejects(m, "team[0][0].happiness"); }
+    // campos nuevos (M1g2/M1h3/M1h4)
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["swordBoostUsed"] = TNum(1); Rejects(m, "team[0][0].swordBoostUsed"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["shieldBoostUsed"] = TStr("x"); Rejects(m, "team[0][0].shieldBoostUsed"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["syrupUsed"] = TNum(0); Rejects(m, "team[0][0].syrupUsed"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["focusEnergy"] = TNum(1); Rejects(m, "team[0][0].focusEnergy"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["gemActive"] = TStr("no"); Rejects(m, "team[0][0].gemActive"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["micleBerry"] = TNum(1); Rejects(m, "team[0][0].micleBerry"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["micleBerryTurns"] = TNum(-1); Rejects(m, "team[0][0].micleBerryTurns"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["micleBerryTurns"] = TNum(256); Rejects(m, "team[0][0].micleBerryTurns"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["mirrorHerbBoosts"] = TNum(1); Rejects(m, "team[0][0].mirrorHerbBoosts"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["mirrorHerbBoosts"].obj["atk"] = TNum(7); Rejects(m, "team[0][0].mirrorHerbBoosts.atk"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["mirrorHerbBoosts"].obj.erase("evasion"); Rejects(m, "team[0][0].mirrorHerbBoosts.evasion"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["mirrorHerbReady"] = TNum(1); Rejects(m, "team[0][0].mirrorHerbReady"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["metronomeLastMove"] = TStr("movfalso"); Rejects(m, "team[0][0].metronomeLastMove"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["metronomeLastMove"] = TNum(1); Rejects(m, "team[0][0].metronomeLastMove"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["metronomeCount"] = TNum(-1); Rejects(m, "team[0][0].metronomeCount"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["metronomeCount"] = TNum(1.5); Rejects(m, "team[0][0].metronomeCount"); }
+    // campos M1l-a (sustituto, escudos/stall, lastMoveId, activeTurns, placeholders M1l-b)
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["sub"] = TNum(-2); Rejects(m, "team[0][0].sub"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["sub"] = TNum(9999); Rejects(m, "team[0][0].sub"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["sub"] = TNum(1.5); Rejects(m, "team[0][0].sub"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["sub"] = TStr("1"); Rejects(m, "team[0][0].sub"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["protectKind"] = TStr("escudoFalso"); Rejects(m, "team[0][0].protectKind"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["protectKind"] = TNum(1); Rejects(m, "team[0][0].protectKind"); }
+    {
+        Json m = baseJson;
+        m.obj["team"].arr[0].arr[0].obj["protectKind"] = TStr("maxguard"); // M1k: Max Guard valido
+        Prng tmp(5);
+        bool ok = true;
+        std::string out;
+        try { Battle z = Battle::Restore(d, JsonToString(m), tmp); out = z.Serialize(); } catch (const std::exception&) { ok = false; }
+        CHECK(ok && out == JsonToString(m));
+    }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["stallTurns"] = TNum(-1); Rejects(m, "team[0][0].stallTurns"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["stallTurns"] = TNum(1.5); Rejects(m, "team[0][0].stallTurns"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["stallCounter"] = TNum(-1); Rejects(m, "team[0][0].stallCounter"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["stallCounter"] = TNum(3); Rejects(m, "team[0][0].stallCounter"); } // sin stallTurns
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["stallTurns"] = TNum(1); Rejects(m, "team[0][0].stallCounter"); } // contador 0
+    {
+        Json m = baseJson;
+        m.obj["team"].arr[0].arr[0].obj["stallTurns"] = TNum(1);
+        m.obj["team"].arr[0].arr[0].obj["stallCounter"] = TNum(5);
+        Rejects(m, "team[0][0].stallCounter");
+    }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["lastMoveId"] = TStr("movfalso"); Rejects(m, "team[0][0].lastMoveId"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["lastMoveId"] = TNum(1); Rejects(m, "team[0][0].lastMoveId"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["activeTurns"] = TNum(-1); Rejects(m, "team[0][0].activeTurns"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["activeTurns"] = TNum(1.5); Rejects(m, "team[0][0].activeTurns"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["leechSeed"] = TNum(1); Rejects(m, "team[0][0].leechSeed"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["partialTrapTurns"] = TNum(-1); Rejects(m, "team[0][0].partialTrapTurns"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["partialTrapTurns"] = TNum(1.5); Rejects(m, "team[0][0].partialTrapTurns"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["partialTrapMove"] = TStr("movfalso"); Rejects(m, "team[0][0].partialTrapMove"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["partialTrapMove"] = TNum(1); Rejects(m, "team[0][0].partialTrapMove"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["partialTrapDivisor"] = TNum(7); Rejects(m, "team[0][0].partialTrapDivisor"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["partialTrapDivisor"] = TNum(5); Rejects(m, "team[0][0].partialTrapDivisor"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["partialTrapDivisor"] = TNum(1.5); Rejects(m, "team[0][0].partialTrapDivisor"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["partialTrapSourceSide"] = TNum(-2); Rejects(m, "team[0][0].partialTrapSourceSide"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["partialTrapSourceSide"] = TNum(2); Rejects(m, "team[0][0].partialTrapSourceSide"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["partialTrapSourceTeam"] = TNum(-2); Rejects(m, "team[0][0].partialTrapSourceTeam"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["partialTrapSourceTeam"] = TNum(6); Rejects(m, "team[0][0].partialTrapSourceTeam"); }
+    // campos M1k de BattlePokemon (Mega/Primal/Tera/Dynamax/G-Max/Z/tracking)
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["baseSpeciesId"] = TStr("especieFalsa"); Rejects(m, "team[0][0].baseSpeciesId"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["megaFormId"] = TStr("especieFalsa"); Rejects(m, "team[0][0].megaFormId"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["teraType"] = TStr("banana"); Rejects(m, "team[0][0].teraType"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["teraType"] = TStr(""); Rejects(m, "team[0][0].teraType"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["teraType"] = TNum(1); Rejects(m, "team[0][0].teraType"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["teraTypeActive"] = TStr("banana"); Rejects(m, "team[0][0].teraTypeActive"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["terastallized"] = TBool(true); Rejects(m, "team[0][0].teraTypeActive"); } // sin teraTypeActive
+    {
+        Json m = baseJson;
+        m.obj["team"].arr[0].arr[0].obj["teraTypeActive"] = TStr("fire"); // terastallized=false
+        Rejects(m, "team[0][0].terastallized");
+    }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["terastallized"] = TNum(1); Rejects(m, "team[0][0].terastallized"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["megad"] = TNum(1); Rejects(m, "team[0][0].megad"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["primal"] = TStr("no"); Rejects(m, "team[0][0].primal"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["gigantamaxFactor"] = TNum(1); Rejects(m, "team[0][0].gigantamaxFactor"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["dynamaxed"] = TNum(1); Rejects(m, "team[0][0].dynamaxed"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["dynamaxTurns"] = TNum(-1); Rejects(m, "team[0][0].dynamaxTurns"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["dynamaxTurns"] = TNum(4); Rejects(m, "team[0][0].dynamaxTurns"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["dynamaxTurns"] = TNum(1); Rejects(m, "team[0][0].dynamaxTurns"); } // sin dynamaxed
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["dynamaxLevel"] = TNum(-1); Rejects(m, "team[0][0].dynamaxLevel"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["dynamaxLevel"] = TNum(11); Rejects(m, "team[0][0].dynamaxLevel"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["baseMaxHp"] = TNum(0); Rejects(m, "team[0][0].baseMaxHp"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["baseMaxHp"] = TNum(9999); Rejects(m, "team[0][0].baseMaxHp"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["baseMaxHp"] = TNum(50); Rejects(m, "team[0][0].baseMaxHp"); } // != stats.hp sin dynamax
+    {
+        Json m = baseJson;
+        m.obj["team"].arr[0].arr[0].obj["stellarBoosted"].arr.pop_back();
+        Rejects(m, "team[0][0].stellarBoosted");
+    }
+    {
+        Json m = baseJson;
+        m.obj["team"].arr[0].arr[0].obj["stellarBoosted"].arr[0] = TNum(1);
+        Rejects(m, "team[0][0].stellarBoosted[0]");
+    }
+    {
+        Json m = baseJson;
+        m.obj["team"].arr[0].arr[0].obj["stellarBoosted"] = TNum(1);
+        Rejects(m, "team[0][0].stellarBoosted");
+    }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["gmaxChiStrikeLayers"] = TNum(-1); Rejects(m, "team[0][0].gmaxChiStrikeLayers"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["gmaxChiStrikeLayers"] = TNum(4); Rejects(m, "team[0][0].gmaxChiStrikeLayers"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["followMe"] = TNum(1); Rejects(m, "team[0][0].followMe"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["tailwind"] = TNum(1); Rejects(m, "team[0][0].tailwind"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["lastMoveBaseId"] = TStr("movfalso"); Rejects(m, "team[0][0].lastMoveBaseId"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["lastMoveBaseId"] = TNum(1); Rejects(m, "team[0][0].lastMoveBaseId"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["lastMoveWasZ"] = TNum(1); Rejects(m, "team[0][0].lastMoveWasZ"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["lastMoveWasMax"] = TStr("x"); Rejects(m, "team[0][0].lastMoveWasMax"); }
+    // campos M1l-b de BattlePokemon (volatiles de control, Curse, Perish Song, Yawn y Destiny Bond)
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["cursed"] = TNum(1); Rejects(m, "team[0][0].cursed"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["tauntTurns"] = TNum(-1); Rejects(m, "team[0][0].tauntTurns"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["tauntTurns"] = TNum(5); Rejects(m, "team[0][0].tauntTurns"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["encoreTurns"] = TNum(-1); Rejects(m, "team[0][0].encoreTurns"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["encoreTurns"] = TNum(5); Rejects(m, "team[0][0].encoreTurns"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["encoreTurns"] = TNum(1); Rejects(m, "team[0][0].encoreMoveId"); } // sin move
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["encoreMoveId"] = TStr("movfalso"); Rejects(m, "team[0][0].encoreMoveId"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["encoreMoveId"] = TNum(1); Rejects(m, "team[0][0].encoreMoveId"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["encoreMoveId"] = TStr("tackle"); Rejects(m, "team[0][0].encoreTurns"); } // turns 0
+    {
+        Json m = baseJson;
+        m.obj["team"].arr[0].arr[0].obj["encoreTurns"] = TNum(3);
+        m.obj["team"].arr[0].arr[0].obj["encoreMoveId"] = TStr("tackle");
+        m.obj["team"].arr[0].arr[0].obj["disableTurns"] = TNum(4);
+        m.obj["team"].arr[0].arr[0].obj["disableMoveId"] = TStr("quickattack");
+        Prng tmp(5);
+        bool ok = true;
+        std::string out;
+        try { Battle z = Battle::Restore(d, JsonToString(m), tmp); out = z.Serialize(); } catch (const std::exception&) { ok = false; }
+        CHECK(ok && out == JsonToString(m));
+    }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["disableTurns"] = TNum(-1); Rejects(m, "team[0][0].disableTurns"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["disableTurns"] = TNum(6); Rejects(m, "team[0][0].disableTurns"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["disableTurns"] = TNum(1); Rejects(m, "team[0][0].disableMoveId"); } // sin move
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["disableMoveId"] = TStr("movfalso"); Rejects(m, "team[0][0].disableMoveId"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["disableMoveId"] = TNum(1); Rejects(m, "team[0][0].disableMoveId"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["disableMoveId"] = TStr("tackle"); Rejects(m, "team[0][0].disableTurns"); } // turns 0
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["torment"] = TNum(1); Rejects(m, "team[0][0].torment"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["imprison"] = TStr("x"); Rejects(m, "team[0][0].imprison"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["perishTurns"] = TNum(-1); Rejects(m, "team[0][0].perishTurns"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["perishTurns"] = TNum(5); Rejects(m, "team[0][0].perishTurns"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["yawnTurns"] = TNum(-1); Rejects(m, "team[0][0].yawnTurns"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["yawnTurns"] = TNum(3); Rejects(m, "team[0][0].yawnTurns"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["destinyBond"] = TNum(1); Rejects(m, "team[0][0].destinyBond"); }
+    // active / chosen / pendingMove / turnMoveResult
+    { Json m = baseJson; m.obj["active"].arr[0] = TNum(5); Rejects(m, "active[0]"); }
+    { Json m = baseJson; m.obj["active"].arr[0] = TNum(-1); Rejects(m, "active[0]"); }
+    { Json m = baseJson; m.obj["active"].arr.pop_back(); Rejects(m, "active"); }
+    { Json m = baseJson; m.obj["active"] = TNum(1); Rejects(m, "active"); }
+    { Json m = baseJson; m.obj["chosen"].arr[0].obj["kind"] = TStr("dance"); Rejects(m, "chosen[0].kind"); }
+    { Json m = baseJson; m.obj["chosen"].arr[0].obj["kind"] = TNum(1); Rejects(m, "chosen[0].kind"); }
+    { Json m = baseJson; m.obj["chosen"].arr[0].obj["kind"] = TStr("none"); m.obj["chosen"].arr[0].obj["index"] = TNum(0); Rejects(m, "chosen[0].index"); }
+    { Json m = baseJson; m.obj["chosen"].arr[0].obj["kind"] = TStr("move"); m.obj["chosen"].arr[0].obj["index"] = TNum(4); Rejects(m, "chosen[0].index"); }
+    { Json m = baseJson; m.obj["chosen"].arr[0].obj["kind"] = TStr("move"); m.obj["chosen"].arr[0].obj["index"] = TNum(-1); Rejects(m, "chosen[0].index"); }
+    { Json m = baseJson; m.obj["chosen"].arr[0].obj["kind"] = TStr("switch"); m.obj["chosen"].arr[0].obj["index"] = TNum(2); Rejects(m, "chosen[0].index"); }
+    { Json m = baseJson; m.obj["chosen"].arr[0].obj.erase("index"); Rejects(m, "chosen[0].index"); }
+    { Json m = baseJson; m.obj["chosen"].arr.pop_back(); Rejects(m, "chosen"); }
+    // M1k: gimmick en chosen / pendingGimmick / cupos usados
+    { Json m = baseJson; m.obj["chosen"].arr[0].obj["mega"] = TNum(1); Rejects(m, "chosen[0].mega"); }
+    { Json m = baseJson; m.obj["chosen"].arr[0].obj["zmove"] = TStr("si"); Rejects(m, "chosen[0].zmove"); }
+    { Json m = baseJson; m.obj["chosen"].arr[0].obj["tera"] = TNum(1); Rejects(m, "chosen[0].tera"); }
+    { Json m = baseJson; m.obj["chosen"].arr[0].obj["dynamax"] = TNum(1); Rejects(m, "chosen[0].dynamax"); }
+    { Json m = baseJson; m.obj["chosen"].arr[0].obj["teraType"] = TStr("banana"); Rejects(m, "chosen[0].teraType"); }
+    { Json m = baseJson; m.obj["chosen"].arr[0].obj["teraType"] = TNum(1); Rejects(m, "chosen[0].teraType"); }
+    {
+        Json m = baseJson;
+        m.obj["chosen"].arr[0].obj["kind"] = TStr("move");
+        m.obj["chosen"].arr[0].obj["index"] = TNum(0);
+        m.obj["chosen"].arr[0].obj["mega"] = TBool(true);
+        m.obj["chosen"].arr[0].obj["teraType"] = TStr("fire");
+        m.obj["chosen"].arr[0].obj["tera"] = TBool(true); // la gimmick viaja con la eleccion parcial
+        Prng tmp(5);
+        bool ok = true;
+        std::string out;
+        try { Battle z = Battle::Restore(d, JsonToString(m), tmp); out = z.Serialize(); } catch (const std::exception&) { ok = false; }
+        CHECK(ok && out == JsonToString(m));
+    }
+    { Json m = baseJson; m.obj["pendingGimmick"] = TNum(1); Rejects(m, "pendingGimmick"); }
+    { Json m = baseJson; m.obj["pendingGimmick"].arr.pop_back(); Rejects(m, "pendingGimmick"); }
+    { Json m = baseJson; m.obj["pendingGimmick"].arr[0] = TNum(1); Rejects(m, "pendingGimmick[0]"); }
+    { Json m = baseJson; m.obj["pendingGimmick"].arr[0].obj["mega"] = TNum(1); Rejects(m, "pendingGimmick[0].mega"); }
+    { Json m = baseJson; m.obj["pendingGimmick"].arr[0].obj["dynamax"] = TStr("x"); Rejects(m, "pendingGimmick[0].dynamax"); }
+    { Json m = baseJson; m.obj["pendingGimmick"].arr[0].obj["teraType"] = TStr("banana"); Rejects(m, "pendingGimmick[0].teraType"); }
+    {
+        Json m = baseJson;
+        m.obj["pendingGimmick"].arr[1].obj["tera"] = TBool(true);
+        m.obj["pendingGimmick"].arr[1].obj["teraType"] = TStr("stellar");
+        Prng tmp(5);
+        bool ok = true;
+        std::string out;
+        try { Battle z = Battle::Restore(d, JsonToString(m), tmp); out = z.Serialize(); } catch (const std::exception&) { ok = false; }
+        CHECK(ok && out == JsonToString(m));
+    }
+    { Json m = baseJson; m.obj["megaUsed"] = TNum(1); Rejects(m, "megaUsed"); }
+    { Json m = baseJson; m.obj["megaUsed"].arr.pop_back(); Rejects(m, "megaUsed"); }
+    { Json m = baseJson; m.obj["megaUsed"].arr[0] = TNum(1); Rejects(m, "megaUsed[0]"); }
+    { Json m = baseJson; m.obj["dynamaxUsed"].arr[1] = TStr("no"); Rejects(m, "dynamaxUsed[1]"); }
+    { Json m = baseJson; m.obj["teraUsed"] = TArr(); Rejects(m, "teraUsed"); }
+    { Json m = baseJson; m.obj["zMoveUsed"].arr[0] = TNum(0); Rejects(m, "zMoveUsed[0]"); }
+    { Json m = baseJson; m.obj["pendingMove"].arr.pop_back(); Rejects(m, "pendingMove"); }
+    { Json m = baseJson; m.obj["pendingMove"].arr[0] = TNum(1); Rejects(m, "pendingMove[0]"); }
+    { Json m = baseJson; m.obj["turnMoveResult"].arr[0] = TNum(4); Rejects(m, "turnMoveResult[0]"); }
+    { Json m = baseJson; m.obj["turnMoveResult"].arr[0] = TNum(0.5); Rejects(m, "turnMoveResult[0]"); }
+    { Json m = baseJson; m.obj["turnMoveResult"].arr.pop_back(); Rejects(m, "turnMoveResult"); }
+    {
+        // 3 = NOT_FAIL (bloqueado por escudo, M1l-a) es valido
+        Json m = baseJson;
+        m.obj["turnMoveResult"].arr[0] = TNum(3);
+        Prng tmp(5);
+        bool ok = true;
+        std::string out;
+        try {
+            Battle z = Battle::Restore(d, JsonToString(m), tmp);
+            out = z.Serialize();
+        } catch (const std::exception&) {
+            ok = false;
+        }
+        CHECK(ok && out == JsonToString(m));
+    }
+    // pivot / actionSelfSwitch
+    { Json m = baseJson; m.obj["pivot"] = TNum(1); Rejects(m, "pivot"); }
+    { Json m = baseJson; m.obj["pivot"].obj["pending"] = TNum(1); Rejects(m, "pivot.pending"); }
+    { Json m = baseJson; m.obj["pivot"].obj["pending"] = TBool(true); m.obj["pivot"].obj["side"] = TNum(-1); Rejects(m, "pivot.side"); }
+    { Json m = baseJson; m.obj["pivot"].obj["side"] = TNum(0); Rejects(m, "pivot.side"); }
+    { Json m = baseJson; m.obj["pivot"].obj["remaining"].arr.push_back(TArr()); m.obj["pivot"].obj["remaining"].arr[0].arr.push_back(TNum(0)); m.obj["pivot"].obj["remaining"].arr[0].arr.push_back(TNum(0)); Rejects(m, "pivot.remaining"); }
+    {
+        Json m = baseJson;
+        m.obj["pivot"].obj["pending"] = TBool(true);
+        m.obj["pivot"].obj["side"] = TNum(0);
+        m.obj["pivot"].obj["remaining"] = TArr();
+        m.obj["pivot"].obj["remaining"].arr.push_back(TArr());
+        m.obj["pivot"].obj["remaining"].arr[0].arr.push_back(TNum(2));
+        m.obj["pivot"].obj["remaining"].arr[0].arr.push_back(TNum(0));
+        Rejects(m, "pivot.remaining[0][0]");
+    }
+    {
+        Json m = baseJson;
+        m.obj["pivot"].obj["pending"] = TBool(true);
+        m.obj["pivot"].obj["side"] = TNum(0);
+        m.obj["pivot"].obj["remaining"] = TArr();
+        m.obj["pivot"].obj["remaining"].arr.push_back(TArr());
+        m.obj["pivot"].obj["remaining"].arr[0].arr.push_back(TNum(0));
+        m.obj["pivot"].obj["remaining"].arr[0].arr.push_back(TNum(4));
+        Rejects(m, "pivot.remaining[0][1]");
+    }
+    {
+        Json m = baseJson;
+        m.obj["pivot"].obj["pending"] = TBool(true);
+        m.obj["pivot"].obj["side"] = TNum(0);
+        m.obj["pivot"].obj["remaining"] = TArr();
+        m.obj["pivot"].obj["remaining"].arr.push_back(TArr());
+        m.obj["pivot"].obj["remaining"].arr[0].arr.push_back(TNum(0));
+        Rejects(m, "pivot.remaining[0]");
+    }
+    // M1k: pivot.remaining en formato objeto {side,index,activeMove}; se acepta tambien el formato viejo [side,slot].
+    {
+        // Formato viejo [1, 0] -> reconstruye ActiveMove normal desde CcData y se reemite como objeto.
+        Json m = baseJson;
+        m.obj["pivot"].obj["pending"] = TBool(true);
+        m.obj["pivot"].obj["side"] = TNum(0);
+        m.obj["pivot"].obj["remaining"] = TArr();
+        Json pair = TArr();
+        pair.arr.push_back(TNum(1));
+        pair.arr.push_back(TNum(0));
+        m.obj["pivot"].obj["remaining"].arr.push_back(pair);
+        Prng tmp(5);
+        bool ok = true;
+        std::string out;
+        bool pivotOk = false;
+        try {
+            Battle z = Battle::Restore(d, JsonToString(m), tmp);
+            out = z.Serialize();
+            pivotOk = z.NeedsPivotSwitch(0);
+        } catch (const std::exception&) {
+            ok = false;
+        }
+        CHECK(ok && pivotOk && out.find("\"activeMove\"") != std::string::npos);
+    }
+    {
+        // ActiveMove minimo valido (MoveData admite defaults) en formato objeto.
+        Json am = TObj();
+        am.obj["actionPriority"] = TNum(0);
+        am.obj["baseMoveId"] = TStr("tackle");
+        am.obj["isZ"] = TBool(false);
+        am.obj["move"] = TObj();
+        am.obj["move"].obj["id"] = TStr("tackle");
+        am.obj["move"].obj["category"] = TStr("Physical");
+        am.obj["move"].obj["basePower"] = TNum(40);
+        Json m = baseJson;
+        m.obj["pivot"].obj["pending"] = TBool(true);
+        m.obj["pivot"].obj["side"] = TNum(0);
+        m.obj["pivot"].obj["remaining"] = TArr();
+        Json item = TObj();
+        item.obj["side"] = TNum(1);
+        item.obj["index"] = TNum(0);
+        item.obj["activeMove"] = am;
+        m.obj["pivot"].obj["remaining"].arr.push_back(item);
+        Prng tmp(5);
+        bool ok = true;
+        bool pivotOk = false;
+        try {
+            Battle z = Battle::Restore(d, JsonToString(m), tmp);
+            pivotOk = z.NeedsPivotSwitch(0);
+            // Re-serializar y restaurar de nuevo debe ser estable (ActiveMove completo reemitido).
+            const std::string s2 = z.Serialize();
+            Prng tmp2(6);
+            Battle z2 = Battle::Restore(d, s2, tmp2);
+            ok = z2.Serialize() == s2;
+        } catch (const std::exception&) {
+            ok = false;
+        }
+        CHECK(ok && pivotOk);
+    }
+    {
+        auto WithActiveMove = [&](const std::function<void(Json&)>& make) {
+            Json m = baseJson;
+            Json am = TObj();
+            am.obj["actionPriority"] = TNum(0);
+            am.obj["baseMoveId"] = TStr("tackle");
+            am.obj["move"] = TObj();
+            am.obj["move"].obj["id"] = TStr("tackle");
+            am.obj["move"].obj["category"] = TStr("Physical");
+            am.obj["move"].obj["basePower"] = TNum(40);
+            make(am);
+            m.obj["pivot"].obj["pending"] = TBool(true);
+            m.obj["pivot"].obj["side"] = TNum(0);
+            m.obj["pivot"].obj["remaining"] = TArr();
+            Json item = TObj();
+            item.obj["side"] = TNum(1);
+            item.obj["index"] = TNum(0);
+            item.obj["activeMove"] = am;
+            m.obj["pivot"].obj["remaining"].arr.push_back(item);
+            return m;
+        };
+        {
+            Json m = baseJson;
+            m.obj["pivot"].obj["pending"] = TBool(true);
+            m.obj["pivot"].obj["side"] = TNum(0);
+            m.obj["pivot"].obj["remaining"] = TArr();
+            Json item = TObj();
+            item.obj["side"] = TNum(1);
+            item.obj["index"] = TNum(0);
+            m.obj["pivot"].obj["remaining"].arr.push_back(item);
+            Rejects(m, "pivot.remaining[0].activeMove");
+        }
+        Rejects(WithActiveMove([](Json& am) { am.obj["baseMoveId"] = TStr("movfalso"); }), "pivot.remaining[0].activeMove.baseMoveId");
+        Rejects(WithActiveMove([](Json& am) { am.obj["isZ"] = TNum(1); }), "pivot.remaining[0].activeMove.isZ");
+        Rejects(WithActiveMove([](Json& am) { am.obj["actionPriority"] = TNum(1000); }), "pivot.remaining[0].activeMove.actionPriority");
+        Rejects(WithActiveMove([](Json& am) { am.obj.erase("move"); }), "pivot.remaining[0].activeMove.move");
+        Rejects(WithActiveMove([](Json& am) { am.obj["move"].obj["category"] = TStr("Rara"); }), "pivot.remaining[0].activeMove.move.category");
+        Rejects(WithActiveMove([](Json& am) { am.obj["move"].obj["basePower"] = TNum(-1); }), "pivot.remaining[0].activeMove.move.basePower");
+        Rejects(WithActiveMove([](Json& am) { am.obj["move"].obj["boosts"] = TNum(1); }), "pivot.remaining[0].activeMove.move.boosts");
+        Rejects(WithActiveMove([](Json& am) { am.obj["move"].obj["secondary"] = TNum(1); }), "pivot.remaining[0].activeMove.move.secondary");
+        {
+            Json m = WithActiveMove([](Json& am) { am.obj["move"].obj["secondaries"] = TArr(); am.obj["move"].obj["secondaries"].arr.push_back(TNum(2)); });
+            Rejects(m, "pivot.remaining[0].activeMove.move.secondaries[0]");
+        }
+    }
+    { Json m = baseJson; m.obj["actionSelfSwitch"] = TNum(1); Rejects(m, "actionSelfSwitch"); }
+    // rng (snapshot base = prng)
+    { Json m = baseJson; m.obj.erase("rng"); Rejects(m, "rng"); }
+    { Json m = baseJson; m.obj["rng"] = TStr("x"); Rejects(m, "rng"); }
+    { Json m = baseJson; m.obj["rng"].obj["kind"] = TStr("drand"); Rejects(m, "rng.kind"); }
+    { Json m = baseJson; m.obj["rng"].obj.erase("kind"); Rejects(m, "rng.kind"); }
+    { Json m = baseJson; m.obj["rng"].obj["kind"] = TNum(1); Rejects(m, "rng.kind"); }
+    { Json m = baseJson; m.obj["rng"].obj.erase("state"); Rejects(m, "rng.state"); }
+    { Json m = baseJson; m.obj["rng"].obj["state"] = TStr("0"); Rejects(m, "rng.state"); }
+    { Json m = baseJson; m.obj["rng"].obj["state"] = TStr("0000000000000000"); Rejects(m, "rng.state"); }
+    { Json m = baseJson; m.obj["rng"].obj["state"] = TStr("zzzzzzzzzzzzzzzz"); Rejects(m, "rng.state"); }
+    { Json m = baseJson; m.obj["rng"].obj["state"] = TStr("5a3c1f0e9b7d246"); Rejects(m, "rng.state"); }
+    { Json m = baseJson; m.obj["rng"].obj["state"] = TStr("5a3c1f0e9b7d2468x"); Rejects(m, "rng.state"); }
+    { Json m = baseJson; m.obj["rng"].obj["state"] = TNum(1); Rejects(m, "rng.state"); }
+    // kind prng con valores de scripted: se ignoran los desconocidos; kind scripted exige values/overdraws
+    {
+        Json m = baseJson;
+        m.obj["rng"].obj["kind"] = TStr("scripted");
+        Rejects(m, "rng.values");
+    }
+    {
+        Json m = baseJson;
+        m.obj["rng"].obj["kind"] = TStr("scripted");
+        m.obj["rng"].obj["values"] = TArr();
+        Rejects(m, "rng.overdraws");
+    }
+    // RNG guionizado: snapshot valido para probar corrupciones de scripted y tipo cruzado
+    ScriptedRng srng({1, 2, 3});
+    Battle sbase(d, std::vector<BattlePokemon>{Mon("pikachu", 50, {"tackle"})},
+                 std::vector<BattlePokemon>{Mon("snorlax", 50, {"splash"})}, srng);
+    sbase.Start();
+    const std::string scriptedSnap = sbase.Serialize();
+    const Json scriptedJson = ParseJson(scriptedSnap);
+    {
+        Json m = scriptedJson;
+        m.obj["rng"].obj["values"] = TNum(1);
+        RejectsSc(m, "rng.values");
+    }
+    {
+        Json m = scriptedJson;
+        m.obj["rng"].obj["values"].arr[0] = TNum(1.5);
+        RejectsSc(m, "rng.values[0]");
+    }
+    {
+        Json m = scriptedJson;
+        m.obj["rng"].obj["values"].arr[0] = TStr("1");
+        RejectsSc(m, "rng.values[0]");
+    }
+    {
+        Json m = scriptedJson;
+        m.obj["rng"].obj["values"].arr[0] = TNum(2147483648.0);
+        RejectsSc(m, "rng.values[0]");
+    }
+    {
+        Json m = scriptedJson;
+        m.obj["rng"].obj["overdraws"] = TNum(-1);
+        RejectsSc(m, "rng.overdraws");
+    }
+    {
+        Json m = scriptedJson;
+        m.obj["rng"].obj["overdraws"] = TNum(1.5);
+        RejectsSc(m, "rng.overdraws");
+    }
+    {
+        Json m = scriptedJson;
+        m.obj["rng"].obj.erase("values");
+        RejectsSc(m, "rng.values");
+    }
+    // tipo de RNG cruzado: deja ambos RNG externos intactos
+    CHECK(RestoreThrows(d, baseJson, targetSc, "rng"));
+    CHECK(targetSc.Remaining() == 2 && targetSc.Overdraws() == 0 && (targetSc.RemainingValues() == std::vector<int>{9, 9}));
+    {
+        Prng tp(99);
+        const uint64_t ts = tp.State();
+        CHECK(RestoreThrows(d, scriptedJson, tp, "rng"));
+        CHECK(tp.State() == ts);
+    }
+    // campos desconocidos se ignoran; campos opcionales nuevos ausentes toman su valor por defecto
+    {
+        Json m = baseJson;
+        m.obj["campoDesconocido"] = TNum(1);
+        m.obj["engine"].obj["extra"] = TNum(2);
+        m.obj["sides"].arr[0].obj["extra"] = TStr("x");
+        m.obj["team"].arr[0].arr[0].obj["extra"] = TBool(true);
+        Prng tmp(5);
+        Battle r = Battle::Restore(d, JsonToString(m), tmp);
+        CHECK(r.Serialize() == baseSnap);
+    }
+    {
+        // Compatibilidad v1: sin los campos opcionales (M1g2/M1h3/M1h4, M1l-a, terreno/pantallas/pivote) una
+        // instantanea de Start() (todo en valores por defecto) restaura igual y vuelve a serializar byte a byte.
+        Prng fp(5);
+        Battle fresh(d, std::vector<BattlePokemon>{Mon("mew", 50, {"tackle", "quickattack"}), Mon("snorlax", 50, {"tackle"})},
+                     std::vector<BattlePokemon>{Mon("blastoise", 50, {"splash", "tackle"}), Mon("snorlax", 50, {"splash"})}, fp);
+        fresh.Start();
+        fresh.Mutable(0).activeTurns = 0; // M1l-b marca 1 a los iniciales; aqui se prueba el default 0 al omitirlo
+        const std::string freshSnap = fresh.Serialize();
+        Json m = ParseJson(freshSnap);
+        Json& mp = m.obj["team"].arr[0].arr[0];
+        for (const char* key : {"swordBoostUsed", "shieldBoostUsed", "syrupUsed", "focusEnergy", "gemActive", "micleBerry",
+                                "micleBerryTurns", "mirrorHerbBoosts", "mirrorHerbReady", "metronomeLastMove", "metronomeCount",
+                                "sub", "protectKind", "stallTurns", "stallCounter", "lastMoveId", "activeTurns", "leechSeed",
+                                "partialTrapTurns", "partialTrapMove", "partialTrapDivisor", "partialTrapSourceSide",
+                                "partialTrapSourceTeam", "baseSpeciesId", "megaFormId", "teraType", "teraTypeActive",
+                                "terastallized", "megad", "primal", "gigantamaxFactor", "dynamaxed", "dynamaxTurns",
+                                "dynamaxLevel", "baseMaxHp", "stellarBoosted", "gmaxChiStrikeLayers", "followMe", "tailwind",
+                                "lastMoveBaseId", "lastMoveWasZ", "lastMoveWasMax", "cursed", "tauntTurns", "encoreMoveId",
+                                "encoreTurns", "disableMoveId", "disableTurns", "torment", "imprison", "perishTurns",
+                                "yawnTurns", "destinyBond", "lastTurnMoveSucceeded"}) {
+            mp.obj.erase(key);
+        }
+        m.obj.erase("terrain");
+        m.obj.erase("terrainTurns");
+        m.obj.erase("actionSelfSwitch");
+        m.obj.erase("pivot");
+        m.obj.erase("pendingGimmick");
+        m.obj.erase("megaUsed");
+        m.obj.erase("dynamaxUsed");
+        m.obj.erase("teraUsed");
+        m.obj.erase("zMoveUsed");
+        m.obj.erase("extremeWeatherSource");
+        for (int s = 0; s < 2; ++s) {
+            m.obj["sides"].arr[s].obj.erase("screens");
+            for (const char* key : {"gmaxwildfire", "gmaxvinelash", "gmaxcannonade", "gmaxvolcalith", "gmaxsteelsurge",
+                                    "healreplacement", "tailwindTurns"}) {
+                m.obj["sides"].arr[s].obj.erase(key);
+            }
+        }
+        Prng tmp(5);
+        Battle r = Battle::Restore(d, JsonToString(m), tmp);
+        CHECK(!r.TeamMember(0, 0).focusEnergy && !r.TeamMember(0, 0).swordBoostUsed && r.TeamMember(0, 0).metronomeCount == 0);
+        CHECK(r.TeamMember(0, 0).metronomeLastMove.empty() && !r.TeamMember(0, 0).mirrorHerbReady);
+        CHECK(!r.TeamMember(0, 0).lastTurnMoveSucceeded && !r.TeamMember(0, 0).lastTurnMoveFailed);
+        CHECK(r.TeamMember(0, 0).subHp == -1 && r.SubstituteHp(0) == -1);
+        CHECK(r.TeamMember(0, 0).protectKind.empty() && r.TeamMember(0, 0).stallTurns == 0 &&
+              r.TeamMember(0, 0).stallCounter == 0);
+        CHECK(r.TeamMember(0, 0).lastMoveId.empty() && r.TeamMember(0, 0).activeTurns == 0 && !r.TeamMember(0, 0).leechSeed);
+        CHECK(r.TeamMember(0, 0).partialTrapTurns == 0 && r.TeamMember(0, 0).partialTrapMove.empty() &&
+              r.TeamMember(0, 0).partialTrapDivisor == 8 && r.TeamMember(0, 0).partialTrapSourceSide == -1 &&
+              r.TeamMember(0, 0).partialTrapSourceTeam == -1);
+        CHECK(r.TeamMember(0, 0).baseSpeciesId == "mew" && r.TeamMember(0, 0).megaFormId.empty());
+        CHECK(r.TeamMember(0, 0).teraType == "psychic" && r.TeamMember(0, 0).teraTypeActive.empty() &&
+              !r.TeamMember(0, 0).terastallized);
+        CHECK(!r.TeamMember(0, 0).megad && !r.TeamMember(0, 0).primal && !r.TeamMember(0, 0).gigantamaxFactor);
+        CHECK(!r.TeamMember(0, 0).dynamaxed && r.TeamMember(0, 0).dynamaxTurns == 0 && r.TeamMember(0, 0).dynamaxLevel == 10);
+        CHECK(r.TeamMember(0, 0).baseMaxHp == r.TeamMember(0, 0).stats[StatHp]);
+        {
+            bool stellarDefault = true;
+            for (bool b : r.TeamMember(0, 0).stellarBoosted) {
+                if (b) stellarDefault = false;
+            }
+            CHECK(stellarDefault);
+        }
+        CHECK(r.TeamMember(0, 0).gmaxChiStrikeLayers == 0 && !r.TeamMember(0, 0).followMe && !r.TeamMember(0, 0).tailwind);
+        CHECK(r.TeamMember(0, 0).lastMoveBaseId.empty() && !r.TeamMember(0, 0).lastMoveWasZ && !r.TeamMember(0, 0).lastMoveWasMax);
+        CHECK(!r.TeamMember(0, 0).cursed && r.TeamMember(0, 0).tauntTurns == 0 && r.TeamMember(0, 0).encoreTurns == 0 &&
+              r.TeamMember(0, 0).encoreMoveId.empty() && r.TeamMember(0, 0).disableTurns == 0 &&
+              r.TeamMember(0, 0).disableMoveId.empty());
+        CHECK(!r.TeamMember(0, 0).torment && !r.TeamMember(0, 0).imprison && r.TeamMember(0, 0).perishTurns == 0 &&
+              r.TeamMember(0, 0).yawnTurns == 0 && !r.TeamMember(0, 0).destinyBond);
+        CHECK(!r.MegaUsed(0) && !r.MegaUsed(1) && !r.DynamaxUsed(0) && !r.TeraUsed(0) && !r.ZMoveUsed(0));
+        CHECK(r.SideLayers(0, "tailwind") == 0 && r.SideLayers(0, "healreplacement") == 0 &&
+              r.SideLayers(0, "gmaxsteelsurge") == 0);
+        CHECK(r.SideConditionTurnsLeft(0, "gmaxwildfire") == 0 && r.SideConditionTurnsLeft(0, "tailwind") == 0);
+        CHECK(r.CurrentTerrain() == Terrain::None && r.TerrainTurnsLeft() == 0);
+        CHECK(r.SideConditionTurnsLeft(0, "reflect") == 0 && !r.NeedsPivotSwitch(0));
+        CHECK(r.Winner() == fresh.Winner() && r.TurnCount() == fresh.TurnCount());
+        CHECK(r.Serialize() == freshSnap);
+        CHECK(r.Serialize() != JsonToString(m)); // los campos opcionales ausentes se reemiten con su defecto
+    }
+}
+
+TEST(save_roundtrip_m1l_substitute_and_protect) {
+    CcData& d = D();
+    // Flujo real M1l-a (sondas m1l_sub_cost / m1l_sub_psychic y m1l_protect_stall_rng):
+    // T1 Snorlax crea sustituto (235 -> 177, sub 58); T2 Psychic de Mew lo deja en 10; T3 Protect (stall 3).
+    ScriptedRng rng({0, 23, 15, 0, 0});
+    Battle b(d, std::vector<BattlePokemon>{Mon("mew", 50, {"splash", "psychic"})},
+             std::vector<BattlePokemon>{Mon("snorlax", 50, {"substitute", "protect", "splash"})}, rng);
+    b.Start();
+    b.ChooseMove(0, 0); b.ChooseMove(1, 0); b.Step(); // T1: sin RNG
+    CHECK(b.Get(1).hp == 177 && b.Get(1).subHp == 58 && b.SubstituteHp(1) == 58 && b.SubstituteHp(0) == -1);
+    CHECK(b.Get(1).lastMoveId == "substitute" && b.Get(1).activeTurns == 2 && !b.Get(1).leechSeed); // M1l-b: iniciales = 1 + turno
+    CHECK(b.Get(1).lastTurnMoveSucceeded && b.Get(0).lastTurnMoveSucceeded);
+    CHECK(rng.Remaining() == 5);
+    b.ChooseMove(0, 1); b.ChooseMove(1, 2); b.Step(); // T2: Psychic vs sustituto 58 -> 10 (4 tiradas)
+    CHECK(b.Get(1).hp == 177 && b.Get(1).subHp == 10 && b.Get(1).boosts[StatSpd] == 0);
+    CHECK(b.Get(0).lastMoveId == "psychic" && b.Get(1).lastMoveId == "splash" && b.Get(1).activeTurns == 3);
+    CHECK(rng.Remaining() == 1);
+    b.ChooseMove(0, 0); b.ChooseMove(1, 1); b.Step(); // T3: Protect (primer uso, sin tirada) -> stall 3, dur 1 tras residual
+    CHECK(b.Get(1).subHp == 10 && b.Get(1).protectKind.empty() && b.Get(1).stallTurns == 1 && b.Get(1).stallCounter == 3);
+    CHECK(b.Get(1).lastMoveId == "protect" && b.Get(1).activeTurns == 4 && b.Get(0).lastMoveId == "splash");
+    CHECK(b.Get(1).lastTurnMoveSucceeded && b.Get(0).lastTurnMoveSucceeded);
+    CHECK(b.Get(1).hp == 177 && b.Get(0).hp == 175);
+    CHECK(rng.Remaining() == 1); // queda el raw 0 para el Protect consecutivo de T4
+    const std::string snap = b.Serialize();
+    const Json root = ParseJson(snap);
+    CHECK(root.At("team").AsArray()[1].AsArray()[0].At("sub").AsInt() == 10);
+    CHECK(root.At("team").AsArray()[1].AsArray()[0].At("stallTurns").AsInt() == 1);
+    CHECK(root.At("team").AsArray()[1].AsArray()[0].At("stallCounter").AsInt() == 3);
+    CHECK(root.At("team").AsArray()[1].AsArray()[0].At("lastMoveId").AsString() == "protect");
+    CHECK(root.At("team").AsArray()[1].AsArray()[0].At("activeTurns").AsInt() == 4);
+    ScriptedRng rngR({});
+    Battle r = Battle::Restore(d, snap, rngR);
+    CHECK(r.Serialize() == snap);
+    CHECK(r.SubstituteHp(1) == 10 && r.Get(1).stallTurns == 1 && r.Get(1).stallCounter == 3 &&
+          r.Get(1).lastMoveId == "protect" && r.Get(1).activeTurns == 4);
+    CHECK(SameBattlePokemon(r.TeamMember(0, 0), b.TeamMember(0, 0)));
+    CHECK(SameBattlePokemon(r.TeamMember(1, 0), b.TeamMember(1, 0)));
+    // T4: Protect consecutivo (Random(3) raw 0 -> exito, contador 9) en original y restaurado
+    for (Battle* pb : {&b, &r}) {
+        pb->ChooseMove(0, 0);
+        pb->ChooseMove(1, 1);
+        CHECK(pb->BothChosen());
+        pb->Step();
+    }
+    CHECK(SameEvents(b.Events(), r.Events()));
+    CHECK(r.Get(1).stallTurns == 1 && r.Get(1).stallCounter == 9 && r.Get(1).lastMoveId == "protect");
+    CHECK(r.Get(1).subHp == 10 && r.Get(1).activeTurns == 5 && r.Get(0).activeTurns == 5);
+    CHECK(rng.Empty() && rngR.Empty());
+    CHECK(r.Serialize() == b.Serialize());
+}
+
+TEST(save_roundtrip_m1k_gimmicks) {
+    CcData& d = D();
+    // (a) Mega Garchomp: T1 Tackle 33; T2 SetMegaChoice + Dragon Claw 102; snapshot; restaurar y jugar T3.
+    {
+        ScriptedRng rng({0, 15, 15, 0, 23, 15, 0, 23, 15});
+        Battle b(d, std::vector<BattlePokemon>{MK("garchomp", "runaway", "garchompite", {"dragonclaw", "splash"})},
+                 std::vector<BattlePokemon>{MK("snorlax", "runaway", "", {"tackle", "splash"}, {0, 252, 0, 0, 0, 0})}, rng);
+        b.Start();
+        b.ChooseMove(0, 1); b.ChooseMove(1, 0); b.Step(); // T1
+        CHECK(b.Get(0).hp == 150 && b.Get(0).stats[StatHp] == 183);
+        CHECK(b.SetMegaChoice(0));
+        b.ChooseMove(0, 0); b.ChooseMove(1, 1); b.Step(); // T2 Mega + Dragon Claw
+        CHECK(b.Get(0).speciesId == "garchompmega" && b.Get(0).megad && b.MegaUsed(0) && b.Get(1).hp == 133);
+        CHECK(b.Get(0).megaFormId == "garchompmega" && b.Get(0).baseSpeciesId == "garchomp" && b.Get(0).abilityId == "sandforce");
+        const std::string snap = b.Serialize();
+        const Json mroot = ParseJson(snap);
+        CHECK(mroot.At("megaUsed").AsArray()[0].AsBool());
+        CHECK(mroot.At("team").AsArray()[0].AsArray()[0].At("baseSpeciesId").AsString() == "garchomp");
+        ScriptedRng rngR({});
+        Battle r = Battle::Restore(d, snap, rngR);
+        CHECK(r.Serialize() == snap);
+        CHECK(r.MegaUsed(0) && r.Get(0).megad && r.Get(0).speciesId == "garchompmega");
+        CHECK(r.Get(0).megaFormId == "garchompmega" && r.Get(0).abilityId == "sandforce" && r.Get(0).stats[StatAtk] == 190);
+        CHECK(SameBattlePokemon(r.TeamMember(0, 0), b.TeamMember(0, 0)));
+        CHECK(SameBattlePokemon(r.TeamMember(1, 0), b.TeamMember(1, 0)));
+        for (Battle* pb : {&b, &r}) {
+            pb->ChooseMove(0, 1);
+            pb->ChooseMove(1, 0);
+            CHECK(pb->BothChosen());
+            pb->Step();
+        }
+        CHECK(SameEvents(b.Events(), r.Events()));
+        CHECK(r.Serialize() == b.Serialize());
+        CHECK(rng.Empty() && rngR.Empty());
+    }
+    // (b) Z-movimiento: Mew @ Psychium Z; T1 Z Psychic (Shattered Psyche 235->118, PP 10->9); T2 Psychic normal
+    // (->58, PP 9->8); snapshot con zMoveUsed; restaurar y T3 Psychic normal (KO 58->0, winner 0).
+    {
+        ScriptedRng rng({23, 15, 0, 23, 15, 99, 0, 23, 15, 99});
+        Battle b(d, std::vector<BattlePokemon>{MK("mew", "runaway", "psychiumz", {"splash", "psychic"}, {0, 0, 0, 252, 0, 0})},
+                 std::vector<BattlePokemon>{MK("snorlax", "runaway", "", {"splash"})}, rng);
+        b.Start();
+        CHECK(b.SetZMoveChoice(0));
+        b.ChooseMove(0, 1); b.ChooseMove(1, 0); b.Step(); // T1 Z
+        CHECK(b.Get(1).hp == 118 && b.ZMoveUsed(0) && b.Get(0).pp[1] == 9);
+        b.ChooseMove(0, 1); b.ChooseMove(1, 0); b.Step(); // T2 Psychic normal
+        CHECK(b.Get(1).hp == 58 && b.Get(0).pp[1] == 8 && rng.Remaining() == 4);
+        const std::string snap = b.Serialize();
+        const Json root = ParseJson(snap);
+        CHECK(root.At("zMoveUsed").AsArray()[0].AsBool() && !root.At("teraUsed").AsArray()[0].AsBool());
+        ScriptedRng rngR({});
+        Battle r = Battle::Restore(d, snap, rngR);
+        CHECK(r.Serialize() == snap);
+        CHECK(r.ZMoveUsed(0) && !r.TeraUsed(0) && r.Get(0).pp[1] == 8);
+        CHECK(SameBattlePokemon(r.TeamMember(0, 0), b.TeamMember(0, 0)));
+        CHECK(SameBattlePokemon(r.TeamMember(1, 0), b.TeamMember(1, 0)));
+        for (Battle* pb : {&b, &r}) {
+            pb->ChooseMove(0, 1);
+            pb->ChooseMove(1, 0);
+            CHECK(pb->BothChosen());
+            pb->Step();
+        }
+        CHECK(SameEvents(b.Events(), r.Events()));
+        CHECK(r.Winner() == 0 && b.Winner() == 0 && r.Get(1).fainted);
+        CHECK(r.Serialize() == b.Serialize());
+        CHECK(rng.Empty() && rngR.Empty());
+    }
+    // (b2) Tera: Charizard tera Fuego; T1 flamethrower Tera (Snorlax 235->149, 86); snapshot con terastallized y
+    // teraTypeActive; restaurar y T2 flamethrower Tera (149->63) en original y restaurado.
+    {
+        ScriptedRng rng({0, 23, 15, 99, 0, 23, 15, 99});
+        Battle b(d, std::vector<BattlePokemon>{MK("charizard", "runaway", "", {"flamethrower"}, {0, 0, 0, 252, 0, 0}, "fire")},
+                 std::vector<BattlePokemon>{MK("snorlax", "runaway", "", {"splash"})}, rng);
+        b.Start();
+        CHECK(b.SetTeraChoice(0, "fire"));
+        b.ChooseMove(0, 0); b.ChooseMove(1, 0); b.Step(); // T1 Tera + Flamethrower
+        CHECK(b.Get(0).terastallized && b.Get(0).teraTypeActive == "fire" && b.Get(0).teraType == "fire" && b.TeraUsed(0));
+        CHECK(b.Get(1).hp == 149 && rng.Remaining() == 4);
+        const std::string snap = b.Serialize();
+        const Json root = ParseJson(snap);
+        CHECK(root.At("teraUsed").AsArray()[0].AsBool());
+        CHECK(root.At("team").AsArray()[0].AsArray()[0].At("terastallized").AsBool());
+        CHECK(root.At("team").AsArray()[0].AsArray()[0].At("teraTypeActive").AsString() == "fire");
+        ScriptedRng rngR({});
+        Battle r = Battle::Restore(d, snap, rngR);
+        CHECK(r.Serialize() == snap);
+        CHECK(r.IsTerastallized(0) && r.TeraUsed(0) && r.Get(0).teraTypeActive == "fire" && !r.MegaUsed(0));
+        CHECK(SameBattlePokemon(r.TeamMember(0, 0), b.TeamMember(0, 0)));
+        CHECK(SameBattlePokemon(r.TeamMember(1, 0), b.TeamMember(1, 0)));
+        for (Battle* pb : {&b, &r}) {
+            pb->ChooseMove(0, 0);
+            pb->ChooseMove(1, 0);
+            CHECK(pb->BothChosen());
+            pb->Step();
+        }
+        CHECK(SameEvents(b.Events(), r.Events()));
+        CHECK(b.Get(1).hp == 63 && r.Get(1).hp == 63 && r.Winner() == -1);
+        CHECK(r.Serialize() == b.Serialize());
+        CHECK(rng.Empty() && rngR.Empty());
+    }
+    // (c) G-Max Wildfire + Dynamax + Max Guard: Charizard G-Max vs Blissey; snapshot tras T1 (dynamaxed, 2 turnos
+    // restantes, gmaxwildfire 3); continuar T2 (Max Guard) y T3 (Max Guard con Random(3)=0, expira Dynamax).
+    {
+        ScriptedRng rng({23, 15, 0});
+        Battle b(d, std::vector<BattlePokemon>{MK("charizard", "runaway", "", {"flamethrower", "splash"}, {0, 0, 0, 252, 0, 0})},
+                 std::vector<BattlePokemon>{MK("blissey", "runaway", "", {"splash"}, {252, 0, 0, 0, 252, 0})}, rng);
+        b.Mutable(0).gigantamaxFactor = true;
+        b.Start();
+        CHECK(b.SetDynamaxChoice(0));
+        b.ChooseMove(0, 0); b.ChooseMove(1, 0); b.Step(); // T1 G-Max Wildfire
+        CHECK(b.IsDynamaxed(0) && b.Get(0).dynamaxTurns == 1 && b.DynamaxTurnsLeft(0) == 2 && b.DynamaxUsed(0));
+        CHECK(b.Get(1).hp == 238 && b.SideLayers(1, "gmaxwildfire") == 1 && b.SideConditionTurnsLeft(1, "gmaxwildfire") == 3);
+        CHECK(b.Get(0).baseMaxHp == 153 && b.Get(0).stats[StatHp] == 306 && b.Get(0).hp == 306);
+        CHECK(rng.Remaining() == 1);
+        const std::string snap = b.Serialize();
+        const Json root = ParseJson(snap);
+        CHECK(root.At("team").AsArray()[0].AsArray()[0].At("dynamaxed").AsBool());
+        CHECK(root.At("sides").AsArray()[1].At("gmaxwildfire").AsInt() == 3);
+        ScriptedRng rngR({});
+        Battle r = Battle::Restore(d, snap, rngR);
+        CHECK(r.Serialize() == snap);
+        CHECK(r.IsDynamaxed(0) && r.DynamaxTurnsLeft(0) == 2 && r.DynamaxUsed(0) && r.Get(0).gigantamaxFactor);
+        CHECK(r.Get(0).baseMaxHp == 153 && r.Get(0).stats[StatHp] == 306);
+        CHECK(r.SideConditionTurnsLeft(1, "gmaxwildfire") == 3 && r.SideLayers(1, "gmaxwildfire") == 1);
+        CHECK(SameBattlePokemon(r.TeamMember(0, 0), b.TeamMember(0, 0)));
+        CHECK(SameBattlePokemon(r.TeamMember(1, 0), b.TeamMember(1, 0)));
+        for (Battle* pb : {&b, &r}) {
+            pb->ChooseMove(0, 1);
+            pb->ChooseMove(1, 0);
+            CHECK(pb->BothChosen());
+            pb->Step();
+        }
+        CHECK(SameEvents(b.Events(), r.Events()));
+        CHECK(b.Get(1).hp == 178 && r.Get(1).hp == 178 && r.SideConditionTurnsLeft(1, "gmaxwildfire") == 2);
+        for (Battle* pb : {&b, &r}) {
+            pb->ChooseMove(0, 1);
+            pb->ChooseMove(1, 0);
+            CHECK(pb->BothChosen());
+            pb->Step();
+        }
+        CHECK(SameEvents(b.Events(), r.Events()));
+        CHECK(!b.IsDynamaxed(0) && !r.IsDynamaxed(0) && r.Get(1).hp == 118 && b.Get(1).hp == 118);
+        CHECK(r.Serialize() == b.Serialize());
+        CHECK(rng.Empty() && rngR.Empty());
+    }
+    // (d) Clima extremo (Groudon @ Red Orb -> Desolate Land persistente) y Tailwind: snapshot tras T2, restaurar
+    // y comprobar que al salir la fuente el clima extremo termina y Tailwind sigue su contador.
+    {
+        ScriptedRng rng({});
+        Battle b(d, std::vector<BattlePokemon>{MK("mew", "runaway", "", {"tailwind", "splash"}),
+                                                MK("groudon", "runaway", "redorb", {"splash"})},
+                 std::vector<BattlePokemon>{MK("snorlax", "runaway", "", {"splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0); b.ChooseMove(1, 0); b.Step(); // T1 Tailwind (lado 0; queda en 3 tras el residual)
+        CHECK(b.SideLayers(0, "tailwind") == 1 && b.SideConditionTurnsLeft(0, "tailwind") == 3 && b.Get(0).tailwind);
+        CHECK(rng.Empty());
+        b.ChooseSwitch(0, 1); b.ChooseMove(1, 0); b.Step(); // T2 entra Groudon -> Groudon-Primal + Desolate Land
+        CHECK(b.Get(0).speciesId == "groudonprimal" && b.Get(0).primal && b.Get(0).abilityId == "desolateland");
+        CHECK(b.CurrentWeather() == Weather::DesolateLand && b.WeatherTurnsLeft() == 0);
+        CHECK(b.SideConditionTurnsLeft(0, "tailwind") == 2);
+        const std::string snap = b.Serialize();
+        const Json root = ParseJson(snap);
+        CHECK(root.At("weather").AsString() == "desolateland" && root.At("extremeWeatherSource").AsInt() == 0);
+        CHECK(root.At("sides").AsArray()[0].At("tailwindTurns").AsInt() == 2);
+        ScriptedRng rngR({});
+        Battle r = Battle::Restore(d, snap, rngR);
+        CHECK(r.Serialize() == snap);
+        CHECK(r.CurrentWeather() == Weather::DesolateLand && r.WeatherTurnsLeft() == 0);
+        CHECK(r.Get(0).speciesId == "groudonprimal" && r.Get(0).primal && r.SideConditionTurnsLeft(0, "tailwind") == 2);
+        CHECK(SameBattlePokemon(r.TeamMember(0, 0), b.TeamMember(0, 0)));
+        CHECK(SameBattlePokemon(r.TeamMember(0, 1), b.TeamMember(0, 1)));
+        for (Battle* pb : {&b, &r}) {
+            pb->ChooseSwitch(0, 0);
+            pb->ChooseMove(1, 0);
+            CHECK(pb->BothChosen());
+            pb->Step();
+        }
+        CHECK(SameEvents(b.Events(), r.Events()));
+        CHECK(r.CurrentWeather() == Weather::None && r.WeatherTurnsLeft() == 0);
+        CHECK(r.SideConditionTurnsLeft(0, "tailwind") == 1);
+        CHECK(r.Get(0).tailwind);
+        CHECK(r.Serialize() == b.Serialize());
+        CHECK(rng.Empty() && rngR.Empty());
     }
 }
 

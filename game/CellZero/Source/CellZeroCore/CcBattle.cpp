@@ -1,6 +1,7 @@
 #include "CcBattle.h"
 
 #include <algorithm>
+#include <stdexcept>
 
 namespace cc {
 
@@ -104,6 +105,24 @@ uint32_t Prng::Next() {
     return static_cast<uint32_t>((state * 2685821657736338717ull) >> 32);
 }
 
+void Prng::SetState(uint64_t s) {
+    if (s == 0) throw std::invalid_argument("Prng: estado 0 invalido (xorshift64* se quedaria en 0)");
+    state = s;
+}
+
+bool Prng::GetRngState(RngState& out) const {
+    out = RngState{};
+    out.kind = "prng";
+    out.prngState = state;
+    return true;
+}
+
+bool Prng::SetRngState(const RngState& in) {
+    if (in.kind != "prng" || in.prngState == 0) return false;
+    state = in.prngState;
+    return true;
+}
+
 int Prng::Random(int from, int to) {
     const uint32_t r = Next();
     if (to < 0) {
@@ -115,6 +134,31 @@ int Prng::Random(int from, int to) {
 }
 
 ScriptedRng::ScriptedRng(std::vector<int> values) : queue(values.begin(), values.end()) {}
+
+std::vector<int> ScriptedRng::RemainingValues() const {
+    return std::vector<int>(queue.begin(), queue.end());
+}
+
+void ScriptedRng::SetValues(std::vector<int> values, int overdrawCount) {
+    if (overdrawCount < 0) throw std::invalid_argument("ScriptedRng: overdraws negativo");
+    queue.assign(values.begin(), values.end());
+    overdraws = overdrawCount;
+}
+
+bool ScriptedRng::GetRngState(RngState& out) const {
+    out = RngState{};
+    out.kind = "scripted";
+    out.scriptValues.assign(queue.begin(), queue.end());
+    out.scriptOverdraws = overdraws;
+    return true;
+}
+
+bool ScriptedRng::SetRngState(const RngState& in) {
+    if (in.kind != "scripted" || in.scriptOverdraws < 0) return false;
+    queue.assign(in.scriptValues.begin(), in.scriptValues.end());
+    overdraws = in.scriptOverdraws;
+    return true;
+}
 
 int ScriptedRng::Random(int from, int to) {
     int raw = 0;

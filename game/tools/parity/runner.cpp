@@ -19,6 +19,7 @@
 #include <exception>
 #include <fstream>
 #include <iostream>
+#include <memory>
 #include <string>
 #include <utility>
 #include <vector>
@@ -181,6 +182,21 @@ public:
     }
     size_t Remaining() const { return queue_.size(); }
     int Overdraws() const { return overdraws_; }
+
+    // Serializacion (M1n-a): la cola de crudos y los overdraws viajan como estado "scripted".
+    bool GetRngState(cc::RngState& out) const override {
+        out = cc::RngState{};
+        out.kind = "scripted";
+        out.scriptValues.assign(queue_.begin(), queue_.end());
+        out.scriptOverdraws = overdraws_;
+        return true;
+    }
+    bool SetRngState(const cc::RngState& in) override {
+        if (in.kind != "scripted" || in.scriptOverdraws < 0) return false;
+        queue_.assign(in.scriptValues.begin(), in.scriptValues.end());
+        overdraws_ = in.scriptOverdraws;
+        return true;
+    }
 
 private:
     std::deque<int> queue_;
@@ -489,6 +505,7 @@ struct CaseResult {
     bool ok = true;
     int stepsCompared = 0;
     long long drawsCompared = 0;
+    int roundtripChecks = 0;
     std::vector<Failure> failures;
 };
 
@@ -497,7 +514,7 @@ bool rngDebugEvents() {
     return enabled;
 }
 
-CaseResult RunCase(const cc::CcData& data, const Json& caseJson) {
+CaseResult RunCase(const cc::CcData& data, const Json& caseJson, bool roundtrip) {
     CaseResult res;
     res.seed = IntOf(caseJson, "seed");
     const Json* teamsJson = caseJson.Find("teams");
@@ -527,24 +544,68 @@ CaseResult RunCase(const cc::CcData& data, const Json& caseJson) {
     }
     res.drawsCompared = static_cast<long long>(startExpected.size());
 
-    ParityRng rng(raws);
+    auto rng = std::make_unique<ParityRng>(raws);
+    std::unique_ptr<cc::Battle> b;
+
+    // --roundtrip (M1n-a): Serialize -> Restore con un ParityRng nuevo -> comprobar que el snapshot restaurado
+    // es identico (y sin events) y que el estado del RNG coincide; la batalla pasa a ser la restaurada.
+    auto roundtripNow = [&](Failure& f) {
+        if (!roundtrip) return true;
+        ++res.roundtripChecks;
+        std::string snap;
+        try {
+            snap = b->Serialize();
+        } catch (const std::exception& e) {
+            f.kind = "roundtrip_error";
+            f.choices = JStr(std::string("Serialize: ") + e.what());
+            return false;
+        }
+        auto rng2 = std::make_unique<ParityRng>(std::vector<int>{});
+        try {
+            auto b2 = std::make_unique<cc::Battle>(cc::Battle::Restore(data, snap, *rng2));
+            if (!b2->Events().empty()) {
+                f.kind = "roundtrip_mismatch";
+                f.choices = JStr("Events() no esta vacio tras Restore");
+                return false;
+            }
+            if (b2->Serialize() != snap) {
+                f.kind = "roundtrip_mismatch";
+                f.choices = JStr("Restore->Serialize difiere del snapshot original");
+                return false;
+            }
+            if (rng2->Remaining() != rng->Remaining() || rng2->Overdraws() != rng->Overdraws()) {
+                f.kind = "roundtrip_mismatch";
+                f.choices = JStr("cola/overdraws del RNG restaurado difiere");
+                return false;
+            }
+            b = std::move(b2);
+            rng = std::move(rng2);
+            return true;
+        } catch (const std::exception& e) {
+            f.kind = "roundtrip_error";
+            f.choices = JStr(std::string("Restore: ") + e.what());
+            return false;
+        }
+    };
+
     try {
-        cc::Battle b(data, std::move(team1), std::move(team2), rng);
-        b.Start();
+        b = std::make_unique<cc::Battle>(data, std::move(team1), std::move(team2), *rng);
+        b->Start();
         {
-            std::vector<RngCall> calls = rng.TakeCalls();
+            std::vector<RngCall> calls = rng->TakeCalls();
             Failure f;
             f.step = -1;
             f.stepKind = "start";
             std::string kind;
             if (!CompareCalls(calls, startExpected, f.callDiff, kind)) f.kind = kind;
             if (const Json* expStart = caseJson.Find("expectStart")) {
-                const Json snap = BuildEngineSnapshot(b);
+                const Json snap = BuildEngineSnapshot(*b);
                 DiffBucket bucket;
                 DiffJson(*expStart, snap, "", bucket);
                 for (DiffEntry& e : bucket.entries) f.stateDiffs.push_back(std::move(e));
                 if (!f.stateDiffs.empty() && f.kind.empty()) f.kind = "state_mismatch";
             }
+            if (f.kind.empty()) roundtripNow(f);
             if (!f.kind.empty()) res.failures.push_back(std::move(f));
         }
 
@@ -556,11 +617,11 @@ CaseResult RunCase(const cc::CcData& data, const Json& caseJson) {
                     const int side = IntOf(c, "side", 0);
                     const std::string kind = StrOf(c, "kind", "move");
                     const int index = IntOf(c, "index", -1);
-                    if (kind == "move") b.ChooseMove(side, index);
-                    else if (kind == "switch") b.ChooseSwitch(side, index);
+                    if (kind == "move") b->ChooseMove(side, index);
+                    else if (kind == "switch") b->ChooseSwitch(side, index);
                 }
             }
-            if (!b.BothChosen()) {
+            if (!b->BothChosen()) {
                 Failure f;
                 f.kind = "choice_rejected";
                 f.step = static_cast<int>(si);
@@ -569,10 +630,20 @@ CaseResult RunCase(const cc::CcData& data, const Json& caseJson) {
                 res.failures.push_back(std::move(f));
                 break;
             }
-            b.Step();
+            // Round-trip tambien con las elecciones ya registradas (chosen[] parcial o completo) antes de Step.
+            if (roundtrip) {
+                Failure rf;
+                rf.step = static_cast<int>(si);
+                rf.stepKind = expects[si].kind;
+                if (!roundtripNow(rf)) {
+                    res.failures.push_back(std::move(rf));
+                    break;
+                }
+            }
+            b->Step();
             if (rngDebugEvents()) {
                 std::cout << "  [events seed " << res.seed << " paso " << si << "]";
-                for (const cc::Event& ev : b.Events()) {
+                for (const cc::Event& ev : b->Events()) {
                     std::cout << " {t=" << static_cast<int>(ev.type) << " s=" << ev.side << " mv=" << ev.moveId
                               << " v=" << ev.value << " txt=" << ev.text << "}";
                 }
@@ -580,7 +651,7 @@ CaseResult RunCase(const cc::CcData& data, const Json& caseJson) {
             }
             res.stepsCompared++;
             res.drawsCompared += static_cast<long long>(expects[si].draws.size());
-            std::vector<RngCall> calls = rng.TakeCalls();
+            std::vector<RngCall> calls = rng->TakeCalls();
             Failure f;
             f.step = static_cast<int>(si);
             f.stepKind = expects[si].kind;
@@ -588,23 +659,24 @@ CaseResult RunCase(const cc::CcData& data, const Json& caseJson) {
             std::string kind;
             if (!CompareCalls(calls, expects[si].draws, f.callDiff, kind)) f.kind = kind;
             if (const Json* expect = st.Find("expect")) {
-                const Json snap = BuildEngineSnapshot(b);
+                const Json snap = BuildEngineSnapshot(*b);
                 DiffBucket bucket;
                 DiffJson(*expect, snap, "", bucket);
                 for (DiffEntry& e : bucket.entries) f.stateDiffs.push_back(std::move(e));
                 if (!f.stateDiffs.empty() && f.kind.empty()) f.kind = "state_mismatch";
             }
+            if (f.kind.empty()) roundtripNow(f);
             if (!f.kind.empty()) res.failures.push_back(std::move(f));
         }
 
-        if (rng.Remaining() > 0) {
+        if (rng->Remaining() > 0) {
             // Si ya hay fallos de paso, el leftover es consecuencia; solo se reporta como fallo
             // principal cuando no hay ninguno anterior.
             if (res.failures.empty()) {
                 Failure f;
                 f.kind = "leftover_draws";
                 f.step = static_cast<int>(expects.size());
-                f.leftover = static_cast<int>(rng.Remaining());
+                f.leftover = static_cast<int>(rng->Remaining());
                 res.failures.push_back(std::move(f));
             }
         }
@@ -626,6 +698,7 @@ Json CaseResultToJson(const CaseResult& r) {
     o.obj["ok"] = JBool(r.ok);
     o.obj["stepsCompared"] = JNum(r.stepsCompared);
     o.obj["drawsCompared"] = JNum(static_cast<double>(r.drawsCompared));
+    o.obj["roundtripChecks"] = JNum(r.roundtripChecks);
     Json failures = JArr();
     for (const Failure& f : r.failures) failures.arr.push_back(FailureToJson(f));
     o.obj["failures"] = failures;
@@ -661,25 +734,22 @@ int main(int argc, char** argv) {
         const Json* casesJson = root.Find("cases");
         if (!casesJson || !casesJson->IsArray()) throw std::runtime_error("casos: falta el array 'cases'");
 
-        if (roundtrip && !quiet) {
-            std::cout << "AVISO: --roundtrip requiere M1n-a (Battle::Serialize/Restore), que no esta en main; se omite.\n";
-        }
-
         Json out = JObj();
         out.obj["schema"] = JNum(1);
         out.obj["showdown"] = JStr(StrOf(root, "showdown"));
         out.obj["profile"] = JStr(StrOf(root, "profile"));
         out.obj["roundtripRequested"] = JBool(roundtrip);
-        out.obj["roundtripSupported"] = JBool(false);
-        out.obj["roundtripNote"] = JStr(roundtrip ? "requiere M1n-a (Battle::Serialize/Restore); no disponible en esta rama" : "");
+        out.obj["roundtripSupported"] = JBool(true);
+        out.obj["roundtripNote"] = JStr("");
 
         Json results = JArr();
         int passed = 0;
         int failed = 0;
         int totalSteps = 0;
         long long totalDraws = 0;
+        long long totalRoundtrip = 0;
         for (const Json& caseJson : casesJson->AsArray()) {
-            CaseResult r = RunCase(data, caseJson);
+            CaseResult r = RunCase(data, caseJson, roundtrip);
             if (r.ok) {
                 ++passed;
             } else {
@@ -698,15 +768,18 @@ int main(int argc, char** argv) {
             }
             totalSteps += r.stepsCompared;
             totalDraws += r.drawsCompared;
+            totalRoundtrip += r.roundtripChecks;
             results.arr.push_back(CaseResultToJson(r));
         }
         out.obj["cases"] = results;
+        out.obj["roundtripChecks"] = JNum(static_cast<double>(totalRoundtrip));
         Json totals = JObj();
         totals.obj["cases"] = JNum(static_cast<double>(results.arr.size()));
         totals.obj["passed"] = JNum(passed);
         totals.obj["failed"] = JNum(failed);
         totals.obj["stepsCompared"] = JNum(totalSteps);
         totals.obj["drawsCompared"] = JNum(static_cast<double>(totalDraws));
+        totals.obj["roundtripChecks"] = JNum(static_cast<double>(totalRoundtrip));
         out.obj["totals"] = totals;
 
         std::ofstream file(outPath, std::ios::binary | std::ios::trunc);
@@ -717,7 +790,9 @@ int main(int argc, char** argv) {
 
         if (!quiet) {
             std::cout << "Runner: " << results.arr.size() << " casos, " << passed << " pass, " << failed
-                      << " fail; pasos=" << totalSteps << ", tiradas=" << totalDraws << "\n";
+                      << " fail; pasos=" << totalSteps << ", tiradas=" << totalDraws;
+            if (roundtrip) std::cout << ", roundtrip=" << totalRoundtrip;
+            std::cout << "\n";
         }
         return failed == 0 ? 0 : 1;
     } catch (const std::exception& e) {
