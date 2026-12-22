@@ -8,8 +8,9 @@
 // habilidades y objetos de clima, trampas de entrada (Stealth Rock, Spikes, Toxic Spikes,
 // Sticky Web) con Defog y Rapid Spin, terreno (electrico, herboso, psiquico, niebla) con
 // movimientos, habilidades Surge y semillas, pantallas (Reflect, Light Screen, Aurora Veil),
-// Chilly Reception con pivote a mitad de turno y lote L1 de 47 habilidades (M1g2).
-// Sin Mega/Tera/Z/Dinamax/dobles (M1k+).
+// Chilly Reception con pivote a mitad de turno, lote L1 de 47 habilidades (M1g2) y M1l-c: dormir (Rest,
+// Sleep Talk, Snore, Dream Eater), curacion y soporte (Pain Split, Belly Drum, Haze, Clear Smog,
+// Heal Bell/Aromatherapy, Wish, Healing Wish/Lunar Dance). Sin Mega/Tera/Z/Dinamax/dobles (M1k+).
 
 #include "CcData.h"
 
@@ -157,6 +158,10 @@ enum class EventType {
     Weather,       // clima puesto/cambiado (text = codigo del clima, value = turnos) o terminado (text = "none")
     Terrain,       // terreno puesto/cambiado (text = "electric"/"grassy"/"psychic"/"misty", value = turnos) o terminado ("none")
     SideCondition, // trampa puesta/actualizada (value = capas), pantalla puesta (value = turnos) o eliminada (value = 0)
+    SetHp,         // Pain Split: fija PS (side = afectado, value = PS resultante, moveId = "painsplit")
+    ClearBoosts,   // Haze (side = -1, text = "all") o Clear Smog (side = objetivo, text = "target")
+    SetBoost,      // Belly Drum: lleva una etapa a un valor fijo (side, stat = "atk", value = 6, moveId = "bellydrum")
+    SlotCondition, // condicion de ranura (Wish/Healing Wish/Lunar Dance): text = id, value = 1 al crear / 0 al consumirse
 };
 
 struct Event {
@@ -235,7 +240,9 @@ private:
     bool IsValidSwitchChoice(int side, int teamIndex) const;
     bool IsValidChoice(int side, const Choice& c) const;
     void SwitchIn(int side, int teamIndex, bool runEntryAbility = true, bool runHazards = true, bool runUpdate = true);
-    void ResolveAction(int side, int moveIndex);
+    void ApplyEntrySlotCondition(int side); // slotCondition de la ranura al entrar (Healing Wish/Lunar Dance), antes de trampas
+    // called = movimiento llamado por Sleep Talk (sin BeforeMove, sin PP, sin choice/metronome; MoveUsed text = calledFrom).
+    void ResolveAction(int side, int moveIndex, bool called = false, const std::string& calledFrom = "");
     bool ApplyStatus(int targetSide, Status st, bool quiet = false);
     bool ApplyBoosts(int targetSide, const std::map<std::string, int>& boosts, const std::string& moveId, int sourceSide);
     bool ApplyVolatileConfusion(int targetSide);
@@ -278,6 +285,16 @@ private:
         int auroraVeilTurns = 0;
         std::vector<std::string> order; // orden de creacion (Showdown aplica las trampas al entrar en este orden)
     };
+    // Condiciones de ranura (slotCondition) en individuales: la ranura activa es la posicion 0 de cada lado.
+    struct WishSlot {
+        bool active = false;
+        int heal = 0;          // floor(maxPS del usuario / 2) (Showdown guarda maxhp/2 y heal trunca)
+        int startingTurn = 0;  // turnCount % 256 del turno de uso (getOverflowedTurnCount de Showdown)
+        std::string wisher;    // speciesId del usuario que lo lanzo (informativo)
+    };
+    WishSlot wishSlot[2];
+    bool healingWishSlot[2] = {false, false};
+    bool lunarDanceSlot[2] = {false, false};
 
     const CcData& data;
     std::vector<BattlePokemon> team[2];
