@@ -252,7 +252,7 @@ async function main() {
       critRatio: m.critRatio,
       shortDescEn: m.shortDesc || "",
     };
-    for (const k of ["flags", "secondary", "secondaries", "boosts", "status", "volatileStatus", "drain", "recoil", "multihit", "multiaccuracy", "ignoreEvasion", "ignoreDefensive", "zMove", "self", "selfBoost", "heal", "damage"]) {
+    for (const k of ["flags", "secondary", "secondaries", "boosts", "status", "volatileStatus", "drain", "recoil", "multihit", "multiaccuracy", "ignoreEvasion", "ignoreDefensive", "zMove", "self", "selfBoost", "heal", "damage", "sideCondition", "weather"]) {
       const v = cleanObj(m[k]);
       if (v !== undefined) o[k] = v;
     }

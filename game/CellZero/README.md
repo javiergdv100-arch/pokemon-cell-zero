@@ -58,14 +58,14 @@ en el otro monitor, usar el script o moverla cuando ya esté colocada.
 - `../../game/tools/launch_test_arena.ps1` — lanzador de la arena (opcionalmente en el monitor 2 o
   con captura).
 
-## CellZeroCore (M1a–M1h — C++ puro, sin Unreal)
+## CellZeroCore (M1a–M1i — C++ puro, sin Unreal)
 
 `game/CellZero/Source/CellZeroCore/` es el núcleo de reglas en C++20 estándar (sin headers de UE):
 `CcJson` (parser JSON mínimo), `CcData` (carga `Data/*.json`), `CcBattle` (estadísticas Gen 9, tipos,
 daño y combates individuales con equipos y cambios; RNG inyectable y eventos).
 
 ```powershell
-# Compilar y pasar los tests (70 tests, 934 comprobaciones; usa MSVC via vcvars64)
+# Compilar y pasar los tests (78 tests, 1.311 comprobaciones; usa MSVC via vcvars64)
 .\game\tools\core_tests\build.ps1
 
 # Sonda de paridad con Showdown real (RNG guionizado): saca los números dorados
@@ -191,6 +191,44 @@ node game\tools\parity\probe.cjs
     consume). Los modificadores de objeto se encadenan con los de habilidad. `EffectiveSpeed` aplica
     primero el modificador del Pañuelo Elegido (×1,5 con `modify`) y después la parálisis divide
     entre 2 truncando (como Showdown). Acrobatics solo dobla si el usuario no lleva objeto.
+  - **clima y trampas de entrada (M1i):** `Battle::CurrentWeather()` / `WeatherTurnsLeft()` (`sun`, `rain`,
+    `sand`, `snow`, `hail`) y `SideLayers(side, id)` (`stealthrock`, `spikes`, `toxicspikes`, `stickyweb`).
+    Clima: Sunny Day, Rain Dance, Sandstorm, Snowscape y Hail (y las habilidades Drizzle/Drought/Sand
+    Stream/Snow Warning) duran 5 turnos (8 con Heat/Damp/Smooth/Icy Rock del setter, también si lo pone
+    la habilidad; al entrar los líderes se resuelven por velocidad: el clima del más lento sustituye);
+    repetir el mismo clima falla (cuenta como movimiento fallido) y otro clima lo sustituye. Residual
+    orden 1: se descuenta la duración y al llegar a 0 termina sin tick (`Weather` text `none`); si sigue,
+    `onWeather` de Dry Skin (lluvia cura 1/8, sol daña 1/8), Rain Dish e Ice Body (1/16 en lluvia /
+    granizo o nieve) y Solar Power (sol daña 1/8) y daño de arena/granizo 1/16 trunc a no inmunes
+    (arena: Roca/Tierra/Acero + Sand Veil/Sand Rush/Sand Force; granizo: Hielo + Ice Body/Snow Cloak;
+    Magic Guard lo bloquea). Daño: el modificador de clima va tras `+2` y antes de crítico/tirada/STAB/
+    tipos (sol Fuego ×1,5 y Agua ×0,5 con Hydro Steam ×1,5; lluvia Agua ×1,5 y Fuego ×0,5); arena SpD
+    ×1,5 a Roca y nieve Def ×1,5 a Hielo (modify inmediato de prioridad 10, como Showdown) y después el
+    objeto (Eviolite/Chaleco, `chainModify`) sobre el valor ya redondeado; Solar Power SpA ×1,5 en sol;
+    Sand Force ×1,3 a Roca/Tierra/Acero en arena; Swift Swim/Chlorophyll/Sand Rush/Slush Rush Vel ×2
+    encadenadas con Choice Scarf y luego parálisis (también en Gyro/Electro Ball); el sol impide
+    congelar; Sand Veil/Snow Cloak modifican la precisión numérica ×3277/4096 antes de las etapas en el
+    primer golpe; en los golpes siguientes de `multiaccuracy` la tabla por etapas no trunca y el
+    modificador de habilidad solo se aplica si el resultado es entero (67,5 no se toca; 54 → 43).
+    Thunder/Hurricane: lluvia = precisión `true` (sin tirada, ignora evasión), sol = 50; Blizzard:
+    nieve/granizo = `true` (si no, 70). Trampas: Stealth Rock (daño `maxPS × 2^typeMod / 8` con typeMod
+    de Roca ±6, trunc, mín 1; a todos salvo Botas Ligeras), Spikes (hasta 3: 3/24, 4/24 y 6/24 de PS
+    máx.), Toxic Spikes (hasta 2: 1 capa `psn`, 2 `tox`; un Veneno no volador las absorbe, Acero y Botas
+    Ligeras las ignoran) y Sticky Web (Vel −1); Spikes/TSpikes/Web solo a no voladores (sin tipo Volador
+    ni Levitate). Se aplican al entrar en su orden de creación y antes de la habilidad de entrada; al
+    máximo fallan (movimiento fallido); Magic Guard bloquea el daño de SR/Spikes (no el estado de
+    TSpikes ni la Vel. de Web) y las Botas Ligeras ignoran todo. Defog: evasión −1 al rival y limpia
+    las 4 trampas del lado rival y luego del propio (Spikes, TSpikes, Stealth Rock, Sticky Web); falla
+    si no baja evasión ni limpia nada. Rapid Spin (50 BP Normal, contacto): +1 Vel propio y tras
+    golpear con daño limpia las 4 trampas del lado del usuario (también si debilita; inmune Fantasma;
+    si el atacante cae por Casco Dentado no limpia). Daño/curación de clima con mínimo 1 aunque
+    `maxPS/16` o `/8` den 0 (nivel 1). Las bayas (Baya Zidra) se comprueban en el `Update` de Showdown,
+    no entre daños: al final del lote de trampas + habilidad de entrada, tras el evento de clima
+    completo y al terminar el residual (si el Pokémon cae durante el lote, no come baya). En reemplazos
+    simultáneos el orden de trampas/habilidades es por la velocidad de los que entran antes de las
+    trampas (Sticky Web no cambia el orden) y por cada uno van sus trampas antes que su habilidad. Las
+    pantallas y demás `sideCondition` (Reflect, Light Screen, Tailwind, Safeguard…) siguen siendo no-op
+    con éxito; Chilly Reception pone nieve pero no cambia de Pokémon.
 - **Paridad:** los números de daño/turno de los tests salen de `probe.cjs` ejecutando Showdown
   `0.11.11` real con cola de tiradas guionizada (p. ej. Pikachu L50 Trueno→Blastoise L50: 60 con roll
   15, 72 con roll 0, 90 crítico; Surf→Pikachu 76/91; Tackle de Snorlax quemado 15 vs 31; Mew Aerial
@@ -238,10 +276,39 @@ node game\tools\parity\probe.cjs
   Cinta Experto 72, Casco Dentado Mew 146 / Magic Guard 175, Baya Zidra 97→155 y Baya Ziuela cura
   Toxic y confusión al instante; Acrobatics con Restos→Snorlax 205 (55 BP); Pikachu-Alola con Mineral
   Evolución→79/110 (no hereda `nfe`); Baya Zidra tras retroceso de Double-Edge→168 y tras quemadura
-  residual→151; Snorlax Vel 49 con Pañuelo y parálisis = 36 (73 → 36), no 37).
-- **Aún fuera (M1i+):** resto de objetos (Botas Ligeras, Globo Helio, cintas/pañuelos de tipo, bayas
-  de stats, hierbas, etc.) y de habilidades (Flash Fire, clima/terreno, contacto como
-  Static/Flame Body/Rough Skin, Clear Body, Contrary, Unaware, Mold Breaker…), clima/terreno/trampas,
+  residual→151; Snorlax Vel 49 con Pañuelo y parálisis = 36 (73 → 36), no 37). Clima y trampas (M1i):
+  Rain Dance + Water Gun 22×4 y luego 15; sol + Flamethrower 48×4 y luego 32 (KO en T7); sol+Agua 7 / lluvia+Fuego 16;
+  repetir Rain Dance falla (sin RNG) y Stomping Tantrum siguiente 150 BP→155; arena Mew 165→135 en 4 ticks y
+  Rhydon 180 inmune; arena + Restos + quemadura 165→155; nieve sin daño y Glalie 155→134; granizo Mew 165→135 /
+  Snorlax 221→179; arena SpD Roca: Psychic a Rhydon 180→117 (sin arena 94); Hydro Steam en sol 192; Thunder y
+  Hurricane: lluvia sin tirada de precisión (196), sol 50 (raw 49 acierta / 50 falla); Blizzard 70 normal, sin
+  tirada en nieve/granizo (196; con granizo 168), Hail 221→179; sol bloquea congelación (Ice Beam 203 sin frz);
+  Sand Veil/Snow Cloak 100→80 (raw 79 acierta, 80 falla) e inmunidad a arena/granizo; líderes Drizzle (98) +
+  Drought (50) → sol (Snorlax 226, Blastoise 152); cambios con Drizzle/Drought/Sand Stream/Snow Warning activan
+  clima antes del movimiento rival (Snorlax 205, 226; Mew 165; Glalie 134); Dry Skin lluvia 185→214→193 y sol
+  235→206→127; Rain Dish 199/163; Ice Body 199/163 (inmune al granizo); Solar Power 206/177 y Swift a Mew 139;
+  Hydration cura toxico en lluvia (235); velocidad ×2 (Swift Swim/Chlorophyll/Sand Rush/Slush Rush) cambia el
+  orden en T2 (Rhydon 169→158 + evasión +1); Sand Force Accelerock 221→155 y Tackle 155→113; rocas: Heat Rock
+  (Agua 7×7 y 15), Damp Rock+Drizzle (Dragonite 151→46 y 36), Icy Rock+Snow Warning (Blissey 302→124 y T9
+  falla con 99), Smooth Rock+Sand Stream (Snorlax 221→137 y después estable); trampas: Blastoise con las 4
+  (135 SR → 116 Spikes → psn → 97; Vel −1) y Pidgeot solo SR (119), Spikes 3 capas/TSpikes 2 (116→107 tox),
+  Veneno absorbe TSpikes (Gengar 119), Acero las ignora (Registeel 136), Volador y Levitate no las sufren,
+  Snorlax con 1 capa 177 psn, SR por tipos (Charizard 77, Blastoise 135, Rhydon 169, Snorlax 206), Magic Guard
+  (235 psn Vel −1), Botas Ligeras (235 limpio), SR repetido falla y Stomping Tantrum 155, trampas antes de la
+  habilidad de clima (Snorlax 206→192 y Mew 165), Defog limpia ambos lados (evasión −1; Snorlax 235 y 235),
+  6 Defog a −6 y el 7.º falla (Stomping Tantrum 155), Rapid Spin Mew 144 + Vel +1 y limpia (Mew entra 175;
+  también con KO), Rapid Spin contra Fantasma falla y Mew entra con SR (154). Revisión M1i: Rhydon con
+  Eviolite o Chaleco en arena recibe Snipe Shot 180→24 (156; clima modify y luego objeto: sin arena 228);
+  Triple Axel con Sand Veil: evasión +1 raw 67 hace 3 golpes (Mew 124) y 68 falla el 2.º (166); evasión +2:
+  42 hace 3 (124) y 43 falla (166); Snow Cloak sin etapas: 71 hace 3 (124) y 72 falla (166); Volcarona 110/160
+  con Baya Zidra y SR (80) + Spikes 3 (40) entra y cae sin comer baya (0/160 fnt), con solo SR queda en 70 y
+  la consume; reemplazo simultáneo con Sticky Web en p1: Rhydon (Drizzle, Vel 60→40) entra antes que Snorlax
+  (Drought, 50): Web → lluvia → sol (gana sol); nivel 1 con arena: Mew 13→12→9 en 4 ticks y Snorlax 14→13→10;
+  Rain Dish con maxPS 14 cura 1 (12→13)).
+- **Aún fuera (M1j+):** terreno, pantallas (Reflect, Light Screen, Aurora Veil, Tailwind…), Chilly Reception,
+  resto de objetos (Globo Helio, Utility Umbrella, cintas/pañuelos de tipo, bayas de stats, hierbas, etc.)
+  y de habilidades (Flash Fire, contacto como Static/Flame Body/Rough Skin, Clear Body, Contrary, Unaware,
+  Mold Breaker, Cloud Nine/Air Lock, Overcoat, Protosynthesis/Quark Drive, Sand Spit…),
   Mega/Tera/Z/Dinamax, crítico que ignora boosts, STAB Tera, **dobles y triples**, y el envoltorio
   Unreal (módulo `CellZeroCore` + tests de automatización). En v0 aún no se calculan: callbacks
   multi-turno o de campo (Fury Cutter, Rollout,
@@ -254,7 +321,8 @@ node game\tools\parity\probe.cjs
   `secondaries[]` con `onHit` propio, otros `onBasePower`/condiciones no listados, modificadores de
   peso por habilidad/objeto, ni el reinicio de etapa de tóxico al salir está validado contra Showdown;
   drenaje y retroceso no se aplican si el golpe decide el combate (regla del plan M1c; Showdown sí
-  los aplica).
+  los aplica). En clima, Cloud Nine/Air Lock no suprimen el clima y el desempate de velocidad entre
+  dos habilidades de clima o residuales no consume RNG (Showdown baraja con `PRNG.shuffle`).
 - `game/tools/core_tests/.gitignore` ignora `bin/`; `game/tools/parity/.gitignore` ignora `.cache/`
   (la sonda instala `pokemon-showdown@0.11.11` ahí si no se le pasa `SD_CACHE`).
 
@@ -270,7 +338,9 @@ node game/tools/build_data/check_data.mjs
 
 - 19 tipos (tabla de daño ya convertida a multiplicadores), **1.416 especies** (sin CAP/Custom;
   `nfe: true` en las 489 que pueden evolucionar, para Mineral Evolución),
-  **951 movimientos**, **317 habilidades**, **25 naturalezas**, **581 objetos**, **1.152 learnsets**.
+  **951 movimientos** (con `sideCondition` en las 15 trampas/pantallas y `weather` en los 6 movimientos de
+  clima, de los que el motor modela las 4 trampas y los 5 de clima más Chilly Reception), **317 habilidades**,
+  **25 naturalezas**, **581 objetos**, **1.152 learnsets**.
 - Nombres EN + ES en todo; `meta.json` lleva `esFallbacks`: 0 especies base sin ES, 47 formas
   compuestas (base + forma), 33 movimientos G-Max sin nombre ES en PokeAPI (se quedan en EN),
   4 habilidades y 18 objetos sin ES en PokeAPI.

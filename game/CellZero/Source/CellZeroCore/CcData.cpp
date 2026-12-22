@@ -145,6 +145,8 @@ CcData LoadCcData(const std::string& dataDir) {
         }
         m.status = ToLower(OptString(o, "status"));
         m.volatileStatus = ToLower(OptString(o, "volatileStatus"));
+        m.sideCondition = ToLower(OptString(o, "sideCondition"));
+        m.weather = ToLower(OptString(o, "weather"));
         if (const Json* b = o.Find("boosts")) {
             for (const auto& kv : b->obj) m.boosts[ToLower(kv.first)] = static_cast<int>(kv.second.AsNumber());
         }
