@@ -58,14 +58,14 @@ en el otro monitor, usar el script o moverla cuando ya esté colocada.
 - `../../game/tools/launch_test_arena.ps1` — lanzador de la arena (opcionalmente en el monitor 2 o
   con captura).
 
-## CellZeroCore (M1a–M1f — C++ puro, sin Unreal)
+## CellZeroCore (M1a–M1g — C++ puro, sin Unreal)
 
 `game/CellZero/Source/CellZeroCore/` es el núcleo de reglas en C++20 estándar (sin headers de UE):
 `CcJson` (parser JSON mínimo), `CcData` (carga `Data/*.json`), `CcBattle` (estadísticas Gen 9, tipos,
 daño y combates individuales con equipos y cambios; RNG inyectable y eventos).
 
 ```powershell
-# Compilar y pasar los tests (61 tests, 664 comprobaciones; usa MSVC via vcvars64)
+# Compilar y pasar los tests (66 tests, 843 comprobaciones; usa MSVC via vcvars64)
 .\game\tools\core_tests\build.ps1
 
 # Sonda de paridad con Showdown real (RNG guionizado): saca los números dorados
@@ -156,7 +156,26 @@ node game\tools\parity\probe.cjs
     movimientos dañinos con `basePower: 0` aún sin soporte (Beat Up, Spit Up, OHKO, Counter/Mirror Coat,
     Endeavor, Super Fang…) fallan con `Failed "nobp"` tras la precisión y sin crítico ni tirada de daño;
   - **evento `StatusCured`** al despertar, descongelarse (natural, `defrost`, Fuego/`thawsTarget`) o
-    curarse con Smelling Salts/Wake-Up Slap.
+    curarse con Smelling Salts/Wake-Up Slap;
+  - **habilidades (M1g, primer lote de 34):** `BattlePokemon.abilityId` (id en minúsculas; vacío = sin
+    habilidad). Stats/daño: Huge Power/Pure Power (Atk ×2), Guts (Atk ×1,5 con estado e ignora la
+    quemadura), Technician (potencia ≤60 ×1,5), Adaptability (STAB ×2), Tough Claws (contacto ×1,3),
+    Rock Head y Magic Guard (sin retroceso; Magic Guard tampoco recibe daño residual), Multiscale/Shadow
+    Shield (×0,5 a PS lleno), Filter/Solid Rock (×0,75 a supereficaces), Thick Fat (Fuego/Hielo: stat
+    ofensiva ×0,5), Fluffy (contacto ×0,5, Fuego ×2). Inmunidades por `onTryHit` antes de tipo y
+    precisión (sin tirada): Levitate (Tierra, en el paso de inmunidad de tipo), Water Absorb/Volt
+    Absorb/Earth Eater/Dry Skin (inmunes y curan 1/4; Dry Skin además Fuego ×1,25), Sap Sipper (+1
+    Atk), Lightning Rod/Storm Drain (+1 SpA), Motor Drive (+1 Vel), Wonder Guard (solo pasan los
+    supereficaces). Estados: Immunity (veneno), Limber (parálisis), Water Veil (quemadura), Magma
+    Armor (congelación), Insomnia/Vital Spirit (sueño), Own Tempo (confusión e Intimidate); Natural
+    Cure (cura al salir); Shed Skin (33 % al final del turno, antes de los residuales); Intimidate
+    (al entrar, inicial o cambio: Atk rival −1). Cada habilidad se activa solo si `abilityId` coincide
+    (sin habilidad por defecto asignada a la especie). Los modificadores de un mismo cálculo se
+    encadenan como `chainModify` (p. ej. Guts + Thick Fat); Thousand Arrows ignora la inmunidad de su
+    tipo (Levitate y el 0 de Volador); las habilidades `onTryHit` solo actúan sobre objetivos rivales
+    (Spikes, Rain Dance, Water Sport… no las disparan); Intimidate en reemplazos simultáneos se
+    dispara cuando ya han entrado ambos; `innerfocus`/`oblivious`/`scrappy` solo se modelan como
+    inmunes a Intimidate.
 - **Paridad:** los números de daño/turno de los tests salen de `probe.cjs` ejecutando Showdown
   `0.11.11` real con cola de tiradas guionizada (p. ej. Pikachu L50 Trueno→Blastoise L50: 60 con roll
   15, 72 con roll 0, 90 crítico; Surf→Pikachu 76/91; Tackle de Snorlax quemado 15 vs 31; Mew Aerial
@@ -187,10 +206,22 @@ node game\tools\parity\probe.cjs
   Bolt Beak 85 BP→84 (el reemplazo no queda `newlySwitched`); Splash o Protect y Stomping Tantrum →
   195 (75 BP), Swords Dance y Stomping Tantrum →155; Toxic Thread fallido (Vel −1, veneno falla) y
   Stomping Tantrum 150 BP→Blastoise 43; Scald usado congelado (defrost) se autodescongela→Snorlax
-  207; eventos `StatusCured` al despertar/descongelar/curar con su `moveId`).
-- **Aún fuera (M1g+):** habilidades, objetos, clima/terreno/trampas, Mega/Tera/Z/Dinamax, crítico que
-  ignora boosts, STAB Tera, dobles, y el envoltorio Unreal (módulo `CellZeroCore` + tests de
-  automatización). En v0 aún no se calculan: callbacks multi-turno o de campo (Fury Cutter, Rollout,
+  207; eventos `StatusCured` al despertar/descongelar/curar con su `moveId`; habilidades: Huge
+  Power/Pure Power 192, Guts quemado→Mew 138/Snorlax 207, Technician 202 (Tackle) y 180 (Return),
+  Adaptability 141, Tough Claws 207, Rock Head sin retroceso→100/235, Magic Guard 235/138, Multiscale
+  y Shadow Shield 224, Filter y Solid Rock 103, Thick Fat 218, Fluffy 224/171, Levitate sin tiradas,
+  Water/Volt Absorb y Earth Eater 135→193 (+58), Dry Skin 235/196, Sap Sipper/Lightning Rod/Storm
+  Drain/Motor Drive +1, Wonder Guard bloquea Tackle y deja pasar Aura Sphere 2×→179, Immunity/Limber/
+  Water Veil/Magma Armor/Insomnia/Vital Spirit/Own Tempo, Natural Cure al cambiar, Shed Skin 235
+  (cura) vs 221 (falla), Intimidate inicial/en cambio y Own Tempo inmune; Thousand Arrows a Levitate
+  →138 y a Pidgeot→111; Spikes/Rain Dance/Water Sport no disparan habilidades; Volt Absorb absorbe
+  Thunder Wave; Fire Punch (Fuego+contacto) contra Fluffy→195; Technician Low Kick→169 y Flame
+  Charge + Dry Skin→184; Guts + Thick Fat encadenado→47 (Snorlax 188)).
+- **Aún fuera (M1h+):** **objetos**, el resto de habilidades (Flash Fire, habilidades de clima/
+  terreno, contacto como Static/Flame Body/Rough Skin, Clear Body, Contrary, Unaware, Mold Breaker…),
+  clima/terreno/trampas, Mega/Tera/Z/Dinamax, crítico que ignora boosts, STAB Tera, **dobles y
+  triples**, y el envoltorio Unreal (módulo `CellZeroCore` + tests de automatización). En v0 aún no
+  se calculan: callbacks multi-turno o de campo (Fury Cutter, Rollout,
   Ice Ball, Echoed Voice, Spit Up, Pursuit, Beat Up; Round usa 60 BP fijo en individuales porque solo
   dobla si otro Round lo llama en el mismo turno; Weather Ball/Terrain Pulse usan 50 BP fijo, Rising
   Voltage 70 fijo, Terablast 80 fijo); los 22 movimientos dañinos con `basePower: 0` listados

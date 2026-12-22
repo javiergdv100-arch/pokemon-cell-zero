@@ -157,6 +157,11 @@ int ModifyDamage(int value, int mod4096) {
     return (value * mod4096 + 2047) / 4096;
 }
 
+// chainModify de Showdown: encadena modificadores (unidades 4096) con redondeo mitad hacia arriba.
+int ChainMod(int prev4096, int next4096) {
+    return static_cast<int>((static_cast<long long>(prev4096) * next4096 + 2048) >> 12);
+}
+
 int CalcDamage(const CcData& data, const BattlePokemon& attacker, const BattlePokemon& defender,
                const MoveData& move, bool crit, int roll, int basePower) {
     if (!move.IsDamaging()) return 0;
@@ -165,11 +170,23 @@ int CalcDamage(const CcData& data, const BattlePokemon& attacker, const BattlePo
     const int defStatIdx = physical ? StatDef : StatSpd;
     // ignoreDefensive (Sacred Sword, Chip Away, Darkest Lariat, NiHiLight): Def/SpD del defensor sin etapas.
     int D = move.ignoreDefensive ? defender.stats[defStatIdx] : BoostedStat(data, defender, defStatIdx);
+    // Habilidades que modifican las stats ofensivas, encadenadas como chainModify de Showdown.
+    int atkMod = 4096;
+    if (physical && (attacker.abilityId == "hugepower" || attacker.abilityId == "purepower")) atkMod = ChainMod(atkMod, 8192);
+    if (physical && attacker.abilityId == "guts" && attacker.status != Status::None) atkMod = ChainMod(atkMod, 6144);
+    if (defender.abilityId == "thickfat" && (move.type == "fire" || move.type == "ice")) atkMod = ChainMod(atkMod, 2048);
+    if (atkMod != 4096) A = ModifyDamage(A, atkMod);
     if (A < 1) A = 1;
     if (D < 1) D = 1;
 
     const long long level = attacker.level;
-    const int bp = basePower >= 0 ? basePower : move.basePower;
+    int bp = basePower >= 0 ? basePower : move.basePower;
+    // Potencia: primero el atacante (Technician mira la potencia base; Tough Claws) y luego Dry Skin del defensor.
+    int bpMod = 4096;
+    if (attacker.abilityId == "technician" && bp <= 60) bpMod = ChainMod(bpMod, 6144);
+    if (attacker.abilityId == "toughclaws" && move.contact) bpMod = ChainMod(bpMod, 5325);
+    if (defender.abilityId == "dryskin" && move.type == "fire") bpMod = ChainMod(bpMod, 5120);
+    if (bpMod != 4096) bp = ModifyDamage(bp, bpMod);
     long long base = ((2 * level / 5 + 2) * bp * A) / D;
     base = base / 50 + 2;
     int dmg = static_cast<int>(base);
@@ -179,21 +196,43 @@ int CalcDamage(const CcData& data, const BattlePokemon& attacker, const BattlePo
 
     const SpeciesData& attSp = data.Species(attacker.speciesId);
     const bool stab = std::find(attSp.types.begin(), attSp.types.end(), move.type) != attSp.types.end();
-    if (stab) dmg = ModifyDamage(dmg, 6144);
+    if (stab) dmg = ModifyDamage(dmg, attacker.abilityId == "adaptability" ? 8192 : 6144);
 
     const SpeciesData& defSp = data.Species(defender.speciesId);
+    const double typeEff = TypeEffectiveness(data, move.type, defSp.types);
+    // Si el movimiento ignora la inmunidad de su tipo (Thousand Arrows), el 0 de tipo cuenta como neutro.
+    const bool ignoresImmunity = move.ignoreImmunity ||
+        std::find(move.ignoreImmunityTypes.begin(), move.ignoreImmunityTypes.end(), move.type) != move.ignoreImmunityTypes.end();
     // Tipo por cada tipo del defensor: x2 multiplica; x0.5 divide truncando (doble resistencia = dos /2, como Showdown)
     for (const std::string& dt : defSp.types) {
         const TypeData& td = data.Type(dt);
         auto it = td.damageTaken.find(move.type);
         const double m = (it != td.damageTaken.end()) ? it->second : 1.0;
-        if (m <= 0.0) return 0;
+        if (m <= 0.0) {
+            if (!ignoresImmunity) return 0;
+            continue;
+        }
         if (m >= 1.5) dmg *= 2;
         else if (m < 1.0) dmg /= 2;
     }
 
-    if (physical && attacker.status == Status::Burn && move.id != "facade") dmg = ModifyDamage(dmg, 2048); // quemadura (Facade la ignora)
+    // Quemadura (Facade y Guts la ignoran).
+    if (physical && attacker.status == Status::Burn && move.id != "facade" && attacker.abilityId != "guts") {
+        dmg = ModifyDamage(dmg, 2048);
+    }
 
+    // Habilidades defensivas que modifican el dano final (Showdown ModifyDamage event).
+    if (defender.abilityId == "multiscale" || defender.abilityId == "shadowshield") {
+        if (defender.hp >= defender.stats[StatHp]) dmg = ModifyDamage(dmg, 2048);
+    } else if (defender.abilityId == "filter" || defender.abilityId == "solidrock") {
+        if (typeEff > 1.0) dmg = ModifyDamage(dmg, 3072);
+    } else if (defender.abilityId == "fluffy") {
+        const bool fire = (move.type == "fire");
+        const bool contact = move.contact;
+        if (fire && contact) { /* x2 por Fuego y x0.5 por contacto se anulan */ }
+        else if (fire) dmg = ModifyDamage(dmg, 8192);
+        else if (contact) dmg = ModifyDamage(dmg, 2048);
+    }
     return dmg < 1 ? 1 : dmg;
 }
 
@@ -210,14 +249,16 @@ int ResolveTargetSide(const std::string& target, int userSide) {
     return 1 - userSide;
 }
 
-bool IgnoresTypeImmunity(const MoveData& mv, const std::vector<std::string>& defTypes) {
+bool IgnoresTypeImmunity(const MoveData& mv) {
     if (mv.ignoreImmunity) return true;
-    for (const std::string& t : defTypes) {
-        if (std::find(mv.ignoreImmunityTypes.begin(), mv.ignoreImmunityTypes.end(), t) != mv.ignoreImmunityTypes.end()) {
-            return true;
-        }
-    }
-    return false;
+    return std::find(mv.ignoreImmunityTypes.begin(), mv.ignoreImmunityTypes.end(), mv.type) != mv.ignoreImmunityTypes.end();
+}
+
+// Movimientos cuyo objetivo es un Pokemon rival (pasan por TryHit); los de lado/campo (foeSide, allySide, all...)
+// no disparan habilidades onTryHit (Showdown usa TryHitSide/TryHitField).
+bool OnTryHitTargetsFoe(const std::string& target) {
+    return target == "normal" || target == "any" || target == "adjacentFoe" ||
+           target == "allAdjacent" || target == "allAdjacentFoes" || target == "randomNormal";
 }
 
 // Redondeo mitad hacia arriba para valores positivos (Math.round de Showdown): round(num/den).
@@ -456,6 +497,9 @@ void Battle::Start() {
     turnCount = 0;
     winner = -1;
     events.clear();
+    // Habilidades de entrada (Intimidate) en los iniciales.
+    ApplyIntimidate(0);
+    ApplyIntimidate(1);
 }
 
 bool Battle::AnyAlive(int side) const {
@@ -541,9 +585,20 @@ void Battle::CheckWinner() {
     Emit(w);
 }
 
-void Battle::SwitchIn(int side, int teamIndex) {
+void Battle::SwitchIn(int side, int teamIndex, bool runEntryAbility) {
     BattlePokemon& out = team[side][active[side]];
     if (!out.fainted) {
+        // Natural Cure: cura el estado al salir.
+        if (out.abilityId == "naturalcure" && out.status != Status::None) {
+            const Status old = out.status;
+            out.status = Status::None;
+            out.statusCounter = 0;
+            Event sc;
+            sc.type = EventType::StatusCured;
+            sc.side = side;
+            sc.status = old;
+            Emit(sc);
+        }
         // Al salir se pierden las etapas (incluidas precision/evasion), el toxico se reinicia y se limpian los volatiles.
         for (int i = 0; i < BoostCount; ++i) out.boosts[i] = 0;
         if (out.status == Status::BadlyPoisoned) out.statusCounter = 1;
@@ -573,6 +628,21 @@ void Battle::SwitchIn(int side, int teamIndex) {
     e.value = teamIndex;
     e.text = in.speciesId;
     Emit(e);
+    if (runEntryAbility) ApplyIntimidate(side);
+}
+
+void Battle::ApplyIntimidate(int side) {
+    BattlePokemon& user = team[side][active[side]];
+    if (user.fainted || user.abilityId != "intimidate") return;
+    const int foe = 1 - side;
+    BattlePokemon& target = team[foe][active[foe]];
+    if (target.fainted) return;
+    // Inmunes a Intimidate (en este lote, Own Tempo; el resto de habilidades no estan modeladas).
+    const std::string& ab = target.abilityId;
+    if (ab == "owntempo" || ab == "innerfocus" || ab == "oblivious" || ab == "scrappy") return;
+    std::map<std::string, int> drop;
+    drop["atk"] = -1;
+    ApplyBoosts(foe, drop, "", side);
 }
 
 bool Battle::ApplyStatus(int targetSide, Status st) {
@@ -599,6 +669,15 @@ bool Battle::ApplyStatus(int targetSide, Status st) {
         case Status::Sleep: break; // sin inmunidad de tipo
         case Status::Freeze: immune = has("ice"); break;
         default: break;
+    }
+    // Habilidades que inmunizan contra estados (Showdown onSetStatus).
+    const std::string& ab = p.abilityId;
+    if (((st == Status::Poison || st == Status::BadlyPoisoned) && ab == "immunity") ||
+        (st == Status::Paralysis && ab == "limber") ||
+        (st == Status::Burn && ab == "waterveil") ||
+        (st == Status::Freeze && ab == "magmaarmor") ||
+        (st == Status::Sleep && (ab == "insomnia" || ab == "vitalspirit"))) {
+        immune = true;
     }
     if (immune) {
         Event e;
@@ -658,6 +737,7 @@ bool Battle::ApplyBoosts(int targetSide, const std::map<std::string, int>& boost
 bool Battle::ApplyVolatileConfusion(int targetSide) {
     BattlePokemon& p = team[targetSide][active[targetSide]];
     if (p.fainted || p.confused) return false;
+    if (p.abilityId == "owntempo") return false; // Own Tempo: inmune a confusion (sin gastar Random(2,6))
     p.confused = true;
     p.confusionTime = rng.Random(2, 6); // 2..5 turnos (Showdown random(2,6))
     Event e;
@@ -786,10 +866,69 @@ void Battle::ResolveAction(int side, int idx) {
     used.moveId = mv.id;
     Emit(used);
 
+    const SpeciesData& defSp = data.Species(def.speciesId);
+
+    // Habilidades con onTryHit (Showdown hitStepTryHitEvent, ANTES de inmunidad de tipo y precision: sin tirada).
+    {
+        if (OnTryHitTargetsFoe(mv.target) && !def.abilityId.empty()) {
+            const std::string& ab = def.abilityId;
+            bool immune = false;
+            bool healQuarter = false;
+            std::string boostStat;
+            if (mv.type == "water") {
+                if (ab == "waterabsorb" || ab == "dryskin") { immune = true; healQuarter = true; }
+                else if (ab == "stormdrain") { immune = true; boostStat = "spa"; }
+            } else if (mv.type == "electric") {
+                if (ab == "voltabsorb") { immune = true; healQuarter = true; }
+                else if (ab == "lightningrod") { immune = true; boostStat = "spa"; }
+                else if (ab == "motordrive") { immune = true; boostStat = "spe"; }
+            } else if (mv.type == "ground") {
+                if (ab == "eartheater") { immune = true; healQuarter = true; }
+            } else if (mv.type == "grass") {
+                if (ab == "sapsipper") { immune = true; boostStat = "atk"; }
+            }
+            if (!immune && ab == "wonderguard" && mv.IsDamaging() && mv.id != "struggle") {
+                // Wonder Guard: solo pasan los movimientos supereficaces.
+                if (!(TypeEffectiveness(data, mv.type, defSp.types) > 1.0)) immune = true;
+            }
+            if (immune) {
+                if (healQuarter) {
+                    const int amount = def.stats[StatHp] / 4;
+                    const int before = def.hp;
+                    def.hp += amount;
+                    if (def.hp > def.stats[StatHp]) def.hp = def.stats[StatHp];
+                    if (def.hp > before) {
+                        Event h;
+                        h.type = EventType::Heal;
+                        h.side = foe;
+                        h.moveId = mv.id;
+                        h.value = def.hp - before;
+                        Emit(h);
+                    }
+                }
+                if (!boostStat.empty()) {
+                    std::map<std::string, int> b;
+                    b[boostStat] = 1;
+                    ApplyBoosts(foe, b, mv.id, foe);
+                }
+                Event e;
+                e.type = EventType::Failed;
+                e.side = side;
+                e.otherSide = foe;
+                e.moveId = mv.id;
+                e.text = "abilityimmune";
+                Emit(e);
+                return;
+            }
+        }
+    }
+
     // Inmunidad de tipo ANTES de la tirada de precision (como hitStepTypeImmunity de Showdown).
     // Los movimientos de estado ignoran la inmunidad de tipo salvo si ignoreImmunity es false (Onda Trueno).
-    const SpeciesData& defSp = data.Species(def.speciesId);
-    if (!IgnoresTypeImmunity(mv, defSp.types) && TypeEffectiveness(data, mv.type, defSp.types) <= 0.0) {
+    // Levitate: inmune a Tierra por habilidad (runImmunity: tambien se ignora con ignoreImmunity/Thousand Arrows).
+    const bool levitateGround = (def.abilityId == "levitate" && mv.type == "ground");
+    if (!IgnoresTypeImmunity(mv) &&
+        (TypeEffectiveness(data, mv.type, defSp.types) <= 0.0 || levitateGround)) {
         Event e;
         e.type = EventType::Failed;
         e.side = side;
@@ -1039,7 +1178,7 @@ void Battle::ResolveAction(int side, int idx) {
                 }
             }
         }
-        if (mv.recoilNum > 0) {
+        if (mv.recoilNum > 0 && att.abilityId != "rockhead" && att.abilityId != "magicguard") {
             int recoil = RoundRatio(static_cast<long long>(totalActual) * mv.recoilNum, mv.recoilDen);
             if (recoil < 1) recoil = 1;
             att.hp -= recoil;
@@ -1145,6 +1284,32 @@ void Battle::ResolveAction(int side, int idx) {
 }
 
 void Battle::ApplyEndOfTurn() {
+    // Habilidad Shed Skin (Showdown onResidualOrder 5, antes de veneno/quemadura 9/10): 33% de curar el estado.
+    {
+        std::vector<int> shed;
+        for (int s = 0; s < 2; ++s) {
+            const BattlePokemon& p = team[s][active[s]];
+            if (!p.fainted && p.status != Status::None && p.abilityId == "shedskin") shed.push_back(s);
+        }
+        if (shed.size() == 2) {
+            const int sp0 = BoostedStat(data, team[shed[0]][active[shed[0]]], StatSpe);
+            const int sp1 = BoostedStat(data, team[shed[1]][active[shed[1]]], StatSpe);
+            if (sp1 > sp0) std::swap(shed[0], shed[1]);
+        }
+        for (int s : shed) {
+            BattlePokemon& p = team[s][active[s]];
+            if (rng.Random(100) < 33) {
+                const Status old = p.status;
+                p.status = Status::None;
+                p.statusCounter = 0;
+                Event e;
+                e.type = EventType::StatusCured;
+                e.side = s;
+                e.status = old;
+                Emit(e);
+            }
+        }
+    }
     // Residuos como Showdown: por onResidualOrder (psn/tox 9 antes que brn 10) y, a igualdad, el mas rapido primero.
     struct Tick {
         int side;
@@ -1192,6 +1357,7 @@ void Battle::ApplyEndOfTurn() {
                 break;
         }
         if (dmg < 1) dmg = 1;
+        if (p.abilityId == "magicguard") continue; // sin dano residual (el contador de toxico ya se actualizo)
         p.hp -= dmg;
         if (p.hp < 0) p.hp = 0;
         p.hurtThisTurn = true;
@@ -1223,14 +1389,24 @@ void Battle::Step() {
         chosen[0] = Choice{};
         chosen[1] = Choice{};
         pendingMove[0] = pendingMove[1] = false;
+        // Primero entran todos los reemplazos y despues se disparan las habilidades de entrada (Intimidate)
+        // en orden de velocidad de los que entran (Showdown completa los cambios antes de los Start).
+        std::vector<int> entered;
         for (int s = 0; s < 2; ++s) {
             if (NeedsReplacement(s)) {
-                SwitchIn(s, c[s].index);
+                SwitchIn(s, c[s].index, false);
                 // En Showdown el reemplazo ocurre antes del endTurn, que limpia newlySwitched: en el turno
                 // siguiente el que entro por reemplazo NO cuenta como recien cambiado (sonda payback_after_replacement).
                 team[s][active[s]].newlySwitched = false;
+                entered.push_back(s);
             }
         }
+        if (entered.size() == 2) {
+            const int sp0 = BoostedStat(data, team[entered[0]][active[entered[0]]], StatSpe);
+            const int sp1 = BoostedStat(data, team[entered[1]][active[entered[1]]], StatSpe);
+            if (sp1 > sp0) std::swap(entered[0], entered[1]);
+        }
+        for (int s : entered) ApplyIntimidate(s);
         return;
     }
 

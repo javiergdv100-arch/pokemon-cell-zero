@@ -1,10 +1,11 @@
 #pragma once
 
-// Motor de combate CellZeroCore (M1a-M1f): estadisticas Gen 9, tipos, dano, turnos
+// Motor de combate CellZeroCore (M1a-M1g): estadisticas Gen 9, tipos, dano, turnos
 // individuales con equipos, cambios, reemplazos, empates de velocidad, criticos con ratio,
 // estados (brn/par/psn/tox/slp/frz), confusion/flinch, multi-golpe, secondaries[],
-// potencia variable, etapas de precision/evasion, callbacks de estado de turno y efectos basicos.
-// Sin habilidades/objetos/clima/trampas/Mega/Tera/Z/Dinamax (M1g+).
+// potencia variable, etapas de precision/evasion, callbacks de estado de turno, efectos basicos
+// y un primer lote de habilidades (stat/dano, inmunidades, estados, entrada y curacion).
+// Sin objetos/clima/trampas/Mega/Tera/Z/Dinamax (M1h+).
 
 #include "CcData.h"
 
@@ -48,6 +49,7 @@ struct BattlePokemon {
     int confusionTime = 0;
     bool flinch = false;   // volatil flinch (se limpia al final del turno y al cambiar)
     int timesAttacked = 0; // veces que le han acertado ataques (Rage Fist: 50 + 50 x veces, tope 350); no se reinicia al cambiar (como Showdown 0.11.11)
+    std::string abilityId; // id de habilidad en minusculas ("hugepower", "levitate"...); vacio = sin habilidad
     // Estado de turno (como Showdown):
     bool newlySwitched = false;    // ha entrado al campo este turno (Bolt Beak, Fishious Rend, Payback)
     bool hurtThisTurn = false;     // ha recibido dano este turno (Assurance)
@@ -168,12 +170,13 @@ private:
     bool IsValidMoveChoice(int side, int moveIndex) const;
     bool IsValidSwitchChoice(int side, int teamIndex) const;
     bool IsValidChoice(int side, const Choice& c) const;
-    void SwitchIn(int side, int teamIndex);
+    void SwitchIn(int side, int teamIndex, bool runEntryAbility = true);
     void ResolveAction(int side, int moveIndex);
     bool ApplyStatus(int targetSide, Status st);
     bool ApplyBoosts(int targetSide, const std::map<std::string, int>& boosts, const std::string& moveId, int sourceSide);
     bool ApplyVolatileConfusion(int targetSide);
     void ApplyEndOfTurn();
+    void ApplyIntimidate(int side);
     void CheckWinner();
 
     const CcData& data;
