@@ -17,7 +17,7 @@
   - Efectos (requieren `IsGrounded` = sin tipo Volador y sin Levitate):
     - Eléctrico: inmunidad a `slp` de grounded (sin tirada de duración de sueño); movimientos Eléctricos de atacante grounded ×5325/4096 (1.3).
     - Herboso: cura `floor(maxPS/16)`, mínimo 1, al final del turno (onResidual 5,2, antes de Hidratación/Mudar 5,3 y Restos 5,4; también en el último turno porque el terreno caduca en 27,7); movimientos Planta de atacante grounded ×1.3; Earthquake/Bulldoze/Magnitude a la mitad si el defensor está grounded (prioridad 6 en `BasePower`); Magnitude implementa su tirada `Random(100)` (10/30/50/70/90/110/150 BP) en `onModifyMove`.
-    - Psíquico: grounded inmune a movimientos de prioridad > 0 de rivales (onTryHit prioridad 4, antes de tipo/precisión; sin tiradas; no aplica a objetivos `self`/aliados; sí cuenta como fallido para Stomping Tantrum — `moveThisTurnResult` queda null); movimientos Psíquicos de atacante grounded ×1.3.
+    - Psíquico: grounded inmune a movimientos de prioridad > 0 de rivales (onTryHit prioridad 4, antes de tipo/precisión; sin tiradas; no aplica a objetivos `self`/aliados; sí cuenta como fallido para Stomping Tantrum — el `null` de `onTryHit` se convierte en `false` en `hitStepTryHitEvent` porque `NOT_FAIL` es `""`, así que `moveThisTurnResult` queda `false`); movimientos Psíquicos de atacante grounded ×1.3.
     - Niebla: grounded no reciben estados primarios ni confusión (sin tiradas de duración); Dragón contra objetivo grounded ×0.5.
   - Movimientos que dependen del terreno: Rising Voltage ×2 BP si terreno eléctrico y objetivo grounded; Expanding Force ×1.5 (onBasePower) si terreno psíquico y usuario grounded (en singles `allAdjacentFoes` no cambia nada); Misty Explosion ×1.5 en niebla; Grassy Glide prioridad +1 en herboso con usuario grounded; Terrain Pulse ×2 BP y tipo según terreno si usuario grounded (Eléctrico/Planta/Psíquico/Hada); Steel Roller falla sin terreno (onTry antes de precisión, sin tiradas), con terreno 130 BP y limpia el terreno tras golpear (onHit; también si debilita; no si inmune/falla); Psyblade ×1.5 en terreno eléctrico (sin exigir grounded); Earthquake/Bulldoze/Magnitude ×0.5 en herboso contra defensor grounded.
   - Objetos: Terrain Extender (8 turnos en movimientos y habilidades), Electric/Grassy Seed (Def +1), Psychic/Misty Seed (SpD +1): se activan al entrar si el terreno coincide (onStart prioridad -1, tras trampas y habilidades de entrada) y al cambiar el terreno con el Pokémon activo (TerrainChange: activos por velocidad; sin requisito de grounded — también un Volador consume semilla); se consumen aunque la etapa ya esté al máximo (+6) y el boost no cambie.
@@ -33,7 +33,7 @@
 
 ## Review Focus
 
-- Orden exacto de `BasePower` de Showdown (Technician 30 → Tough Claws/Sand Force 21 → terreno 6 → `onBasePower` del movimiento 0 → Dry Skin 0) y de `ModifyDamage` (habilidad/objeto del Pokémon antes que pantallas; crítico ignora pantallas; no apila Reflect/Aurora Veil).
+- Orden exacto de `BasePower` de Showdown (Technician 30 → Tough Claws/Sand Force 21 → Dry Skin 17 → terreno 6 → `onBasePower` del movimiento 0) y de `ModifyDamage` (habilidad/objeto del Pokémon antes que pantallas; crítico ignora pantallas; no apila Reflect/Aurora Veil).
 - Residuales: clima 1 (descuenta y tick) → Grassy 5,2 (mín 1, solo grounded, antes de Shed Skin/Hydration 5,3 y Restos 5,4) → psn/tox 9 → brn 10 → pantallas 26 (1/2/10) → terreno 27,7 (sin tick) → Baya Zidra.
 - Semillas: activación por `TerrainChange` (todos los activos por velocidad, también al ponerlo el propio portador) y por entrada (prioridad -1 tras trampas y habilidad; sin grounded; se consumen a +6).
 - Defog: quitar pantallas no da éxito; limpiar terreno no da éxito y ocurre aunque falle; solo quita pantallas del rival.
@@ -52,7 +52,7 @@
 - **Decisiones verificadas en fuente/sonda:**
   - Las semillas NO exigen grounded en Showdown 0.11.11 (`onStart`/`onTerrainChange` sin `isGrounded`): Pidgeot volador consume Electric Seed; se consumen aunque la etapa esté a +6.
   - Defog no cuenta como éxito quitar pantallas ni limpiar terreno (solo evasión o trampas); el terreno se limpia aunque el movimiento acabe fallando (sonda `defog_fail_cases`: Stomping 155/75).
-  - El bloqueo de Psychic Terrain deja `moveThisTurnResult = null`, pero Stomping Tantrum dobla igual (probado: 175→113); en el motor se marca fallo (`turnMoveResult = 2`).
+  - El bloqueo de Psychic Terrain deja `moveThisTurnResult = false` en Showdown 0.11.11 (`Battle.NOT_FAIL` es `""` y el `null` de `onTryHit` se convierte en `false` en `hitStepTryHitEvent`), por eso Stomping Tantrum dobla (probado: 175→113); en el motor se marca fallo (`turnMoveResult = 2`).
   - Brick Break/Psychic Fangs/Raging Bull rompen pantallas solo tras superar precisión e inmunidades y antes del daño (crit incluido); Defog solo quita pantallas del lado rival.
   - Un crítico ignora Reflect/Light Screen/Aurora Veil; Reflect+AV coexisten sin apilar; el crítico tampoco apila.
   - Chilly Reception con banca tiene éxito aunque la nieve ya esté activa y pausa el turno; sin banca no pide cambio y falla si la nieve ya estaba activa (Stomping dobla); Icy Rock da 8 turnos y Snow Warning al entrar con la misma nieve no reinicia.

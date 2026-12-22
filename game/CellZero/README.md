@@ -65,7 +65,7 @@ en el otro monitor, usar el script o moverla cuando ya esté colocada.
 daño y combates individuales con equipos y cambios; RNG inyectable y eventos).
 
 ```powershell
-# Compilar y pasar los tests (84 tests, 1.631 comprobaciones; usa MSVC via vcvars64)
+# Compilar y pasar los tests (90 tests, 4.889 comprobaciones; usa MSVC via vcvars64)
 .\game\tools\core_tests\build.ps1
 
 # Sonda de paridad con Showdown real (RNG guionizado): saca los números dorados
@@ -233,7 +233,7 @@ node game\tools\parity\probe.cjs
     `grassy`, `psychic`, `misty`) y `SideLayers(side, "reflect"|"lightscreen"|"auroraveil")` (1/0; también
     `SideConditionTurnsLeft`). `CalcDamage` recibe `FieldMods{terrain, reflect, lightScreen, auroraVeil}`
     (por defecto vacío): los modificadores de potencia de terreno van en `BasePower` en el orden de Showdown
-    (Technician → Tough Claws/Sand Force → terreno → `onBasePower` del movimiento → Dry Skin) y las pantallas
+    (Technician → Tough Claws/Sand Force → Dry Skin → terreno → `onBasePower` del movimiento) y las pantallas
     al final de `ModifyDamage` (después de habilidad/objeto; el crítico las ignora; Aurora Veil no apila con
     Reflect/Light Screen). Terreno: movimientos Electric/Grassy/Psychic/Misty Terrain y habilidades Electric/
     Grassy/Psychic/Misty Surge al entrar (también en `Start`, cambios y reemplazos, en orden de velocidad;

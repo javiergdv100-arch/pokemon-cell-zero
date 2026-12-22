@@ -6894,6 +6894,90 @@ TEST(m1j_chilly_reception) {
     }
 }
 
+// Regresiones de la revisión fresca M1j
+TEST(m1j_review_regressions) {
+    CcData& d = D();
+    // 1) Con pivote pendiente SOLO vale ChooseSwitch valido: ChooseMove (activo, u otra ranura) no es indice de equipo.
+    {
+        ScriptedRng rng({});
+        Battle b(d, std::vector<BattlePokemon>{MonAb("blastoise", 50, "", {"chillyreception", "splash", "tackle", "skullbash"}), MonAb("pikachu", 50, "", {"splash"})},
+                 std::vector<BattlePokemon>{MonAb("snorlax", 50, "", {"splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.NeedsPivotSwitch(0));
+        b.ChooseMove(0, 0); // movimiento, no cambio
+        CHECK(!b.BothChosen());
+        b.ChooseMove(0, 3); // ranura valida como movimiento pero indice 3 fuera del equipo de 2
+        CHECK(!b.BothChosen());
+        b.Step(); // no debe hacer nada ni corromper el estado
+        CHECK(b.Get(0).speciesId == "blastoise" && b.Get(0).hp == 154 && b.NeedsPivotSwitch(0));
+        b.ChooseSwitch(0, 0); // mismo activo: invalido
+        CHECK(!b.BothChosen());
+        b.ChooseSwitch(0, 1);
+        CHECK(b.BothChosen());
+        b.Step();
+        CHECK(b.Get(0).speciesId == "pikachu" && b.TurnCount() == 1);
+        CHECK(rng.Empty());
+    }
+    // 2) Pivote cuyo entrante muere por trampas: el movimiento rival pendiente se resuelve sin objetivo
+    // (MoveUsed + Failed "notarget", gasta PP y cuenta como fallido: Stomping Tantrum del turno siguiente dobla).
+    {
+        ScriptedRng rng({0, 23, 15});
+        Battle b(d, std::vector<BattlePokemon>{MonAb("blissey", 50, "", {"chillyreception", "splash"}), MonAb("pikachu", 50, "", {"splash"}),
+                                               MonAb("mew", 50, "", {"splash"})},
+                 std::vector<BattlePokemon>{MonAb("snorlax", 50, "", {"stealthrock", "spikes", "stompingtantrum", "splash"})}, rng);
+        b.Start();
+        // T1 SR; T2-T4 Spikes x3 (Blissey 55 > Snorlax 50: Blissey usa Splash y Snorlax pone trampas)
+        b.ChooseMove(0, 1);
+        b.ChooseMove(1, 0);
+        b.Step();
+        for (int t = 0; t < 3; ++t) {
+            b.ChooseMove(0, 1);
+            b.ChooseMove(1, 1);
+            b.Step();
+        }
+        CHECK(b.SideLayers(0, "stealthrock") == 1 && b.SideLayers(0, "spikes") == 3);
+        // T5/T7 entran Pikachu (110 - 13 - 27 = 70 -> 30); T6/T8 vuelve Blissey (330 - 41 - 82 = 207 -> 84)
+        for (int round = 0; round < 2; ++round) {
+            b.ChooseSwitch(0, 1);
+            b.ChooseMove(1, 3);
+            b.Step();
+            CHECK(b.Get(0).speciesId == "pikachu" && b.Get(0).hp == (round == 0 ? 70 : 30));
+            b.ChooseSwitch(0, 0);
+            b.ChooseMove(1, 3);
+            b.Step();
+            CHECK(b.Get(0).speciesId == "blissey" && b.Get(0).hp == (round == 0 ? 207 : 84));
+        }
+        // T9: Chilly Reception (pausa) y Snorlax elige Stomping Tantrum; al entrar Pikachu cae (30 - 40)
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 2);
+        b.Step();
+        CHECK(b.NeedsPivotSwitch(0) && b.Get(1).pp[2] == 10);
+        b.ChooseSwitch(0, 1);
+        b.Step();
+        CHECK(b.Get(0).speciesId == "pikachu" && b.Get(0).hp == 0 && b.Get(0).fainted);
+        CHECK(b.Get(1).pp[2] == 9); // el movimiento pendiente gasta PP
+        const Event* fail = b.FindEvent(EventType::Failed);
+        CHECK(fail != nullptr && fail->text == "notarget" && fail->side == 1);
+        CHECK(b.TurnCount() == 9 && b.NeedsReplacement(0));
+        // T10: entra Mew (175 - 21 - 43 = 111)
+        b.ChooseSwitch(0, 2);
+        b.Step();
+        CHECK(b.Get(0).speciesId == "mew" && b.Get(0).hp == 111);
+        // T11: Stomping Tantrum dobla (150 BP, Ground sin STAB -> 62) por el fallo del turno anterior: Mew 111 -> 49
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 2);
+        b.Step();
+        CHECK(b.Get(0).hp == 49 && b.Get(1).pp[2] == 8);
+        CHECK(rng.Empty());
+    }
+    // 3) selfSwitch con valores de cadena ("copyvolatile"/"shedtail") se carga como true
+    CHECK(d.Move("batonpass").selfSwitch == true && d.Move("shedtail").selfSwitch == true);
+    CHECK(d.Move("chillyreception").selfSwitch == true && d.Move("splash").selfSwitch == false);
+}
+
 int main(int argc, char** argv) {
     if (argc < 2) {
         std::printf("Uso: CellZeroCoreTests <ruta a game/CellZero/Data>\n");

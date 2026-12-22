@@ -295,12 +295,13 @@ int CalcDamage(const CcData& data, const BattlePokemon& attacker, const BattlePo
     const long long level = attacker.level;
     int bp = basePower >= 0 ? basePower : move.basePower;
     // Potencia en orden de Showdown (BasePower: orden, prioridad desc, velocidad desc):
-    // Technician (30) -> Tough Claws/Sand Force (21) -> terreno (6) -> onBasePower del movimiento (0) -> Dry Skin (0).
+    // Technician (30) -> Tough Claws/Sand Force (21) -> Dry Skin (17) -> terreno (6) -> onBasePower del movimiento (0).
     int bpMod = 4096;
     if (attacker.abilityId == "technician" && bp <= 60) bpMod = ChainMod(bpMod, 6144);
     if (attacker.abilityId == "toughclaws" && move.contact) bpMod = ChainMod(bpMod, 5325);
     if (attacker.abilityId == "sandforce" && weather == Weather::Sand &&
         (move.type == "rock" || move.type == "ground" || move.type == "steel")) bpMod = ChainMod(bpMod, 5325);
+    if (defender.abilityId == "dryskin" && move.type == "fire") bpMod = ChainMod(bpMod, 5120);
     // Terreno (onBasePowerPriority 6).
     if (field.terrain == Terrain::Electric) {
         if (move.type == "electric" && attGrounded) bpMod = ChainMod(bpMod, 5325);
@@ -318,7 +319,6 @@ int CalcDamage(const CcData& data, const BattlePokemon& attacker, const BattlePo
         (move.id == "psyblade" && field.terrain == Terrain::Electric)) {
         bpMod = ChainMod(bpMod, 6144);
     }
-    if (defender.abilityId == "dryskin" && move.type == "fire") bpMod = ChainMod(bpMod, 5120);
     if (bpMod != 4096) bp = ModifyDamage(bp, bpMod);
     long long base = ((2 * level / 5 + 2) * bp * A) / D;
     base = base / 50 + 2;
@@ -756,7 +756,12 @@ bool Battle::HasChosen(int side) const {
 
 bool Battle::BothChosen() const {
     if (winner >= 0) return false;
-    if (pivotPending) return IsValidChoice(pivotSide, chosen[pivotSide]);
+    if (pivotPending) {
+        // Mientras hay un pivote pendiente SOLO vale un cambio (ChooseSwitch) valido del bando que pivota;
+        // un ChooseMove no es un indice de equipo (evita reintroducir al mismo activo o salirse del vector).
+        return pivotSide >= 0 && pivotSide <= 1 && chosen[pivotSide].kind == ChoiceKind::Switch &&
+               IsValidSwitchChoice(pivotSide, chosen[pivotSide].index);
+    }
     const bool anyNeed = NeedsReplacement(0) || NeedsReplacement(1);
     if (anyNeed) {
         // En un paso de reemplazo solo eligen los bandos que deben reemplazar.
@@ -1384,10 +1389,29 @@ void Battle::ResolveAction(int side, int idx) {
     MoveData mv = data.Move(att.moveIds[idx]); // copia: Terrain Pulse / Raging Bull pueden cambiar el tipo
     const int foe = 1 - side;
     BattlePokemon& def = team[foe][active[foe]];
-    if (def.fainted) return;
     actionSelfSwitch = false;
     // Se intenta un movimiento: hasta que acierte/obre efecto cuenta como fallo (moveThisTurnResult = false).
     turnMoveResult[side] = 2;
+    if (def.fainted) {
+        // Sin objetivo (el rival cayo antes de este movimiento: retroceso/Vidasfera/confusion/autodestruccion o
+        // trampas al entrar por un pivote). Showdown anuncia el movimiento, gasta PP y falla: cuenta como fallido
+        // para Stomping Tantrum/Temper Flare (sonda del pivote con el que entra muerto por SR+Spikes).
+        if (att.pp[idx] > 0) att.pp[idx]--;
+        Event u;
+        u.type = EventType::MoveUsed;
+        u.side = side;
+        u.otherSide = foe;
+        u.moveId = mv.id;
+        Emit(u);
+        Event f;
+        f.type = EventType::Failed;
+        f.side = side;
+        f.otherSide = foe;
+        f.moveId = mv.id;
+        f.text = "notarget";
+        Emit(f);
+        return;
+    }
     auto emitCured = [&](int who, Status st, const std::string& moveId) {
         Event e;
         e.type = EventType::StatusCured;
@@ -2426,6 +2450,7 @@ void Battle::Step() {
     // movimientos rivales pendientes y se cierra el turno. No gasta tiradas de mas ni cuenta un turno extra. ---
     if (pivotPending) {
         const int ps = pivotSide;
+        if (ps < 0 || ps > 1 || chosen[ps].kind != ChoiceKind::Switch || !IsValidSwitchChoice(ps, chosen[ps].index)) return;
         const int to = chosen[pivotSide].index;
         chosen[0] = Choice{};
         chosen[1] = Choice{};
