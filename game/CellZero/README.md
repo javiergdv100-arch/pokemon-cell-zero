@@ -58,14 +58,14 @@ en el otro monitor, usar el script o moverla cuando ya esté colocada.
 - `../../game/tools/launch_test_arena.ps1` — lanzador de la arena (opcionalmente en el monitor 2 o
   con captura).
 
-## CellZeroCore (M1a–M1i — C++ puro, sin Unreal)
+## CellZeroCore (M1a–M1j — C++ puro, sin Unreal)
 
 `game/CellZero/Source/CellZeroCore/` es el núcleo de reglas en C++20 estándar (sin headers de UE):
 `CcJson` (parser JSON mínimo), `CcData` (carga `Data/*.json`), `CcBattle` (estadísticas Gen 9, tipos,
 daño y combates individuales con equipos y cambios; RNG inyectable y eventos).
 
 ```powershell
-# Compilar y pasar los tests (78 tests, 1.311 comprobaciones; usa MSVC via vcvars64)
+# Compilar y pasar los tests (84 tests, 1.631 comprobaciones; usa MSVC via vcvars64)
 .\game\tools\core_tests\build.ps1
 
 # Sonda de paridad con Showdown real (RNG guionizado): saca los números dorados
@@ -226,9 +226,54 @@ node game\tools\parity\probe.cjs
     no entre daños: al final del lote de trampas + habilidad de entrada, tras el evento de clima
     completo y al terminar el residual (si el Pokémon cae durante el lote, no come baya). En reemplazos
     simultáneos el orden de trampas/habilidades es por la velocidad de los que entran antes de las
-    trampas (Sticky Web no cambia el orden) y por cada uno van sus trampas antes que su habilidad. Las
-    pantallas y demás `sideCondition` (Reflect, Light Screen, Tailwind, Safeguard…) siguen siendo no-op
-    con éxito; Chilly Reception pone nieve pero no cambia de Pokémon.
+    trampas (Sticky Web no cambia el orden) y por cada uno van sus trampas antes que su habilidad. (Las
+    pantallas y Chilly Reception quedan cubiertas en M1j; Tailwind, Safeguard, Mist… siguen siendo no-op
+    con éxito.)
+  - **terreno, pantallas y Chilly Reception (M1j):** `CurrentTerrain()` / `TerrainTurnsLeft()` (`electric`,
+    `grassy`, `psychic`, `misty`) y `SideLayers(side, "reflect"|"lightscreen"|"auroraveil")` (1/0; también
+    `SideConditionTurnsLeft`). `CalcDamage` recibe `FieldMods{terrain, reflect, lightScreen, auroraVeil}`
+    (por defecto vacío): los modificadores de potencia de terreno van en `BasePower` en el orden de Showdown
+    (Technician → Tough Claws/Sand Force → terreno → `onBasePower` del movimiento → Dry Skin) y las pantallas
+    al final de `ModifyDamage` (después de habilidad/objeto; el crítico las ignora; Aurora Veil no apila con
+    Reflect/Light Screen). Terreno: movimientos Electric/Grassy/Psychic/Misty Terrain y habilidades Electric/
+    Grassy/Psychic/Misty Surge al entrar (también en `Start`, cambios y reemplazos, en orden de velocidad;
+    el lento sustituye): duran 5 turnos (8 con Terrain Extender del setter, también con habilidad), repetir
+    el mismo falla (sin RNG, cuenta como fallido) y otro lo sustituye reiniciando duración; una habilidad
+    Surge con el mismo terreno activo no lo reinicia. Se descuenta en el residual orden 27,7 (termina sin
+    tick). Efectos (requieren `IsGrounded`: sin tipo Volador ni Levitate): Eléctrico impide dormir a grounded
+    (sin tirada de duración) y sube ×1,3 los movimientos Eléctricos de atacante grounded; Herboso cura
+    `floor(maxPS/16)` mínimo 1 en residual 5,2 (antes de Mudar/Hidratación 5,3 y Restos 5,4, también el último
+    turno), sube ×1,3 los movimientos Planta de atacante grounded y baja a la mitad Earthquake/Bulldoze/
+    Magnitude si el defensor está grounded; Psíquico hace inmunes a los grounded frente a movimientos de
+    prioridad > 0 de rivales (antes de habilidades de inmunidad/tipo/precisión, sin tiradas; no aplica a
+    `self`/aliados; cuenta como fallo para Stomping Tantrum) y sube ×1,3 los Psíquicos de atacante grounded;
+    Niebla impide estados primarios y confusión a grounded (sin tiradas de duración) y baja Dragón ×0,5
+    contra objetivos grounded. Movimientos: Rising Voltage ×2 BP si el objetivo está grounded y hay terreno
+    eléctrico; Expanding Force ×1,5 con usuario grounded en psíquico; Misty Explosion ×1,5 en niebla (el
+    `selfdestruct: always` que debilita al usuario no se modela); Grassy Glide +1 de prioridad en herboso con
+    usuario grounded; Terrain Pulse ×2 BP y cambia de tipo (Eléctrico/Planta/Psíquico/Hada) si el usuario
+    está grounded; Steel Roller falla sin terreno (antes de precisión, sin tiradas; Stomping Tantrum siguiente
+    dobla), con terreno 130 BP y limpia el terreno tras golpear (también si debilita; no si es inmune);
+    Psyblade ×1,5 en terreno eléctrico (sin exigir grounded); Raging Bull cambia de tipo en Tauros de Paldea
+    (Lucha/Fuego/Agua); Magnitude se calcula con su `Random(100)` antes de precisión (10/30/50/70/90/110/150
+    BP) y sufre el ×0,5 de Grassy. Objetos: Terrain Extender (8 turnos) y Electric/Grassy Seed (Def +1),
+    Psychic/Misty Seed (SpD +1), que se activan al entrar si el terreno coincide (prioridad −1, tras trampas
+    y habilidad de entrada) y al cambiar el terreno con el Pokémon activo (TerrainChange, activos por
+    velocidad); como en Showdown 0.11.11 NO exigen grounded (un volador consume semilla) y se consumen
+    aunque la etapa ya esté a +6. Pantallas por lado: Reflect (físico ×0,5), Light Screen (especial ×0,5) y
+    Aurora Veil (ambos; falla sin nieve ni granizo activos), duran 5 turnos (8 con Light Clay del usuario),
+    repetir la misma falla, se descuentan en el residual orden 26 (Reflect 1, Light Screen 2, Aurora Veil 10;
+    el turno en que se ponen cuenta) y el crítico las ignora. Defog quita pantallas solo del lado rival (no
+    las propias; no da éxito por sí solo), trampas de ambos lados (sí da éxito) y limpia el terreno (aunque
+    el movimiento falle; no da éxito por sí solo). Brick Break, Psychic Fangs y Raging Bull (`breaksScreens`)
+    rompen Reflect/Light Screen/Aurora Veil del lado objetivo tras acierto e inmunidades, antes del daño (si
+    fallan precisión o el objetivo es inmune, no rompen). Chilly Reception pone nieve (5/8 con Icy Rock) y
+    autoconmuta: con banca el movimiento tiene éxito aunque la nieve ya estuviera activa, el turno se pausa
+    (`NeedsPivotSwitch(side)`, solo ese bando elige con `ChooseSwitch`; `BothChosen` solo valida ese cambio),
+    y el siguiente `Step()` introduce al nuevo activo (trampas, habilidad, semilla, Update), resuelve los
+    movimientos rivales pendientes y cierra el turno (residual incluido, sin gastar tiradas de más ni contar
+    otro turno); sin banca no pide cambio y falla si la nieve ya estaba activa (Stomping Tantrum siguiente
+    dobla).
 - **Paridad:** los números de daño/turno de los tests salen de `probe.cjs` ejecutando Showdown
   `0.11.11` real con cola de tiradas guionizada (p. ej. Pikachu L50 Trueno→Blastoise L50: 60 con roll
   15, 72 con roll 0, 90 crítico; Surf→Pikachu 76/91; Tackle de Snorlax quemado 15 vs 31; Mew Aerial
@@ -304,25 +349,72 @@ node game\tools\parity\probe.cjs
   con Baya Zidra y SR (80) + Spikes 3 (40) entra y cae sin comer baya (0/160 fnt), con solo SR queda en 70 y
   la consume; reemplazo simultáneo con Sticky Web en p1: Rhydon (Drizzle, Vel 60→40) entra antes que Snorlax
   (Drought, 50): Web → lluvia → sol (gana sol); nivel 1 con arena: Mew 13→12→9 en 4 ticks y Snorlax 14→13→10;
-  Rain Dish con maxPS 14 cura 1 (12→13)).
-- **Aún fuera (M1j+):** terreno, pantallas (Reflect, Light Screen, Aurora Veil, Tailwind…), Chilly Reception,
+  Rain Dish con maxPS 14 cura 1 (12→13)). Terreno, pantallas y Chilly Reception (M1j): Electric Terrain
+  repetido falla y Stomping Tantrum dobla (235→155); EV T1 dura hasta T5, Grassy T3 sustituye y termina T7;
+  Grassy Surge + Terrain Extender del lento gana a Electric Surge y dura 8 turnos (termina T8); Electric Surge
+  con EV activo no reinicia (termina T5); Terrain Extender en el movimiento dura 8 (termina T8); Spore
+  bloqueado por EV a Snorlax sin Random(2,5) y permitido a Pidgeot (duerme 2 con raw 0), Thunderbolt con
+  boost 235→194; Misty Terrain bloquea Toxic/Confuse Ray (solo tirada de precisión), Dragon Pulse 235→219 a
+  grounded; Pidgeot (volador) recibe tox (149) y Dragon Pulse normal (106→88); Psychic Surge al inicio:
+  Fake Out/Quick Attack bloqueados sin tiradas y Stomping Tantrum siguiente dobla (175→113), Pidgeot (volador)
+  bloqueado contra Mew grounded y Quick Attack de Mew sí golpea a Pidgeot (158→138), Psychic 235→174 y el
+  terreno termina en T5; Grassy: EQ 235→181, cura +14 (Grassy) y +14 (Restos) = 209, Energy Ball 209→168
+  +14+14=196, en el último turno (T5) 196→155 +14+14=183 y `fieldend`, T6 183→151 +14=165; nivel 1 con
+  maxPS 14: Tackle 14→12 y cura +1→13; Pidgeot (volador) no recibe cura (158→138); semillas: Mew y Snorlax
+  consumen Electric/Grassy Seed al poner el terreno (Def +1) y Pidgeot volador consume Electric Seed al
+  ponerse Electric Terrain (Def +1); Raichu (Surge) y Pidgeot @Electric Seed cambian: terreno → SR
+  158→119 → semilla Def +1; Snorlax a Def +6 consume igualmente la semilla; Rising Voltage 25 sin terreno
+  (235→210), 63 con EV vs grounded (210→147) y 92 vs Pidgeot volador (158→66); Expanding Force 193→111 en
+  Psychic Terrain; Terrain Pulse 217 sin terreno, 172 en EV, 155 en Grassy (tras cura), 168 en Psychic
+  (235→168) y 133 en Misty (168→133); Pidgeot volador con Terrain Pulse no dobla ni cambia tipo (Mew 153) y
+  con Thunderbolt no recibe ×1,3 (Mew 149); Misty Explosion 183 en niebla y 200 sin terreno (en Showdown el
+  usuario cae por `selfdestruct: always`; el motor aún no lo modela); Grassy Glide sin terreno va después de
+  Blastoise (Snorlax 216, Blastoise 108), con Grassy va antes (Snorlax 225, Blastoise 66), Pidgey volador no
+  gana prioridad; Steel Roller falla sin terreno sin RNG (Stomping 155), con Grassy golpea 169→100 y limpia
+  (sin cura), Grassy en T5 cura a 114 y contra Shedinja (Wonder Guard) es inmune y conserva el terreno;
+  Steel Roller debilita a Blastoise L5 y limpia (gana p1); Psyblade 158→133 en EV y Pidgeot volador también
+  recibe boost (133→114); Magnitude raw 0 → 10 BP (235→229), raw 99 → 150 BP a la mitad en Grassy (235→209)
+  y Bulldoze 60 BP a la mitad con Vel −1 (209→206). Pantallas: Reflect reduce Tackle 25→12 y repetir falla,
+  Light Screen reduce Hyper Voice 37→18; Mew 163/151/133/115/103/78/53/28, Reflect termina en T5 y Light
+  Screen en T7; crítico ignora Reflect (163→124); Aurora Veil falla sin clima/hail (sin RNG), en nieve
+  reduce Hyper Voice 18 y Tackle 12, repetir falla, Brick Break la rompe antes del daño (120→105) y funciona
+  en granizo (hail); Reflect + Aurora Veil coexisten sin apilar (Tackle 12, Hyper Voice 18) y Brick Break
+  rompe ambas (Mew 130); con Light Clay Reflect/Light Screen/Aurora Veil (T2/T3/T4) duran 8 turnos (terminan
+  T9/T10/T11); Brick Break (175→160) y Psychic Fangs (160→143) rompen ambas pantallas antes del daño; Brick
+  Break que falla con evasión +1 (raw 99) o contra Gengar (inmune) no rompe Reflex; Raging Bull de
+  Tauros-Paldea-Combat (Lucha) rompe ambas y hace 55 (154→99); Defog quita pantallas y trampas del rival y
+  limpia el terreno (propia Reflect intacta); Defog a evasión −6 que solo quita Reflect o solo limpia
+  terreno falla (Stomping siguiente 155 y 75) pero limpia pantalla/terreno igualmente. Chilly Reception:
+  Blastoise más rápido pausa el turno y Pikachu entra y recibe Tackle (110→59); Rhydon (60) pega antes a
+  Slowbro (152) y luego Chilly pausa, Pikachu entra (110); con SR Pikachu entra 110→97 y Tackle lo deja a
+  46; Icy Rock da 8 turnos y Snow Warning al entrar con la misma nieve no reinicia (termina T8); con nieve
+  ya activa y banca autoconmuta igual; sin banca pone nieve y no pide cambio (Stomping 201), y con nieve ya
+  activa falla (Stomping siguiente 133)). 48 escenarios `m1j_*` en total (316 en la sonda).
+- **Aún fuera (M1k+):** resto de movimientos con autoconmutación (U-turn, Volt Switch, Flip Turn, Baton Pass,
+  Parting Shot, Shed Tail, Teleport, Revival Blessing) y `selfdestruct: "always"` de Misty Explosion/Explosion/
+  Self-Destruct (el usuario no cae), resto de `sideCondition` (Tailwind, Safeguard, Mist, Quick/Wide Guard…),
   resto de objetos (Globo Helio, Utility Umbrella, cintas/pañuelos de tipo, bayas de stats, hierbas, etc.)
   y de habilidades (Flash Fire, contacto como Static/Flame Body/Rough Skin, Clear Body, Contrary, Unaware,
-  Mold Breaker, Cloud Nine/Air Lock, Overcoat, Protosynthesis/Quark Drive, Sand Spit…),
+  Mold Breaker, Cloud Nine/Air Lock, Overcoat, Protosynthesis/Quark Drive, Surge Surfer, Sand Spit…),
   Mega/Tera/Z/Dinamax, crítico que ignora boosts, STAB Tera, **dobles y triples**, y el envoltorio
   Unreal (módulo `CellZeroCore` + tests de automatización). En v0 aún no se calculan: callbacks
   multi-turno o de campo (Fury Cutter, Rollout,
   Ice Ball, Echoed Voice, Spit Up, Pursuit, Beat Up; Round usa 60 BP fijo en individuales porque solo
-  dobla si otro Round lo llama en el mismo turno; Weather Ball/Terrain Pulse usan 50 BP fijo, Rising
-  Voltage 70 fijo, Terablast 80 fijo); los 22 movimientos dañinos con `basePower: 0` listados
-  arriba; efectos `onHit`/`onTry` no implementados (salvo curar/despertar de Smelling Salts/Wake-Up
-  Slap; p. ej. Clangorous Soul no pierde PS, Dream Eater no exige rival dormido), efectos de
-  secundarios con `volatileStatus` distinto de confusión/flinch (Protección, Sustituto, Trampa…),
-  `secondaries[]` con `onHit` propio, otros `onBasePower`/condiciones no listados, modificadores de
-  peso por habilidad/objeto, ni el reinicio de etapa de tóxico al salir está validado contra Showdown;
-  drenaje y retroceso no se aplican si el golpe decide el combate (regla del plan M1c; Showdown sí
-  los aplica). En clima, Cloud Nine/Air Lock no suprimen el clima y el desempate de velocidad entre
-  dos habilidades de clima o residuales no consume RNG (Showdown baraja con `PRNG.shuffle`).
+  dobla si otro Round lo llama en el mismo turno; Weather Ball usa 50 BP fijo, Terablast 80 fijo); los 21
+  movimientos dañinos con `basePower: 0` sin soporte (Beat Up, Spit Up, OHKO, Counter/Mirror Coat, Endeavor,
+  Super Fang…; Magnitude ya se calcula); efectos `onHit`/`onTry` no implementados (salvo curar/despertar de
+  Smelling Salts/Wake-Up Slap, Steel Roller/Aurora Veil y la rotura de pantallas; p. ej. Clangorous Soul no
+  pierde PS, Dream Eater no exige rival dormido), efectos de secundarios con `volatileStatus` distinto de
+  confusión/flinch (Protección, Sustituto, Trampa…), `secondaries[]` con `onHit` propio, otros
+  `onBasePower`/condiciones no listados, modificadores de peso por habilidad/objeto, ni el reinicio de etapa
+  de tóxico al salir está validado contra Showdown; drenaje y retroceso no se aplican si el golpe decide el
+  combate (regla del plan M1c; Showdown sí los aplica). En clima/terreno, Cloud Nine/Air Lock no suprimen el
+  clima y el desempate de velocidad entre habilidades de clima, semillas o residuales no consume RNG
+  (Showdown baraja con `PRNG.shuffle`; en particular, con dos pantallas activas en el mismo lado Showdown
+  baraja los handlers de `ModifyDamage`, algo que el motor no hace: las sondas evitan consumidores de RNG
+  posteriores en ese caso). El orden de residuales mantiene el agrupado por suborden de M1i (Mudar/Hidratación,
+  Restos) en vez de ordenar por velocidad primero; los números coinciden en lo probado. El PS de Shedinja no
+  se fija a 1 (limitación previa del cálculo de stats).
 - `game/tools/core_tests/.gitignore` ignora `bin/`; `game/tools/parity/.gitignore` ignora `.cache/`
   (la sonda instala `pokemon-showdown@0.11.11` ahí si no se le pasa `SD_CACHE`).
 
@@ -338,8 +430,10 @@ node game/tools/build_data/check_data.mjs
 
 - 19 tipos (tabla de daño ya convertida a multiplicadores), **1.416 especies** (sin CAP/Custom;
   `nfe: true` en las 489 que pueden evolucionar, para Mineral Evolución),
-  **951 movimientos** (con `sideCondition` en las 15 trampas/pantallas y `weather` en los 6 movimientos de
-  clima, de los que el motor modela las 4 trampas y los 5 de clima más Chilly Reception), **317 habilidades**,
+  **951 movimientos** (con `sideCondition` en las 15 trampas/pantallas, `weather` en los 6 movimientos de
+  clima, `terrain` en los 4 de terreno, `selfSwitch` en 9 y `breaksScreens` en Brick Break/Psychic Fangs/
+  Raging Bull; el motor modela las 4 trampas, las 3 pantallas, los 5 climas, los 4 terrenos y Chilly
+  Reception), **317 habilidades**,
   **25 naturalezas**, **581 objetos**, **1.152 learnsets**.
 - Nombres EN + ES en todo; `meta.json` lleva `esFallbacks`: 0 especies base sin ES, 47 formas
   compuestas (base + forma), 33 movimientos G-Max sin nombre ES en PokeAPI (se quedan en EN),
