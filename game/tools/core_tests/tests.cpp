@@ -12292,6 +12292,97 @@ TEST(m1ld_review_regressions) {
     }
 }
 
+// Regresiones de la revision fresca M1k
+TEST(m1k_review_regressions) {
+    CcData& d = D();
+    // 1) Restos bajo Dynamax curan baseMaxHp/16 (235/16 = 14): 150 -> Dynamax 300 -> 314.
+    {
+        ScriptedRng rng({});
+        Battle b(d, std::vector<BattlePokemon>{Mon("mew", 50, {"splash"})},
+                 std::vector<BattlePokemon>{MonIt("snorlax", 50, "", "leftovers", {"splash"})}, rng);
+        b.Start();
+        b.Mutable(1).hp = 150;
+        CHECK(b.SetDynamaxChoice(1));
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        CHECK(b.BothChosen());
+        b.Step();
+        CHECK(b.Get(1).dynamaxed && b.Get(1).stats[StatHp] == 470 && b.Get(1).hp == 314);
+        CHECK(rng.Empty());
+    }
+    // 2) Baya Zidra bajo Dynamax cura baseMaxHp/4 (235/4 = 58): 120 -> Dynamax 240 -> Seismic Toss 50 -> 190 -> 248.
+    {
+        ScriptedRng rng({0, 1, 15});
+        Battle b(d, std::vector<BattlePokemon>{Mon("mew", 50, {"seismictoss"})},
+                 std::vector<BattlePokemon>{MonIt("snorlax", 50, "", "sitrusberry", {"tackle", "splash"})}, rng);
+        b.Start();
+        b.Mutable(1).hp = 120;
+        CHECK(b.SetDynamaxChoice(1));
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0); // Max Strike (no Max Guard)
+        CHECK(b.BothChosen());
+        b.Step();
+        CHECK(b.Get(1).dynamaxed && b.Get(1).hp == 248 && b.Get(1).itemId.empty());
+        CHECK(rng.Empty());
+    }
+    // 3) Movimiento bloqueado por Desolate Land/Primordial Sea es NOT_FAIL (no activa Stomping Tantrum).
+    {
+        ScriptedRng rng({});
+        Battle b(d, std::vector<BattlePokemon>{MonIt("groudon", 50, "", "redorb", {"splash"})},
+                 std::vector<BattlePokemon>{Mon("snorlax", 50, {"watergun", "splash"})}, rng);
+        b.Start();
+        CHECK(b.CurrentWeather() == Weather::DesolateLand);
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        bool blocked = false;
+        for (const Event& e : b.Events()) {
+            if (e.type == EventType::Failed && e.text == "desolateland" && e.moveId == "watergun") blocked = true;
+        }
+        CHECK(blocked);
+        CHECK(!b.Get(1).lastTurnMoveFailed);
+        CHECK(rng.Empty());
+    }
+    // 4) Z mustStruggle: con todas las ranuras de estado deshabilitadas por Taunt no hay Z posible.
+    {
+        ScriptedRng rng({});
+        Battle b(d, std::vector<BattlePokemon>{MonIt("mew", 50, "", "normaliumz", {"splash", "swordsdance"})},
+                 std::vector<BattlePokemon>{Mon("snorlax", 50, {"splash"})}, rng);
+        b.Start();
+        CHECK(b.HasAnyZMove(0) && b.GetZMove(0, 0).valid);
+        b.Mutable(0).tauntTurns = 3;
+        CHECK(!b.HasAnyZMove(0) && !b.GetZMove(0, 0).valid);
+        CHECK(!b.SetZMoveChoice(0));
+        CHECK(rng.Empty());
+    }
+    // 5) En Dynamax solo se suprime Choice Scarf: Macho Brace/Iron Ball siguen aplicando a la velocidad.
+    {
+        ScriptedRng rng({});
+        Battle b(d, std::vector<BattlePokemon>{MonIt("snorlax", 50, "", "machobrace", {"splash"})},
+                 std::vector<BattlePokemon>{Mon("mew", 50, {"splash"})}, rng);
+        b.Start();
+        const int base = BoostedStat(d, b.Get(0), StatSpe);
+        const int withBrace = EffectiveSpeed(d, b.Get(0), Weather::None);
+        CHECK(withBrace < base);
+        b.Mutable(0).dynamaxed = true;
+        CHECK(EffectiveSpeed(d, b.Get(0), Weather::None) == withBrace);
+        CHECK(rng.Empty());
+    }
+    // 6) ModifyType antes de Max: Terrain Pulse en Electric Terrain elige Max Lightning.
+    {
+        ScriptedRng rng({});
+        Battle b(d, std::vector<BattlePokemon>{Mon("snorlax", 50, {"terrainpulse", "electricterrain", "splash"})},
+                 std::vector<BattlePokemon>{Mon("mew", 50, {"splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 1);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.CurrentTerrain() == Terrain::Electric);
+        CHECK(b.GetMaxMove(0, 0).valid && b.GetMaxMove(0, 0).moveId == "maxlightning");
+        CHECK(rng.Empty());
+    }
+}
+
 // ================================================================ M1k
 // Mega/Primal/Ultra, Teracristalizacion (incl. Stellar), Z-movimientos y Dynamax/Gigantamax.
 
@@ -13571,7 +13662,7 @@ TEST(m1k_dyna_duration_and_max_effects) {
         CHECK(b.Get(0).gmaxChiStrikeLayers == 3 && b.Get(1).hp == 0 && b.Get(1).fainted);
         CHECK(rng.Empty());
     }
-    // G-Max Finale (Alcremie): cura maxPS/6 (con Dynamax: 280/6 = 46) tras golpear.
+    // G-Max Finale (Alcremie): cura baseMaxHp/6 (140/6 = 23; revision M1k: sin el x2 de Dynamax) tras golpear.
     {
         ScriptedRng rng({0, 23, 15, 23, 15});
         Battle b(d, MK("alcremie", "runaway", "", {"moonblast", "splash"}),
@@ -13586,7 +13677,7 @@ TEST(m1k_dyna_duration_and_max_effects) {
         b.ChooseMove(0, 0); // Moonblast -> G-Max Finale
         b.ChooseMove(1, 1);
         b.Step();
-        CHECK(b.Get(0).stats[StatHp] == 280 && b.Get(0).hp == 260); // 214 + 46
+        CHECK(b.Get(0).stats[StatHp] == 280 && b.Get(0).hp == 237); // 214 + 23
         CHECK(rng.Empty());
     }
     // G-Max Befuddle: random(3) -> 0 slp / 1 par / 2 psn; G-Max Stun Shock: random(2) -> 0 par / 1 psn.
