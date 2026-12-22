@@ -10731,6 +10731,1717 @@ TEST(m1g2_review_regressions) {
     }
 }
 
+// ================================================================ M1k
+// Mega/Primal/Ultra, Teracristalizacion (incl. Stellar), Z-movimientos y Dynamax/Gigantamax.
+
+static BattlePokemon MK(const char* species, const char* ability, const char* item, std::vector<std::string> moves,
+                        std::array<int, 6> ev = {0, 0, 0, 0, 0, 0}, const char* tera = "") {
+    BattlePokemon p = Mon(species, 50, std::move(moves));
+    if (ability) p.abilityId = ability;
+    if (item) p.itemId = item;
+    p.ev = ev;
+    if (tera) p.teraType = tera;
+    return p;
+}
+
+static int CountEventsM1k(const Battle& b, EventType t) {
+    int n = 0;
+    for (const Event& e : b.Events()) {
+        if (e.type == t) ++n;
+    }
+    return n;
+}
+
+static std::vector<std::string> MoveUsedIdsM1k(const Battle& b) {
+    std::vector<std::string> out;
+    for (const Event& e : b.Events()) {
+        if (e.type == EventType::MoveUsed) out.push_back(e.moveId);
+    }
+    return out;
+}
+
+static bool HasEventTextM1k(const Battle& b, EventType t, const std::string& text) {
+    for (const Event& e : b.Events()) {
+        if (e.type == t && e.text == text) return true;
+    }
+    return false;
+}
+
+TEST(m1k_data_validation) {
+    CcData& d = D();
+    int megas = 0, primals = 0, gmax = 0, cannotDyn = 0, battleOnly = 0, reqItem = 0, reqMove = 0, changesFrom = 0;
+    for (const auto& kv : d.species) {
+        const SpeciesData& s = kv.second;
+        if (s.isMega) ++megas;
+        if (s.isPrimal) ++primals;
+        if (!s.canGigantamax.empty()) ++gmax;
+        if (s.cannotDynamax) ++cannotDyn;
+        if (!s.battleOnly.empty()) ++battleOnly;
+        if (!s.requiredItem.empty()) ++reqItem;
+        if (!s.requiredMove.empty()) ++reqMove;
+        if (!s.changesFrom.empty()) ++changesFrom;
+        CHECK(!s.baseSpeciesId.empty());
+    }
+    CHECK(megas == 97);
+    CHECK(primals == 2);
+    CHECK(gmax == 41);
+    CHECK(cannotDyn == 6);
+    CHECK(battleOnly == 129);
+    CHECK(reqItem == 131);
+    CHECK(reqMove == 3);
+    CHECK(changesFrom == 235);
+    const SpeciesData& zardMega = d.Species("charizardmegax");
+    CHECK(zardMega.isMega && zardMega.baseSpeciesId == "charizard" && zardMega.types.size() == 2);
+    CHECK(zardMega.abilityIds.at("0") == "toughclaws");
+    const SpeciesData& gprimal = d.Species("groudonprimal");
+    CHECK(gprimal.isPrimal && gprimal.changesFrom == "groudon" && gprimal.requiredItem == "redorb");
+    CHECK(gprimal.abilityIds.at("0") == "desolateland");
+    const SpeciesData& kprimal = d.Species("kyogreprimal");
+    CHECK(kprimal.isPrimal && kprimal.abilityIds.at("0") == "primordialsea");
+    const SpeciesData& rayMega = d.Species("rayquazamega");
+    CHECK(rayMega.isMega && rayMega.requiredMove == "dragonascent");
+    CHECK(d.Species("charizard").canGigantamax == "gmaxwildfire");
+    CHECK(d.Species("zacian").cannotDynamax && d.Species("eternatus").cannotDynamax);
+    CHECK(d.Species("terapagosterastal").battleOnly.size() == 1 && d.Species("terapagosterastal").battleOnly[0] == "terapagos");
+
+    int megaItems = 0, primalOrbs = 0, zItems = 0, zGeneric = 0, zSpecific = 0, itemUserItems = 0;
+    for (const auto& kv : d.items) {
+        const ItemData& it = kv.second;
+        if (!it.megaStone.empty()) ++megaItems;
+        if (it.isPrimalOrb) ++primalOrbs;
+        if (it.hasZMove) {
+            ++zItems;
+            if (it.zMoveGeneric) ++zGeneric;
+            if (!it.zMoveId.empty()) ++zSpecific;
+        }
+        if (!it.itemUser.empty()) ++itemUserItems;
+    }
+    CHECK(megaItems == 92);
+    CHECK(primalOrbs == 2);
+    CHECK(zItems == 35);
+    CHECK(zGeneric == 18);
+    CHECK(zSpecific == 17);
+    CHECK(itemUserItems == 153);
+    CHECK(d.items.at("charizarditex").megaStone.at("charizard") == "charizardmegax");
+    CHECK(d.items.at("redorb").isPrimalOrb && d.items.at("redorb").megaStone.empty());
+    CHECK(d.items.at("normaliumz").hasZMove && d.items.at("normaliumz").zMoveGeneric && d.items.at("normaliumz").zMoveType == "normal");
+    const ItemData& snorlium = d.items.at("snorliumz");
+    CHECK(!snorlium.zMoveGeneric && snorlium.zMoveId == "pulverizingpancake" && snorlium.zMoveFromId == "gigaimpact");
+    CHECK(snorlium.itemUser.size() == 1 && snorlium.itemUser[0] == "Snorlax");
+    CHECK(snorlium.itemUserIds.size() == 1 && snorlium.itemUserIds[0] == "snorlax");
+    const ItemData& ultranec = d.items.at("ultranecroziumz");
+    CHECK(ultranec.zMoveId == "lightthatburnsthesky" && ultranec.zMoveFromId == "photongeyser");
+    CHECK(ultranec.itemUser.size() == 1 && ultranec.itemUser[0] == "Necrozma-Ultra");
+    CHECK(ultranec.itemUserIds.size() == 1 && ultranec.itemUserIds[0] == "necrozmaultra");
+
+    int maxMovePowerMoves = 0, zMoveMoves = 0, isZMoves = 0, isMaxMoves = 0;
+    for (const auto& kv : d.moves) {
+        const MoveData& m = kv.second;
+        if (m.maxMovePower > 0) ++maxMovePowerMoves;
+        if (m.hasZMove) ++zMoveMoves;
+        if (m.isZ) ++isZMoves;
+        if (m.isMax) ++isMaxMoves;
+    }
+    CHECK(maxMovePowerMoves == 594);
+    CHECK(zMoveMoves == 829);
+    CHECK(isZMoves == 35);
+    CHECK(isMaxMoves == 52);
+    CHECK(d.Move("flamethrower").maxMovePower == 130);
+    CHECK(d.Move("psychic").hasZMove && d.Move("psychic").zMoveBasePower == 175);
+    CHECK(d.Move("splash").hasZMove && d.Move("splash").zMoveBoost.at("atk") == 3);
+    CHECK(d.Move("haze").hasZMove && d.Move("haze").zMoveEffect == "heal");
+    const MoveData& partingshot = d.Move("partingshot");
+    CHECK(partingshot.hasZMove && partingshot.zMoveEffect == "healreplacement" && partingshot.protectFlag && partingshot.selfSwitch);
+    CHECK(!d.Move("protect").protectFlag);
+    CHECK(d.Move("tackle").protectFlag && d.Move("tackle").maxMovePower == 90);
+    CHECK(d.Move("terablast").basePower == 80 && d.Move("terablast").maxMovePower == 130 && d.Move("terablast").zMoveBasePower == 160);
+    CHECK(d.Move("eruption").basePowerCallback && d.Move("eruption").maxMovePower == 150);
+    CHECK(d.Move("maxguard").isMax && d.Move("maxguard").priority == 4 && d.Move("maxstrike").isMax && d.Move("gmaxwildfire").isMax);
+}
+
+TEST(m1k_mega_stats_and_ability_start) {
+    CcData& d = D();
+    // Garchomp 0 EV @ Garchompite vs Snorlax 252 Atk Tackle (33: 183->150); Mega conserva 150/183,
+    // stats {190,135,140,115,112}, habilidad Sand Force; Dragon Claw 102 a Snorlax 0 EV (235->133).
+    {
+        ScriptedRng rng({0, 15, 15, 0, 23, 15});
+        Battle b(d, std::vector<BattlePokemon>{MK("garchomp", "runaway", "garchompite", {"dragonclaw", "splash"})},
+                 std::vector<BattlePokemon>{MK("snorlax", "runaway", "", {"tackle", "splash"}, {0, 252, 0, 0, 0, 0})}, rng);
+        b.Start();
+        CHECK(b.CanMegaEvolve(0));
+        CHECK(!b.CanTerastallize(0)); // piedra Mega bloquea Tera
+        CHECK(!b.CanDynamax(0));
+        b.ChooseMove(0, 1);
+        b.ChooseMove(1, 0);
+        b.Step(); // T1 Tackle 33
+        CHECK(b.Get(0).hp == 150 && b.Get(0).stats[StatHp] == 183);
+        CHECK(!b.CanMegaEvolve(1));
+        CHECK(b.SetMegaChoice(0));
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 1);
+        b.Step(); // T2 Mega + Dragon Claw 102
+        const BattlePokemon& g = b.Get(0);
+        CHECK(g.speciesId == "garchompmega");
+        CHECK(g.abilityId == "sandforce");
+        CHECK(g.stats[StatAtk] == 190 && g.stats[StatDef] == 135 && g.stats[StatSpa] == 140);
+        CHECK(g.stats[StatSpd] == 115 && g.stats[StatSpe] == 112);
+        CHECK(g.hp == 150 && g.stats[StatHp] == 183);
+        CHECK(g.itemId == "garchompite");
+        CHECK(g.megad && b.MegaUsed(0));
+        CHECK(b.Get(1).hp == 133);
+        CHECK(b.FindEvent(EventType::Mega) != nullptr && b.FindEvent(EventType::FormeChange) != nullptr);
+        CHECK(rng.Empty());
+    }
+    // Manectric Mega: Intimidate baja Atk rival -1 (Start de la habilidad nueva al Mega).
+    {
+        ScriptedRng rng({});
+        Battle b(d, MK("manectric", "runaway", "manectite", {"splash"}), MK("snorlax", "runaway", "", {"splash"}), rng);
+        b.Start();
+        CHECK(b.SetMegaChoice(0));
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(0).speciesId == "manectricmega" && b.Get(0).abilityId == "intimidate");
+        CHECK(b.Get(1).boosts[StatAtk] == -1);
+        CHECK(b.FindEvent(EventType::Mega) != nullptr && b.FindEvent(EventType::Boost) != nullptr);
+        CHECK(rng.Empty());
+    }
+    // Charizard @ Charizardite Y: Drought activa sol antes del movimiento del mismo turno.
+    {
+        ScriptedRng rng({0, 23, 15, 99});
+        Battle b(d, MK("charizard", "runaway", "charizarditey", {"flamethrower", "splash"}, {0, 0, 0, 252, 0, 0}),
+                 MK("snorlax", "runaway", "", {"splash"}), rng);
+        b.Start();
+        CHECK(b.SetMegaChoice(0));
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(0).speciesId == "charizardmegay" && b.Get(0).abilityId == "drought");
+        CHECK(b.CurrentWeather() == Weather::Sun);
+        CHECK(b.Get(1).hp == 109); // 235 - 126 (Flamethrower en sol)
+        int weatherIdx = -1, moveIdx = -1;
+        for (int i = 0; i < static_cast<int>(b.Events().size()); ++i) {
+            if (b.Events()[i].type == EventType::Weather && weatherIdx < 0) weatherIdx = i;
+            if (b.Events()[i].type == EventType::MoveUsed && moveIdx < 0) moveIdx = i;
+        }
+        CHECK(weatherIdx >= 0 && moveIdx > weatherIdx);
+        CHECK(rng.Empty());
+    }
+    // Mega 1 por bando: segundo portador de piedra (Pidgeot) no puede Mega tras usarla Beedrill.
+    {
+        ScriptedRng rng({});
+        Battle b(d, std::vector<BattlePokemon>{MK("beedrill", "runaway", "beedrillite", {"splash"}),
+                                                MK("pidgeot", "runaway", "pidgeotite", {"splash"})},
+                 std::vector<BattlePokemon>{MK("mew", "runaway", "", {"splash"})}, rng);
+        b.Start();
+        CHECK(b.SetMegaChoice(0));
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(0).speciesId == "beedrillmega" && b.MegaUsed(0));
+        CHECK(!b.CanMegaEvolve(0));
+        b.ChooseSwitch(0, 1);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(0).speciesId == "pidgeot");
+        CHECK(!b.CanMegaEvolve(0));
+        CHECK(!b.SetMegaChoice(0));
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(0).speciesId == "pidgeot" && b.Get(0).megad == false);
+        CHECK(rng.Empty());
+    }
+    // Orden: la velocidad de la forma Mega cuenta en el mismo turno (Beedrill-Mega 145 > Mew 120); sin Mega, Mew primero.
+    {
+        ScriptedRng rng({});
+        Battle b(d, MK("beedrill", "runaway", "beedrillite", {"splash"}), MK("mew", "runaway", "", {"splash"}), rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        auto ids = MoveUsedIdsM1k(b);
+        CHECK(ids.size() == 2 && ids[0] == "splash");
+        // sin mega: mismo movimiento; para distinguir el orden usamos eventos con side
+        CHECK(b.Get(0).speciesId == "beedrill");
+        CHECK(rng.Empty());
+    }
+    {
+        ScriptedRng rng({});
+        Battle b(d, MK("beedrill", "runaway", "beedrillite", {"splash"}), MK("mew", "runaway", "", {"splash"}), rng);
+        b.Start();
+        b.SetMegaChoice(0);
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        std::vector<int> order;
+        for (const Event& e : b.Events()) {
+            if (e.type == EventType::MoveUsed) order.push_back(e.side);
+        }
+        CHECK(order.size() == 2 && order[0] == 0 && order[1] == 1); // Beedrill Mega va antes que Mew
+        CHECK(rng.Empty());
+    }
+    {
+        ScriptedRng rng({});
+        Battle b(d, MK("beedrill", "runaway", "beedrillite", {"splash"}), MK("mew", "runaway", "", {"splash"}), rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        std::vector<int> order;
+        for (const Event& e : b.Events()) {
+            if (e.type == EventType::MoveUsed) order.push_back(e.side);
+        }
+        CHECK(order.size() == 2 && order[0] == 1 && order[1] == 0); // sin Mega: Mew (120) > Beedrill (75)
+        CHECK(rng.Empty());
+    }
+}
+
+TEST(m1k_primal_rayquaza_and_ultra) {
+    CcData& d = D();
+    // Groudon @ Red Orb entra con Stealth Rock en su lado: SR con tipo base Tierra = 10 (175->165); luego
+    // detailschange/primal y Desolate Land. No consume Mega (Beedrill del bando sigue pudiendo Mega).
+    {
+        ScriptedRng rng({});
+        Battle b(d, std::vector<BattlePokemon>{MK("mew", "runaway", "", {"splash"}), MK("groudon", "runaway", "redorb", {"splash"}),
+                                                MK("beedrill", "runaway", "beedrillite", {"splash"})},
+                 std::vector<BattlePokemon>{MK("snorlax", "runaway", "", {"stealthrock", "splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step(); // T1 SR
+        CHECK(b.SideLayers(0, "stealthrock") == 1);
+        b.ChooseSwitch(0, 1);
+        b.ChooseMove(1, 1);
+        b.Step(); // T2 entra Groudon
+        const BattlePokemon& gr = b.Get(0);
+        CHECK(gr.speciesId == "groudonprimal" && gr.primal && gr.abilityId == "desolateland");
+        CHECK(gr.hp == 165 && gr.stats[StatHp] == 175);
+        CHECK(b.CurrentWeather() == Weather::DesolateLand);
+        CHECK(!b.CanTerastallize(0) && !b.CanDynamax(0));
+        CHECK(!b.MegaUsed(0));
+        const Event* primalEv = b.FindEvent(EventType::Primal);
+        CHECK(primalEv != nullptr && primalEv->text == "redorb" && primalEv->moveId == "groudonprimal");
+        b.ChooseSwitch(0, 2);
+        b.ChooseMove(1, 1);
+        b.Step(); // T3 entra Beedrill: SR (Roca 2x vs Bicho) 35 -> 105; Mega sigue disponible
+        CHECK(b.Get(0).speciesId == "beedrill" && b.Get(0).hp == 105);
+        CHECK(b.CurrentWeather() == Weather::None); // el clima extremo termina al salir su fuente (Groudon)
+        CHECK(b.CanMegaEvolve(0));
+        CHECK(rng.Empty());
+    }
+    // Kyogre @ Blue Orb al inicio -> Kyogreprimal / Primordial Sea; un movimiento de Fuego rival falla.
+    {
+        ScriptedRng rng({});
+        Battle b(d, MK("kyogre", "runaway", "blueorb", {"splash"}),
+                 MK("groudon", "runaway", "", {"flamethrower"}, {0, 0, 0, 0, 0, 4}), rng);
+        b.Start();
+        CHECK(b.Get(0).speciesId == "kyogreprimal" && b.Get(0).primal && b.Get(0).abilityId == "primordialsea");
+        CHECK(b.CurrentWeather() == Weather::PrimordialSea);
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(HasEventTextM1k(b, EventType::Failed, "primordialsea"));
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(rng.Empty());
+    }
+    // Groudon primal bloquea movimientos de Agua (Origin Pulse de Kyogre sin orbe; Drizzle no sustituye clima extremo).
+    {
+        ScriptedRng rng({});
+        Battle b(d, MK("groudon", "runaway", "redorb", {"splash"}),
+                 MK("kyogre", "drizzle", "", {"originpulse"}, {0, 0, 0, 0, 0, 4}), rng);
+        b.Start();
+        CHECK(b.Get(0).speciesId == "groudonprimal" && b.CurrentWeather() == Weather::DesolateLand);
+        const int before = b.Get(1).hp;
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(HasEventTextM1k(b, EventType::Failed, "desolateland"));
+        CHECK(b.Get(0).hp == 175); // Origin Pulse no hace dano
+        CHECK(b.Get(1).hp == before);
+        CHECK(rng.Empty());
+    }
+    // Rayquaza: sin Ascenso Draco no Mega; con Ascenso Draco y sin cristal Z si; con Normalium Z no Mega, no Tera,
+    // y Breakneck Blitz para Extreme Speed.
+    {
+        ScriptedRng rng({});
+        Battle b(d, MK("rayquaza", "runaway", "", {"extremespeed", "splash"}), MK("snorlax", "runaway", "", {"splash"}), rng);
+        b.Start();
+        CHECK(!b.CanMegaEvolve(0));
+        CHECK(b.CanTerastallize(0));
+        CHECK(rng.Empty());
+    }
+    {
+        ScriptedRng rng({});
+        Battle b(d, MK("rayquaza", "runaway", "", {"dragonascent", "splash"}), MK("snorlax", "runaway", "", {"splash"}), rng);
+        b.Start();
+        CHECK(b.CanMegaEvolve(0));
+        CHECK(b.SetMegaChoice(0));
+        b.ChooseMove(0, 1); // Splash (evita tiradas de Dragon Ascent)
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(0).speciesId == "rayquazamega" && b.Get(0).abilityId == "deltastream");
+        CHECK(b.CurrentWeather() == Weather::DeltaStream);
+        CHECK(b.MegaUsed(0));
+        CHECK(rng.Empty());
+    }
+    {
+        ScriptedRng rng({});
+        Battle b(d, MK("rayquaza", "runaway", "normaliumz", {"dragonascent", "extremespeed"}),
+                 MK("snorlax", "runaway", "", {"splash"}), rng);
+        b.Start();
+        CHECK(!b.CanMegaEvolve(0));
+        CHECK(!b.CanTerastallize(0));
+        CHECK(!b.CanDynamax(0));
+        CHECK(b.CanMegaEvolve(0) == false && b.HasAnyZMove(0));
+        CHECK(!b.GetZMove(0, 0).valid); // Dragon Ascent no es Normal
+        const ZMoveInfo zi = b.GetZMove(0, 1);
+        CHECK(zi.valid && zi.moveId == "breakneckblitz" && zi.displayName == "Breakneck Blitz");
+        CHECK(zi.basePower == 160 && zi.type == "normal" && zi.category == "Physical");
+        CHECK(b.SetZMoveChoice(0));
+        CHECK(rng.Empty());
+    }
+    // Ultra Burst: Necrozma-Dusk-Mane + Ultranecrozium Z -> Necrozma-Ultra (Neuroforce), desbloquea su Z
+    // Light That Burns the Sky (200 BP Psiquico, ignora habilidad): 162 a Snorlax 252 PS (267->105).
+    {
+        ScriptedRng rng({23, 15});
+        Battle b(d, MK("necrozmaduskmane", "runaway", "ultranecroziumz", {"splash", "photongeyser"}),
+                 MK("snorlax", "runaway", "", {"splash"}, {252, 0, 0, 0, 0, 4}), rng);
+        b.Start();
+        CHECK(b.CanUltraBurst(0));
+        CHECK(!b.GetZMove(0, 1).valid); // antes de Ultra el itemUser (Necrozma-Ultra) no coincide
+        CHECK(b.SetMegaChoice(0));
+        b.ChooseMove(0, 0); // Splash
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(0).speciesId == "necrozmaultra" && b.Get(0).abilityId == "neuroforce");
+        CHECK(b.Get(0).megad && b.MegaUsed(0));
+        CHECK(b.FindEvent(EventType::UltraBurst) != nullptr);
+        CHECK(!b.CanMegaEvolve(0) && !b.CanUltraBurst(0) && !b.CanTerastallize(0));
+        const ZMoveInfo zi = b.GetZMove(0, 1);
+        CHECK(zi.valid && zi.isSpecific && zi.moveId == "lightthatburnsthesky" && zi.basePower == 200 && zi.type == "psychic");
+        CHECK(b.SetZMoveChoice(0));
+        b.ChooseMove(0, 1);
+        b.ChooseMove(1, 0);
+        b.Step(); // T2 Light That Burns the Sky 162
+        CHECK(b.Get(1).hp == 105);
+        CHECK(b.ZMoveUsed(0));
+        const Event* mu = b.FindEvent(EventType::MoveUsed);
+        CHECK(mu != nullptr && mu->moveId == "lightthatburnsthesky");
+        CHECK(b.FindEvent(EventType::ZBroken) == nullptr);
+        CHECK(rng.Empty());
+    }
+}
+
+TEST(m1k_tera_stab_defense_and_grounded) {
+    CcData& d = D();
+    auto runFlame = [&](const std::string& tera, int expectedHp) {
+        ScriptedRng rng({0, 23, 15, 99});
+        Battle b(d, MK("charizard", "runaway", "", {"flamethrower"}, {0, 0, 0, 252, 0, 0}, tera.c_str()),
+                 MK("snorlax", "runaway", "", {"splash"}), rng);
+        b.Start();
+        if (!tera.empty()) {
+            CHECK(b.SetTeraChoice(0, tera));
+            b.ChooseMove(0, 0);
+        } else {
+            b.ChooseMove(0, 0);
+        }
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).hp == expectedHp);
+        if (!tera.empty()) {
+            CHECK(b.Get(0).terastallized && b.Get(0).teraTypeActive == tera && b.TeraUsed(0));
+        }
+        CHECK(rng.Empty());
+    };
+    runFlame("", 171);         // sin Tera 64
+    runFlame("fire", 149);     // Tera Fuego 86
+    runFlame("electric", 171); // Tera Electrico 64 (STAB original 1.5 conservado)
+    // Defensa: Snorlax 252 PS (267) Teracristaliza; Mew 252 SpA Surf / Thunderbolt.
+    auto runSurf = [&](const std::string& tera, int expectedHp) {
+        ScriptedRng rng({0, 23, 15});
+        Battle b(d, MK("mew", "runaway", "", {"surf"}, {0, 0, 0, 252, 0, 0}),
+                 MK("snorlax", "runaway", "", {"splash"}, {252, 0, 0, 0, 0, 0}, tera.c_str()), rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        if (!tera.empty()) CHECK(b.SetTeraChoice(1, tera));
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).hp == expectedHp);
+        CHECK(b.Get(1).terastallized && b.Get(1).teraTypeActive == tera);
+        CHECK(rng.Empty());
+    };
+    {
+        ScriptedRng rng({0, 23, 15});
+        Battle b(d, MK("mew", "runaway", "", {"surf"}, {0, 0, 0, 252, 0, 0}),
+                 MK("snorlax", "runaway", "", {"splash"}, {252, 0, 0, 0, 0, 0}), rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).hp == 227); // sin Tera 40
+        CHECK(rng.Empty());
+    }
+    runSurf("fire", 187);  // Tera Fuego: 80 (x2)
+    runSurf("grass", 247); // Tera Planta: 20 (x0.5)
+    {
+        ScriptedRng rng({});
+        Battle b(d, MK("mew", "runaway", "", {"thunderbolt"}, {0, 0, 0, 252, 0, 0}),
+                 MK("snorlax", "runaway", "", {"splash"}, {252, 0, 0, 0, 0, 0}, "Ground"), rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        CHECK(b.SetTeraChoice(1, "ground"));
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).hp == 267);
+        CHECK(HasEventTextM1k(b, EventType::Failed, "typeimmune"));
+        CHECK(rng.Empty());
+    }
+    // Adaptabilidad (Crawdaunt 252 Atk): Crabhammer 154 / Tera Agua 173 / Tera Acero 115; Iron Head Tera Acero 124 / sin Tera 62.
+    auto runCraw = [&](const std::string& tera, int moveIdx, const std::string& moveName, int expectedHp, bool secondary) {
+        ScriptedRng rng(secondary ? std::vector<int>{0, 23, 15, 99} : std::vector<int>{0, 23, 15});
+        Battle b(d, MK("crawdaunt", "adaptability", "", {moveName}, {0, 252, 0, 0, 0, 0}, tera.c_str()),
+                 MK("snorlax", "runaway", "", {"splash"}), rng);
+        b.Start();
+        if (!tera.empty()) CHECK(b.SetTeraChoice(0, tera));
+        b.ChooseMove(0, moveIdx);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).hp == expectedHp);
+        CHECK(rng.Empty());
+    };
+    runCraw("", 0, "crabhammer", 81, false);
+    runCraw("water", 0, "crabhammer", 62, false);
+    runCraw("steel", 0, "crabhammer", 120, false);
+    runCraw("steel", 0, "ironhead", 111, true);
+    runCraw("", 0, "ironhead", 173, true);
+    // Grounded/hazards: Mew EQ 252 Atk; Pidgeot 158 (sin Tera inmune, Tera Normal 61); Blastoise 154 (sin Tera 48,
+    // Tera Volador inmune); Pidgeot Tera Normal que sale y vuelve con 1 capa Spikes recibe 19.
+    {
+        ScriptedRng rng({});
+        Battle b(d, MK("mew", "runaway", "", {"earthquake"}, {0, 252, 0, 0, 0, 0}),
+                 MK("pidgeot", "runaway", "", {"splash"}, {0, 0, 0, 0, 0, 0}, "Normal"), rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).hp == 158);
+        CHECK(HasEventTextM1k(b, EventType::Failed, "typeimmune"));
+        CHECK(rng.Empty());
+    }
+    {
+        ScriptedRng rng({0, 23, 15});
+        Battle b(d, MK("mew", "runaway", "", {"earthquake"}, {0, 252, 0, 0, 0, 0}),
+                 MK("pidgeot", "runaway", "", {"splash"}, {0, 0, 0, 0, 0, 0}, "Normal"), rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        CHECK(b.SetTeraChoice(1, "normal"));
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).hp == 97);
+        CHECK(rng.Empty());
+    }
+    {
+        ScriptedRng rng({0, 23, 15});
+        Battle b(d, MK("mew", "runaway", "", {"earthquake"}, {0, 252, 0, 0, 0, 0}),
+                 MK("blastoise", "runaway", "", {"splash"}), rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).hp == 106);
+        CHECK(rng.Empty());
+    }
+    {
+        ScriptedRng rng({});
+        Battle b(d, MK("mew", "runaway", "", {"earthquake"}, {0, 252, 0, 0, 0, 0}),
+                 MK("blastoise", "runaway", "", {"splash"}, {0, 0, 0, 0, 0, 0}, "Flying"), rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        CHECK(b.SetTeraChoice(1, "flying"));
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).hp == 154);
+        CHECK(HasEventTextM1k(b, EventType::Failed, "typeimmune"));
+        CHECK(rng.Empty());
+    }
+    {
+        ScriptedRng rng({});
+        Battle b(d, std::vector<BattlePokemon>{MK("mew", "runaway", "", {"spikes", "splash"})},
+                 std::vector<BattlePokemon>{MK("pidgeot", "runaway", "", {"splash"}, {0, 0, 0, 0, 0, 0}, "Normal"),
+                                             MK("blastoise", "runaway", "", {"splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        CHECK(b.SetTeraChoice(1, "normal"));
+        b.ChooseMove(1, 0);
+        b.Step(); // T1 Spikes + Pidgeot Tera Normal
+        CHECK(b.SideLayers(1, "spikes") == 1 && b.Get(1).terastallized);
+        b.ChooseMove(0, 1);
+        b.ChooseSwitch(1, 1);
+        b.Step(); // T2 entra Blastoise: Spikes 19 -> 135
+        CHECK(b.Get(1).speciesId == "blastoise" && b.Get(1).hp == 135);
+        b.ChooseMove(0, 1);
+        b.ChooseSwitch(1, 0);
+        b.Step(); // T3 vuelve Pidgeot Tera Normal: Spikes 19 -> 139
+        CHECK(b.Get(1).speciesId == "pidgeot" && b.Get(1).hp == 139);
+        CHECK(b.Get(1).terastallized && b.Get(1).teraTypeActive == "normal");
+        CHECK(rng.Empty());
+    }
+}
+
+TEST(m1k_tera_blast_and_stellar_once) {
+    CcData& d = D();
+    // Tera Blast: Mew 252 SpA sin Tera 36; Tera Fuego 54; Charizard 252 SpA Tera Fuego 76;
+    // Mew 252 Atk (0 SpA) Tera Acero 81; Mew 252 SpA Tera Stellar 54 + atk/spa -1; vs Snorlax Tera Normal 108.
+    {
+        ScriptedRng rng({0, 23, 15});
+        Battle b(d, MK("mew", "runaway", "", {"terablast"}, {0, 0, 0, 252, 0, 0}),
+                 MK("snorlax", "runaway", "", {"splash"}), rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).hp == 199); // 36
+        CHECK(rng.Empty());
+    }
+    {
+        ScriptedRng rng({0, 23, 15});
+        Battle b(d, MK("mew", "runaway", "", {"terablast"}, {0, 0, 0, 252, 0, 0}, "Fire"),
+                 MK("snorlax", "runaway", "", {"splash"}), rng);
+        b.Start();
+        CHECK(b.SetTeraChoice(0, "fire"));
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).hp == 181); // 54
+        CHECK(rng.Empty());
+    }
+    {
+        ScriptedRng rng({0, 23, 15});
+        Battle b(d, MK("charizard", "runaway", "", {"terablast"}, {0, 0, 0, 252, 0, 0}, "Fire"),
+                 MK("snorlax", "runaway", "", {"splash"}), rng);
+        b.Start();
+        CHECK(b.SetTeraChoice(0, "fire"));
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).hp == 159); // 76
+        CHECK(rng.Empty());
+    }
+    {
+        ScriptedRng rng({0, 23, 15});
+        Battle b(d, MK("mew", "runaway", "", {"terablast"}, {0, 252, 0, 0, 0, 0}, "Steel"),
+                 MK("snorlax", "runaway", "", {"splash"}), rng);
+        b.Start();
+        CHECK(b.SetTeraChoice(0, "steel"));
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).hp == 154); // 81 fisico
+        CHECK(rng.Empty());
+    }
+    {
+        ScriptedRng rng({0, 23, 15, 0});
+        Battle b(d, MK("mew", "runaway", "", {"terablast"}, {0, 0, 0, 252, 0, 0}, "Stellar"),
+                 MK("snorlax", "runaway", "", {"splash"}), rng);
+        b.Start();
+        CHECK(b.SetTeraChoice(0, "stellar"));
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).hp == 181); // 54
+        CHECK(b.Get(0).boosts[StatAtk] == -1 && b.Get(0).boosts[StatSpa] == -1);
+        CHECK(rng.Empty());
+    }
+    {
+        ScriptedRng rng({0, 23, 15, 0});
+        Battle b(d, MK("mew", "runaway", "", {"terablast"}, {0, 0, 0, 252, 0, 0}, "Stellar"),
+                 MK("snorlax", "runaway", "", {"splash"}, {0, 0, 0, 0, 0, 0}, "Normal"), rng);
+        b.Start();
+        CHECK(b.SetTeraChoice(0, "stellar"));
+        CHECK(b.SetTeraChoice(1, "normal"));
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).hp == 127); // 108
+        CHECK(b.Get(0).boosts[StatAtk] == -1 && b.Get(0).boosts[StatSpa] == -1);
+        CHECK(rng.Empty());
+    }
+    // Swords Dance (+2 Atk) -> Tera Fire Tera Blast pasa a Fisico (Atk 240 > SpA 120): 127 (235->108).
+    {
+        ScriptedRng rng({0, 23, 15});
+        Battle b(d, MK("mew", "runaway", "", {"swordsdance", "terablast"}, {0, 0, 0, 0, 0, 0}, "Fire"),
+                 MK("snorlax", "runaway", "", {"splash"}), rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(0).boosts[StatAtk] == 2);
+        CHECK(b.SetTeraChoice(0, "fire"));
+        b.ChooseMove(0, 1);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).hp == 108);
+        CHECK(rng.Empty());
+    }
+    // Mew Tera Stellar vs Blissey 252/252: Swift 23->19; Psychic 56->42; Thunderbolt 34->28;
+    // persiste al cambiar y volver: Swift 19.
+    {
+        ScriptedRng rng({23, 15, 23, 15, 0, 23, 15, 99, 0, 23, 15, 99, 0, 23, 15, 99, 0, 23, 15, 99, 23, 15});
+        Battle b(d, std::vector<BattlePokemon>{MK("mew", "runaway", "", {"swift", "psychic", "thunderbolt", "splash"},
+                                                    {0, 0, 0, 252, 0, 0}, "Stellar"),
+                                                MK("pikachu", "runaway", "", {"splash"})},
+                 std::vector<BattlePokemon>{MK("blissey", "runaway", "", {"splash"}, {252, 0, 0, 0, 252, 0})}, rng);
+        b.Start();
+        CHECK(b.SetTeraChoice(0, "stellar"));
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).hp == 339);
+        CHECK(b.Get(0).stellarBoosted[12]); // normal
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).hp == 320);
+        b.ChooseMove(0, 1);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).hp == 264);
+        CHECK(b.Get(0).stellarBoosted[14]); // psychic
+        b.ChooseMove(0, 1);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).hp == 222);
+        b.ChooseMove(0, 2);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).hp == 188);
+        CHECK(b.Get(0).stellarBoosted[3]); // electric
+        b.ChooseMove(0, 2);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).hp == 160);
+        b.ChooseSwitch(0, 1);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(0).speciesId == "pikachu");
+        CHECK(!b.CanTerastallize(0) && b.TeraUsed(0));
+        b.ChooseSwitch(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(0).speciesId == "mew" && b.Get(0).terastallized && b.Get(0).teraTypeActive == "stellar");
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).hp == 141);
+        CHECK(rng.Empty());
+    }
+    // Tera boost a 60 BP: Ember Tera Fuego 56 vs sin Tera 28; Quick Attack Tera Normal 42 (prioridad >0 no boost);
+    // Fury Swipes 2x19 (multi-golpe no boost).
+    {
+        ScriptedRng rng({0, 23, 15, 99});
+        Battle b(d, MK("charizard", "runaway", "", {"ember"}, {0, 0, 0, 252, 0, 0}, "Fire"),
+                 MK("snorlax", "runaway", "", {"splash"}), rng);
+        b.Start();
+        CHECK(b.SetTeraChoice(0, "fire"));
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).hp == 179); // 56
+        CHECK(rng.Empty());
+    }
+    {
+        ScriptedRng rng({0, 23, 15, 99});
+        Battle b(d, MK("charizard", "runaway", "", {"ember"}, {0, 0, 0, 252, 0, 0}),
+                 MK("snorlax", "runaway", "", {"splash"}), rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).hp == 207); // 28
+        CHECK(rng.Empty());
+    }
+    {
+        ScriptedRng rng({0, 23, 15});
+        Battle b(d, MK("mew", "runaway", "", {"quickattack"}, {0, 252, 0, 0, 0, 0}, "Normal"),
+                 MK("snorlax", "runaway", "", {"splash"}), rng);
+        b.Start();
+        CHECK(b.SetTeraChoice(0, "normal"));
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).hp == 193); // 42
+        CHECK(rng.Empty());
+    }
+    {
+        ScriptedRng rng({0, 6, 23, 15, 23, 15});
+        Battle b(d, MK("mew", "runaway", "", {"furyswipes"}, {0, 252, 0, 0, 0, 0}, "Normal"),
+                 MK("snorlax", "runaway", "", {"splash"}), rng);
+        b.Start();
+        CHECK(b.SetTeraChoice(0, "normal"));
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).hp == 197); // 2 x 19
+        CHECK(rng.Empty());
+    }
+    // Persistencia de Tera y una Tera por bando.
+    {
+        ScriptedRng rng({0, 23, 15, 99});
+        Battle b(d, std::vector<BattlePokemon>{MK("charizard", "runaway", "", {"flamethrower", "splash"}, {0, 0, 0, 252, 0, 0}, "Fire"),
+                                                MK("pikachu", "runaway", "", {"splash"})},
+                 std::vector<BattlePokemon>{MK("snorlax", "runaway", "", {"splash"})}, rng);
+        b.Start();
+        CHECK(b.SetTeraChoice(0, "fire"));
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(0).terastallized && b.TeraUsed(0));
+        b.ChooseSwitch(0, 1);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(0).speciesId == "pikachu");
+        CHECK(!b.CanTerastallize(0));
+        CHECK(!b.SetTeraChoice(0, "water"));
+        CHECK(b.SetTeraChoice(0, "") == false);
+        b.ChooseSwitch(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(0).speciesId == "charizard" && b.Get(0).terastallized && b.Get(0).teraTypeActive == "fire");
+        CHECK(b.SetTeraChoice(0, "") == false);
+        CHECK(!b.SetTeraChoice(0, "banana"));
+        CHECK(rng.Empty());
+    }
+}
+
+TEST(m1k_z_generic_and_status_effects) {
+    CcData& d = D();
+    // Z generico Psiquico: Shattered Psyche 175 BP -> 117 (235->118); PP base 10->9; zMoveUsed; luego Psychic 60.
+    {
+        ScriptedRng rng({23, 15, 0, 23, 15, 99});
+        Battle b(d, MK("mew", "runaway", "psychiumz", {"splash", "psychic"}, {0, 0, 0, 252, 0, 0}),
+                 MK("snorlax", "runaway", "", {"splash"}), rng);
+        b.Start();
+        CHECK(b.HasAnyZMove(0));
+        const ZMoveInfo zi = b.GetZMove(0, 1);
+        CHECK(zi.valid && zi.moveId == "shatteredpsyche" && zi.basePower == 175);
+        CHECK(b.SetZMoveChoice(0));
+        b.ChooseMove(0, 1);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).hp == 118);
+        CHECK(b.Get(0).pp[1] == 9);
+        CHECK(b.ZMoveUsed(0));
+        CHECK(!b.HasAnyZMove(0) && !b.SetZMoveChoice(0));
+        // ZPower antes de MoveUsed
+        int zp = -1, mu = -1;
+        for (int i = 0; i < static_cast<int>(b.Events().size()); ++i) {
+            if (b.Events()[i].type == EventType::ZPower && zp < 0) zp = i;
+            if (b.Events()[i].type == EventType::MoveUsed && b.Events()[i].moveId == "shatteredpsyche") mu = i;
+        }
+        CHECK(zp >= 0 && mu > zp);
+        b.ChooseMove(0, 1);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).hp == 58); // Psychic normal 60
+        CHECK(b.Get(0).pp[1] == 8);
+        CHECK(rng.Empty());
+    }
+    // Z-Splash: +3 Atk.
+    {
+        ScriptedRng rng({});
+        Battle b(d, MK("mew", "runaway", "normaliumz", {"splash"}), MK("snorlax", "runaway", "", {"splash"}), rng);
+        b.Start();
+        CHECK(b.SetZMoveChoice(0));
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(0).boosts[StatAtk] == 3 && b.ZMoveUsed(0));
+        CHECK(rng.Empty());
+    }
+    // Z-Swords Dance: Atk -1 (Growl) -> clearnegativeboost y +2 base -> Atk +2.
+    {
+        ScriptedRng rng({0});
+        Battle b(d, MK("mew", "runaway", "normaliumz", {"swordsdance", "splash"}),
+                 MK("snorlax", "runaway", "", {"growl", "splash"}), rng);
+        b.Start();
+        b.ChooseMove(0, 1); // Splash
+        b.ChooseMove(1, 0); // Growl: Atk -1
+        b.Step();
+        CHECK(b.Get(0).boosts[StatAtk] == -1);
+        CHECK(b.SetZMoveChoice(0));
+        b.ChooseMove(0, 0); // Z-Swords Dance
+        b.ChooseMove(1, 1);
+        b.Step();
+        CHECK(b.Get(0).boosts[StatAtk] == 2);
+        CHECK(b.FindEvent(EventType::ClearNegativeBoost) != nullptr);
+        CHECK(rng.Empty());
+    }
+    // Z-Haze: Mew 207 HP baja a 182 por Tackle; Snorlax +2 Atk; Z-Haze cura a 207 y limpia boosts.
+    {
+        ScriptedRng rng({0, 23, 15});
+        Battle b(d, MK("mew", "runaway", "iciumz", {"haze", "splash"}, {252, 0, 0, 0, 0, 0}),
+                 MK("snorlax", "runaway", "", {"tackle", "swordsdance", "splash"}), rng);
+        b.Start();
+        b.ChooseMove(0, 1);
+        b.ChooseMove(1, 0);
+        b.Step(); // T1 207 -> 182
+        CHECK(b.Get(0).hp == 182);
+        b.ChooseMove(0, 1);
+        b.ChooseMove(1, 1);
+        b.Step(); // T2 Swords Dance
+        CHECK(b.Get(1).boosts[StatAtk] == 2);
+        CHECK(b.SetZMoveChoice(0));
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 2);
+        b.Step(); // T3 Z-Haze
+        CHECK(b.Get(0).hp == 207);
+        CHECK(b.Get(1).boosts[StatAtk] == 0 && b.Get(0).boosts[StatAtk] == 0);
+        CHECK(b.FindEvent(EventType::ClearAllBoosts) != nullptr && b.FindEvent(EventType::Heal) != nullptr);
+        CHECK(rng.Empty());
+    }
+    // Z-Tailwind: Focus Energy + Tailwind (4 turnos; tras T1 queda 3) y la Velocidad se dobla.
+    {
+        ScriptedRng rng({});
+        Battle b(d, MK("mew", "runaway", "flyiniumz", {"tailwind"}), MK("snorlax", "runaway", "", {"splash"}), rng);
+        b.Start();
+        CHECK(b.SetZMoveChoice(0));
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(0).focusEnergy);
+        CHECK(b.SideLayers(0, "tailwind") == 1 && b.SideConditionTurnsLeft(0, "tailwind") == 3);
+        CHECK(b.Get(0).tailwind);
+        CHECK(EffectiveSpeed(d, b.Get(0), Weather::None) == 240); // 120 x2
+        CHECK(rng.Empty());
+    }
+    // Z-Sing fallo de precision (roll 99): -miss pero Spe +1 [zeffect]; el Z se gasta.
+    {
+        ScriptedRng rng({99});
+        Battle b(d, MK("mew", "runaway", "normaliumz", {"sing"}), MK("snorlax", "runaway", "", {"splash"}), rng);
+        b.Start();
+        CHECK(b.SetZMoveChoice(0));
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(0).boosts[StatSpe] == 1);
+        CHECK(b.FindEvent(EventType::Miss) != nullptr);
+        CHECK(b.ZMoveUsed(0));
+        CHECK(rng.Empty());
+    }
+    // Z-Parting Shot: healreplacement; rival Atk/SpA -1; cambio forzado; el reemplazo herido se cura a tope.
+    {
+        ScriptedRng rng({0, 23, 15, 99, 0});
+        Battle b(d, std::vector<BattlePokemon>{MK("snorlax", "runaway", "", {"splash"}),
+                                                MK("mew", "runaway", "darkiniumz", {"partingshot", "splash"})},
+                 std::vector<BattlePokemon>{MK("snorlax", "runaway", "", {"psychic", "splash"}, {0, 0, 0, 252, 0, 4})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step(); // T1 Psychic 31 -> Snorlax 204/235 (Snorlax rival 51 > 50)
+        CHECK(b.Get(0).hp == 204);
+        b.ChooseSwitch(0, 1);
+        b.ChooseMove(1, 1);
+        b.Step(); // T2 entra Mew
+        CHECK(b.Get(0).speciesId == "mew");
+        CHECK(b.SetZMoveChoice(0) && b.SetMegaChoice(0) == false);
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 1);
+        b.Step(); // T3 Z-Parting Shot
+        CHECK(b.Get(1).boosts[StatAtk] == -1 && b.Get(1).boosts[StatSpa] == -1);
+        CHECK(b.SideLayers(0, "healreplacement") == 1);
+        CHECK(b.FindEvent(EventType::HealReplacement) != nullptr);
+        CHECK(b.NeedsPivotSwitch(0));
+        b.ChooseSwitch(0, 0);
+        b.Step(); // T4 reemplazo: Snorlax curado a 235/235
+        CHECK(b.Get(0).speciesId == "snorlax" && b.Get(0).hp == 235);
+        CHECK(b.SideLayers(0, "healreplacement") == 0);
+        CHECK(HasEventTextM1k(b, EventType::Heal, "healreplacement"));
+        CHECK(rng.Empty());
+    }
+}
+
+TEST(m1k_z_specific_protect_priority_and_sheerforce) {
+    CcData& d = D();
+    // Snorlium Z: Giga Impact -> Pulverizing Pancake 210 BP hace 132 (267->135) y no deja recarga; Giga Impact
+    // normal 90... (150 BP) hace 94 (135->41).
+    {
+        ScriptedRng rng({23, 15, 0, 23, 15});
+        Battle b(d, MK("snorlax", "runaway", "snorliumz", {"gigaimpact", "splash"}),
+                 MK("snorlax", "runaway", "", {"splash"}, {252, 0, 252, 0, 0, 4}), rng);
+        b.Start();
+        const ZMoveInfo zi = b.GetZMove(0, 0);
+        CHECK(zi.valid && zi.isSpecific && zi.moveId == "pulverizingpancake" && zi.basePower == 210);
+        CHECK(!b.GetZMove(0, 1).valid); // Splash no es Giga Impact
+        CHECK(b.SetZMoveChoice(0));
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).hp == 135);
+        CHECK(b.ZMoveUsed(0));
+        b.ChooseMove(0, 1);
+        b.ChooseMove(1, 0);
+        b.Step(); // T2 Splash sin recarga
+        CHECK(b.Get(1).hp == 135);
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step(); // T3 Giga Impact normal 94 -> 41
+        CHECK(b.Get(1).hp == 41);
+        CHECK(rng.Empty());
+    }
+    // Z-Psychic contra Protect: atraviesa al 25 % (117 -> 29; 235->206) con -zbroken.
+    {
+        ScriptedRng rng({23, 15});
+        Battle b(d, MK("mew", "runaway", "psychiumz", {"psychic"}, {0, 0, 0, 252, 0, 0}),
+                 MK("snorlax", "runaway", "", {"protect"}), rng);
+        b.Start();
+        CHECK(b.SetZMoveChoice(0));
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).hp == 206);
+        CHECK(b.FindEvent(EventType::ZBroken) != nullptr);
+        CHECK(HasEventTextM1k(b, EventType::Volatile, "protect")); // M1l-a: escudo creado (Z lo atraviesa sin Activate)
+        CHECK(b.ZMoveUsed(0) && b.Get(0).pp[0] == 9);
+        CHECK(rng.Empty());
+    }
+    // Z-Parting Shot contra Protect: healreplacement si, sin -unboost y sin cambio.
+    {
+        ScriptedRng rng({});
+        Battle b(d, std::vector<BattlePokemon>{MK("snorlax", "runaway", "darkiniumz", {"partingshot"}),
+                                                MK("mew", "runaway", "", {"splash"})},
+                 std::vector<BattlePokemon>{MK("mew", "runaway", "", {"protect"})}, rng);
+        b.Start();
+        CHECK(b.SetZMoveChoice(0));
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.SideLayers(0, "healreplacement") == 1);
+        CHECK(b.Get(1).boosts[StatAtk] == 0 && b.Get(1).boosts[StatSpa] == 0);
+        CHECK(b.Get(0).speciesId == "snorlax" && !b.NeedsPivotSwitch(0));
+        CHECK(HasEventTextM1k(b, EventType::Activate, "protect"));
+        CHECK(rng.Empty());
+    }
+    // Prioridad: Z danino no conserva la prioridad del base (Extreme Speed + Normalium Z -> Breakneck Blitz
+    // prioridad 0): Pikachu rápido con Quick Attack (+1) va primero (Mew 175->164) y luego Breakneck Blitz KO.
+    {
+        ScriptedRng rng({0, 23, 15, 23, 15});
+        Battle b(d, MK("mew", "runaway", "normaliumz", {"extremespeed"}),
+                 MK("pikachu", "runaway", "", {"quickattack"}, {0, 0, 0, 0, 0, 252}), rng);
+        b.Start();
+        CHECK(b.SetZMoveChoice(0));
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(0).hp == 164);
+        CHECK(b.Winner() == 0);
+        auto ids = MoveUsedIdsM1k(b);
+        CHECK(ids.size() == 2 && ids[0] == "quickattack" && ids[1] == "breakneckblitz");
+        CHECK(rng.Empty());
+    }
+    {
+        ScriptedRng rng({0, 23, 15, 0, 23, 15});
+        Battle b(d, MK("mew", "runaway", "", {"extremespeed"}),
+                 MK("pikachu", "runaway", "", {"quickattack"}, {0, 0, 0, 0, 0, 252}), rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(0).hp == 164 && b.Get(1).hp == 49);
+        auto ids = MoveUsedIdsM1k(b);
+        CHECK(ids.size() == 2 && ids[0] == "extremespeed" && ids[1] == "quickattack");
+        CHECK(rng.Empty());
+    }
+    // Sheer Force: no boostea Z (Acid Downpour 105 con Sheer Force = Poison Point; 235->130) y si el base:
+    // Sludge Bomb Sheer Force 70 (235->165, sin tirada de secundario) vs Poison Point 54 (235->181).
+    {
+        ScriptedRng rng({23, 15});
+        Battle b(d, MK("nidoking", "sheerforce", "poisoniumz", {"sludgebomb"}, {0, 0, 0, 252, 0, 0}),
+                 MK("snorlax", "runaway", "", {"splash"}), rng);
+        b.Start();
+        CHECK(b.SetZMoveChoice(0));
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).hp == 130);
+        CHECK(rng.Empty());
+    }
+    {
+        ScriptedRng rng({23, 15});
+        Battle b(d, MK("nidoking", "poisonpoint", "poisoniumz", {"sludgebomb"}, {0, 0, 0, 252, 0, 0}),
+                 MK("snorlax", "runaway", "", {"splash"}), rng);
+        b.Start();
+        CHECK(b.SetZMoveChoice(0));
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).hp == 130);
+        CHECK(rng.Empty());
+    }
+    {
+        ScriptedRng rng({0, 23, 15});
+        Battle b(d, MK("nidoking", "sheerforce", "", {"sludgebomb"}, {0, 0, 0, 252, 0, 0}),
+                 MK("snorlax", "runaway", "", {"splash"}), rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).hp == 165);
+        CHECK(rng.Empty());
+    }
+    {
+        ScriptedRng rng({0, 23, 15, 99});
+        Battle b(d, MK("nidoking", "poisonpoint", "", {"sludgebomb"}, {0, 0, 0, 252, 0, 0}),
+                 MK("snorlax", "runaway", "", {"splash"}), rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).hp == 181);
+        CHECK(rng.Empty());
+    }
+}
+
+TEST(m1k_dyna_hp_duration_and_rounding) {
+    CcData& d = D();
+    // Formulacion exacta de PS: T1 Tackle 43 -> 192/235; T2 Dynamax -> 384/470; Max Strike 112 (235->123);
+    // Tackle 43 -> 341/470; T3 Max Guard (1er uso, sin RNG); T4 Max Guard (Random(3)) -> al expirar cura 171/235.
+    {
+        ScriptedRng rng({0, 0, 23, 15, 0, 23, 15, 0, 23, 15, 0});
+        Battle b(d, MK("snorlax", "runaway", "", {"splash", "strength"}),
+                 MK("snorlax", "runaway", "", {"tackle", "splash"}, {0, 252, 0, 0, 0, 0}), rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step(); // T1 Tackle 43 -> 192
+        CHECK(b.Get(0).hp == 192 && b.Get(0).stats[StatHp] == 235);
+        CHECK(b.CanDynamax(0));
+        CHECK(b.SetDynamaxChoice(0));
+        b.ChooseMove(0, 1); // Strength -> Max Strike
+        b.ChooseMove(1, 0);
+        b.Step(); // T2 Dynamax
+        CHECK(b.IsDynamaxed(0) && b.Get(0).hp == 341 && b.Get(0).stats[StatHp] == 470 && b.Get(0).baseMaxHp == 235);
+        CHECK(b.DynamaxUsed(0) && b.Get(0).dynamaxTurns == 1 && b.DynamaxTurnsLeft(0) == 2);
+        CHECK(b.Get(1).hp == 123 && b.Get(1).boosts[StatSpe] == -1);
+        CHECK(b.FindEvent(EventType::DynamaxStart) != nullptr);
+        CHECK(b.Get(0).choiceLockSlot == -1);
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 1);
+        b.Step(); // T3 Max Guard
+        CHECK(b.IsDynamaxed(0) && b.Get(0).hp == 341 && b.Get(0).dynamaxTurns == 2);
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 1);
+        b.Step(); // T4 Max Guard (stall Random(3)=0), expira al final
+        CHECK(b.DynamaxTurnsLeft(0) == 0 && !b.IsDynamaxed(0));
+        CHECK(b.Get(0).hp == 171 && b.Get(0).stats[StatHp] == 235 && b.Get(0).dynamaxTurns == 0);
+        CHECK(b.FindEvent(EventType::DynamaxEnd) != nullptr);
+        CHECK(rng.Empty());
+    }
+}
+
+TEST(m1k_dyna_duration_and_max_effects) {
+    CcData& d = D();
+    // Duracion y PS: Strength 63 (267->204); Dynamax 235->470; Max Strike 102 (204->102) y Vel -1;
+    // Max Guard T3/T4 (2.º Max Guard consume Random(3)); expira al final del 3.er turno y restaura 235/235.
+    {
+        ScriptedRng rng({0, 23, 15, 23, 15, 0});
+        Battle b(d, MK("snorlax", "runaway", "", {"strength", "splash"}, {0, 252, 0, 0, 0, 0}),
+                 MK("snorlax", "runaway", "", {"splash"}, {252, 0, 252, 0, 0, 4}), rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step(); // T1 Strength 63
+        CHECK(b.Get(1).hp == 204);
+        CHECK(b.SetDynamaxChoice(0));
+        b.ChooseMove(0, 0); // Strength -> Max Strike
+        b.ChooseMove(1, 0);
+        b.Step(); // T2 Dynamax + Max Strike 102
+        CHECK(b.Get(1).hp == 102 && b.Get(1).boosts[StatSpe] == -1);
+        CHECK(b.Get(0).hp == 470 && b.Get(0).stats[StatHp] == 470 && b.Get(0).baseMaxHp == 235);
+        CHECK(b.Get(0).dynamaxed && b.Get(0).dynamaxTurns == 1 && b.DynamaxTurnsLeft(0) == 2 && b.DynamaxUsed(0));
+        const Event* ds = b.FindEvent(EventType::DynamaxStart);
+        CHECK(ds != nullptr && ds->value == 470);
+        b.ChooseMove(0, 1); // Splash -> Max Guard
+        b.ChooseMove(1, 0);
+        b.Step(); // T3 Max Guard (1.er uso: sin RNG)
+        CHECK(b.Get(0).dynamaxed && b.Get(0).dynamaxTurns == 2 && b.Get(0).hp == 470);
+        b.ChooseMove(0, 1);
+        b.ChooseMove(1, 0);
+        b.Step(); // T4 Max Guard (Random(3)) + expiracion
+        CHECK(!b.Get(0).dynamaxed && b.Get(0).dynamaxTurns == 0 && b.DynamaxTurnsLeft(0) == 0);
+        CHECK(b.Get(0).hp == 235 && b.Get(0).stats[StatHp] == 235);
+        const Event* de = b.FindEvent(EventType::DynamaxEnd);
+        CHECK(de != nullptr && de->value == 235);
+        CHECK(rng.Empty());
+    }
+    // Efectos Max: Max Knuckle 94 + Atk +1; Max Airstream 86 + Vel +1; Max Flare 91 + sol y siguiente 136.
+    {
+        ScriptedRng rng({23, 15, 23, 15});
+        Battle b(d, MK("snorlax", "runaway", "", {"brickbreak", "aerialace", "splash"}, {0, 252, 0, 0, 0, 0}),
+                 MK("snorlax", "runaway", "", {"splash"}, {252, 0, 252, 0, 0, 4}), rng);
+        b.Start();
+        CHECK(b.SetDynamaxChoice(0));
+        b.ChooseMove(0, 0); // Brick Break -> Max Knuckle
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).hp == 173); // 94 (x2 vs Normal)
+        CHECK(b.Get(0).boosts[StatAtk] == 1 && b.Get(0).hp == 470);
+        b.ChooseMove(0, 1); // Aerial Ace -> Max Airstream
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).hp == 87); // 86
+        CHECK(b.Get(0).boosts[StatSpe] == 1);
+        CHECK(rng.Empty());
+    }
+    {
+        ScriptedRng rng({23, 15, 23, 15});
+        Battle b(d, MK("charizard", "runaway", "", {"flamethrower", "splash"}, {0, 0, 0, 252, 0, 0}),
+                 MK("snorlax", "runaway", "", {"splash"}), rng);
+        b.Start();
+        CHECK(b.SetDynamaxChoice(0));
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).hp == 144); // 91
+        CHECK(b.CurrentWeather() == Weather::Sun && b.WeatherTurnsLeft() == 4);
+        CHECK(b.Get(0).hp == 306 && b.Get(0).stats[StatHp] == 306);
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).hp == 8); // 136 en sol
+        CHECK(rng.Empty());
+    }
+    // G-Max Wildfire (Charizard con gigantamax): 64 a Blissey 252 PS/252 SpD y 4 ticks de baseMaxHp/6 = 60:
+    // 362 -> 298 -> 238 -> 178 -> 118 -> 58; la side condition termina tras el 4.º tick.
+    {
+        ScriptedRng rng({23, 15, 0});
+        Battle b(d, MK("charizard", "runaway", "", {"flamethrower", "splash"}, {0, 0, 0, 252, 0, 0}),
+                 MK("blissey", "runaway", "", {"splash"}, {252, 0, 0, 0, 252, 0}), rng);
+        b.Mutable(0).gigantamaxFactor = true;
+        b.Start();
+        CHECK(b.CanGigantamax(0) && b.GetMaxMove(0, 0).moveId == "gmaxwildfire" && b.GetMaxMove(0, 0).isGmax);
+        CHECK(b.GetMaxMove(0, 1).moveId == "maxguard" && b.GetMaxMove(0, 1).isMaxGuard);
+        CHECK(b.SetDynamaxChoice(0));
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).hp == 238 && b.SideLayers(1, "gmaxwildfire") == 1 && b.SideConditionTurnsLeft(1, "gmaxwildfire") == 3);
+        const Event* ds = b.FindEvent(EventType::DynamaxStart);
+        CHECK(ds != nullptr && ds->text == "gmax");
+        b.ChooseMove(0, 1); // Splash -> Max Guard (1.er uso)
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).hp == 178 && b.SideConditionTurnsLeft(1, "gmaxwildfire") == 2);
+        b.ChooseMove(0, 1); // Splash -> Max Guard (2.º: Random(3))
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).hp == 118 && b.SideConditionTurnsLeft(1, "gmaxwildfire") == 1);
+        CHECK(!b.IsDynamaxed(0)); // expiro al final del 3.er turno (T3)
+        b.ChooseMove(0, 1);
+        b.ChooseMove(1, 0);
+        b.Step(); // T4: 4.º tick y fin de la side condition
+        CHECK(b.Get(1).hp == 58 && b.SideLayers(1, "gmaxwildfire") == 0);
+        CHECK(rng.Empty());
+    }
+    // G-Max Steelsurge: deja la trampa Acero en el lado rival; Togekiss 160 PS entra y recibe 40 (Acero 2x vs Hada).
+    {
+        ScriptedRng rng({23, 15});
+        Battle b(d, std::vector<BattlePokemon>{MK("copperajah", "runaway", "", {"ironhead", "splash"}, {0, 0, 0, 0, 0, 4})},
+                 std::vector<BattlePokemon>{MK("snorlax", "runaway", "", {"splash"}),
+                                             MK("togekiss", "runaway", "", {"splash"})}, rng);
+        b.Mutable(0).gigantamaxFactor = true;
+        b.Start();
+        CHECK(b.SetDynamaxChoice(0));
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.SideLayers(1, "gmaxsteelsurge") == 1);
+        b.ChooseMove(0, 1); // Max Guard
+        b.ChooseSwitch(1, 1); // Togekiss
+        b.Step();
+        CHECK(b.Get(1).speciesId == "togekiss" && b.Get(1).hp == 120);
+        CHECK(rng.Empty());
+    }
+    // Seleccion G-Max por tipo: Charizard con flag G y Flamethrower -> G-Max Wildfire (BP 130); Air Slash -> Max Airstream;
+    // sin flag -> Max Flare.
+    {
+        ScriptedRng rng({});
+        BattlePokemon g = MK("charizard", "runaway", "", {"flamethrower", "airslash"}, {0, 0, 0, 252, 0, 0});
+        g.gigantamaxFactor = true;
+        Battle b(d, g, MK("snorlax", "runaway", "", {"splash"}), rng);
+        b.Start();
+        const MaxMoveInfo m0 = b.GetMaxMove(0, 0);
+        const MaxMoveInfo m1 = b.GetMaxMove(0, 1);
+        CHECK(m0.valid && m0.isGmax && m0.moveId == "gmaxwildfire" && m0.basePower == 130 && m0.type == "fire");
+        CHECK(m1.valid && !m1.isGmax && m1.moveId == "maxairstream" && m1.basePower == 130 && m1.type == "flying");
+        CHECK(rng.Empty());
+    }
+    {
+        ScriptedRng rng({});
+        Battle b(d, MK("charizard", "runaway", "", {"flamethrower"}, {0, 0, 0, 252, 0, 0}),
+                 MK("snorlax", "runaway", "", {"splash"}), rng);
+        b.Start();
+        CHECK(!b.CanGigantamax(0));
+        const MaxMoveInfo m0 = b.GetMaxMove(0, 0);
+        CHECK(m0.valid && !m0.isGmax && m0.moveId == "maxflare" && m0.basePower == 130);
+        CHECK(rng.Empty());
+    }
+    // G-Max Chi Strike (Machamp): capas 1..3 en el usuario.
+    {
+        ScriptedRng rng({23, 15, 23, 15, 23, 15});
+        Battle b(d, MK("machamp", "runaway", "", {"brickbreak", "splash"}),
+                 MK("snorlax", "runaway", "", {"splash"}, {252, 0, 252, 0, 0, 4}), rng);
+        b.Mutable(0).gigantamaxFactor = true;
+        b.Start();
+        CHECK(b.SetDynamaxChoice(0));
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(0).gmaxChiStrikeLayers == 1 && b.Get(1).hp == 135);
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(0).gmaxChiStrikeLayers == 2 && b.Get(1).hp == 3);
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(0).gmaxChiStrikeLayers == 3 && b.Get(1).hp == 0 && b.Get(1).fainted);
+        CHECK(rng.Empty());
+    }
+    // G-Max Finale (Alcremie): cura maxPS/6 (con Dynamax: 280/6 = 46) tras golpear.
+    {
+        ScriptedRng rng({0, 23, 15, 23, 15});
+        Battle b(d, MK("alcremie", "runaway", "", {"moonblast", "splash"}),
+                 MK("snorlax", "runaway", "", {"tackle", "splash"}), rng);
+        b.Mutable(0).gigantamaxFactor = true;
+        b.Start();
+        b.ChooseMove(0, 1);
+        b.ChooseMove(1, 0);
+        b.Step(); // T1 Tackle 33 -> 107/140
+        CHECK(b.Get(0).hp == 107);
+        CHECK(b.SetDynamaxChoice(0));
+        b.ChooseMove(0, 0); // Moonblast -> G-Max Finale
+        b.ChooseMove(1, 1);
+        b.Step();
+        CHECK(b.Get(0).stats[StatHp] == 280 && b.Get(0).hp == 260); // 214 + 46
+        CHECK(rng.Empty());
+    }
+    // G-Max Befuddle: random(3) -> 0 slp / 1 par / 2 psn; G-Max Stun Shock: random(2) -> 0 par / 1 psn.
+    {
+        ScriptedRng rng({23, 15, 1, 1});
+        Battle b(d, MK("butterfree", "runaway", "", {"bugbuzz", "splash"}),
+                 MK("snorlax", "runaway", "", {"splash"}), rng);
+        b.Mutable(0).gigantamaxFactor = true;
+        b.Start();
+        CHECK(b.SetDynamaxChoice(0));
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).status == Status::Paralysis);
+        CHECK(rng.Empty());
+    }
+    {
+        ScriptedRng rng({23, 15, 1});
+        Battle b(d, MK("toxtricity", "runaway", "", {"thunderbolt", "splash"}),
+                 MK("snorlax", "runaway", "", {"splash"}), rng);
+        b.Mutable(0).gigantamaxFactor = true;
+        b.Start();
+        CHECK(b.SetDynamaxChoice(0));
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).status == Status::Poison);
+        CHECK(rng.Empty());
+    }
+    // G-Max Resonance (Lapras): Aurora Veil en el lado propio.
+    {
+        ScriptedRng rng({23, 15});
+        Battle b(d, MK("lapras", "runaway", "", {"icebeam", "splash"}),
+                 MK("snorlax", "runaway", "", {"splash"}), rng);
+        b.Mutable(0).gigantamaxFactor = true;
+        b.Start();
+        CHECK(b.SetDynamaxChoice(0));
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.SideLayers(0, "auroraveil") == 1);
+        CHECK(rng.Empty());
+    }
+    // G-Max Malodor / Volt Crash: estado al rival con trySetStatus silencioso.
+    {
+        ScriptedRng rng({23, 15});
+        Battle b(d, MK("garbodor", "runaway", "", {"gunkshot", "splash"}),
+                 MK("snorlax", "runaway", "", {"splash"}), rng);
+        b.Mutable(0).gigantamaxFactor = true;
+        b.Start();
+        CHECK(b.SetDynamaxChoice(0));
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).status == Status::Poison);
+        CHECK(rng.Empty());
+    }
+}
+
+TEST(m1k_maxguard_protect_and_dynamax_items) {
+    CcData& d = D();
+    // Protect vs Max Strike: atraviesa al 25 % (102 -> 25; 267->242), -zbroken, y el efecto Max (Vel -1) se aplica.
+    {
+        ScriptedRng rng({23, 15});
+        Battle b(d, MK("snorlax", "runaway", "", {"strength"}, {0, 252, 0, 0, 0, 0}),
+                 MK("snorlax", "runaway", "", {"protect", "splash"}, {252, 0, 252, 0, 0, 4}), rng);
+        b.Start();
+        CHECK(b.SetDynamaxChoice(0));
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).hp == 242);
+        CHECK(b.FindEvent(EventType::ZBroken) != nullptr);
+        CHECK(HasEventTextM1k(b, EventType::Volatile, "protect")); // M1l-a: escudo creado; Max lo atraviesa
+        CHECK(b.Get(1).boosts[StatSpe] == -1);
+        CHECK(rng.Empty());
+    }
+    // Max Guard bloquea Max Strike integramente (0 dano, sin -zbroken, sin efectos).
+    {
+        ScriptedRng rng({});
+        Battle b(d, MK("snorlax", "runaway", "", {"splash"}),
+                 MK("snorlax", "runaway", "", {"strength", "splash"}, {0, 252, 0, 0, 0, 4}), rng);
+        b.Start();
+        CHECK(b.SetDynamaxChoice(0));
+        CHECK(b.SetDynamaxChoice(1));
+        b.ChooseMove(0, 0); // Splash -> Max Guard
+        b.ChooseMove(1, 0); // Strength -> Max Strike
+        b.Step();
+        CHECK(b.Get(0).hp == 470 && b.Get(1).hp == 470);
+        CHECK(HasEventTextM1k(b, EventType::Activate, "maxguard"));
+        CHECK(b.FindEvent(EventType::ZBroken) == nullptr);
+        CHECK(rng.Empty());
+    }
+    // Max Knuckle contra Gengar (Fantasma, inmune a Lucha): falla por inmunidad y NO da el +1 Atk.
+    {
+        ScriptedRng rng({});
+        Battle b(d, MK("snorlax", "runaway", "", {"brickbreak"}, {0, 252, 0, 0, 0, 0}),
+                 MK("gengar", "runaway", "", {"splash"}), rng);
+        b.Start();
+        CHECK(b.SetDynamaxChoice(0));
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).hp == 135);
+        CHECK(b.Get(0).boosts[StatAtk] == 0);
+        CHECK(HasEventTextM1k(b, EventType::Failed, "typeimmune"));
+        CHECK(rng.Empty());
+    }
+    // Max Flare a traves de Protect: 25 % de 91 = 23 (235->212) y pone sol igualmente.
+    {
+        ScriptedRng rng({23, 15});
+        Battle b(d, MK("charizard", "runaway", "", {"flamethrower"}, {0, 0, 0, 252, 0, 0}),
+                 MK("snorlax", "runaway", "", {"protect"}), rng);
+        b.Start();
+        CHECK(b.SetDynamaxChoice(0));
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).hp == 212);
+        CHECK(b.CurrentWeather() == Weather::Sun);
+        CHECK(b.FindEvent(EventType::ZBroken) != nullptr);
+        CHECK(rng.Empty());
+    }
+    // Choice Band: Strength normal 94 (CB x1.5); Max Strike 102 (boost suprimido); lock ignorado/limpiado al
+    // Dynamax; primer movimiento normal tras expirar vuelve a fijar el lock.
+    {
+        ScriptedRng rng({0, 23, 15, 23, 15, 0});
+        Battle b(d, MK("snorlax", "runaway", "choiceband", {"strength", "splash"}, {0, 252, 0, 0, 0, 0}),
+                 MK("snorlax", "runaway", "", {"splash"}, {252, 0, 252, 0, 0, 4}), rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step(); // T1 Strength con Choice Band 94
+        CHECK(b.Get(1).hp == 173 && b.Get(0).choiceLockSlot == 0);
+        CHECK(b.SetDynamaxChoice(0));
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step(); // T2 Max Strike 102 = sin objeto
+        CHECK(b.Get(1).hp == 71 && b.Get(0).choiceLockSlot == -1);
+        b.ChooseMove(0, 1); // Splash -> Max Guard (permitido; el lock de Choice se ignora)
+        b.ChooseMove(1, 0);
+        CHECK(b.BothChosen());
+        b.Step(); // T3 Max Guard
+        b.ChooseMove(0, 1);
+        b.ChooseMove(1, 0);
+        CHECK(b.BothChosen());
+        b.Step(); // T4 Max Guard (Random(3)) + expira
+        CHECK(!b.IsDynamaxed(0) && b.Get(0).choiceLockSlot == -1);
+        b.ChooseMove(0, 1); // T5 primer movimiento normal con Choice: Splash fija el lock en la ranura 1
+        b.ChooseMove(1, 0);
+        CHECK(b.BothChosen());
+        b.Step();
+        CHECK(b.Get(0).choiceLockSlot == 1 && b.Get(1).hp == 71);
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        CHECK(!b.BothChosen()); // Strength bloqueado por Choice
+        CHECK(rng.Empty());
+    }
+    // Chaleco Asalto: Max Guard no disponible; Max Strike si; SpD x1.5 sigue aplicando (no se prueba dano especial aqui).
+    {
+        ScriptedRng rng({23, 15});
+        Battle b(d, MK("snorlax", "runaway", "assaultvest", {"strength", "splash"}),
+                 MK("snorlax", "runaway", "", {"splash"}, {0, 0, 0, 0, 0, 4}), rng);
+        b.Start();
+        CHECK(b.GetMaxMove(0, 0).valid && b.GetMaxMove(0, 0).moveId == "maxstrike");
+        CHECK(!b.GetMaxMove(0, 1).valid); // estado + Chaleco Asalto -> sin Max Guard
+        CHECK(b.CanDynamax(0));
+        CHECK(b.SetDynamaxChoice(0));
+        b.ChooseMove(0, 1); // invalido: Splash -> Max Guard deshabilitado
+        b.ChooseMove(1, 0);
+        CHECK(!b.BothChosen());
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        CHECK(b.BothChosen());
+        b.Step();
+        CHECK(b.Get(1).hp == 123); // Max Strike 112 (235->123)
+        CHECK(b.Get(0).stats[StatHp] == 470);
+        CHECK(rng.Empty());
+    }
+    // Flinch bloqueado en Dynamax: Air Slash (30 %) hace dano pero Snorlax usa Max Strike igualmente.
+    {
+        ScriptedRng rng({0, 23, 15, 0, 23, 15});
+        Battle b(d, MK("mew", "runaway", "", {"airslash"}),
+                 MK("snorlax", "runaway", "", {"strength", "splash"}), rng);
+        b.Start();
+        CHECK(b.SetDynamaxChoice(1));
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).hp == 443); // 470 - 27
+        CHECK(b.Get(0).hp == 96);  // 175 - 79 (Max Strike si se uso)
+        auto ids = MoveUsedIdsM1k(b);
+        CHECK(ids.size() == 2 && ids[0] == "airslash" && ids[1] == "maxstrike");
+        CHECK(rng.Empty());
+    }
+    // Movimientos de peso y OHKO fallan contra un objetivo Dynamaxed (sin tiradas de precision).
+    {
+        ScriptedRng rng({23, 15});
+        Battle b(d, MK("mew", "runaway", "", {"lowkick"}),
+                 MK("snorlax", "runaway", "", {"strength", "splash"}), rng);
+        b.Start();
+        CHECK(b.SetDynamaxChoice(1));
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(HasEventTextM1k(b, EventType::Failed, "dynamax"));
+        CHECK(b.Get(1).hp == 470 && b.Get(0).hp == 96);
+        CHECK(rng.Empty());
+    }
+    {
+        ScriptedRng rng({23, 15});
+        Battle b(d, MK("mew", "runaway", "", {"fissure"}),
+                 MK("snorlax", "runaway", "", {"strength", "splash"}), rng);
+        b.Start();
+        CHECK(b.SetDynamaxChoice(1));
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(HasEventTextM1k(b, EventType::Failed, "ohko"));
+        CHECK(b.Get(1).hp == 470 && b.Get(0).hp == 96);
+        CHECK(rng.Empty());
+    }
+    // Cambio voluntario termina Dynamax: 427/470 -> cambio: -end Dynamax, -heal 214/235; cupo sigue gastado.
+    {
+        ScriptedRng rng({0, 23, 15, 23, 15});
+        Battle b(d, std::vector<BattlePokemon>{MK("snorlax", "runaway", "", {"strength", "splash"}),
+                                                MK("pikachu", "runaway", "", {"splash"})},
+                 std::vector<BattlePokemon>{MK("snorlax", "runaway", "", {"tackle", "splash"}, {0, 252, 0, 0, 0, 4})}, rng);
+        b.Start();
+        CHECK(b.SetDynamaxChoice(0));
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step(); // T1: Tackle 43 (470->427), Max Strike 112 (235->123)
+        CHECK(b.Get(0).hp == 427 && b.Get(0).stats[StatHp] == 470 && b.Get(1).hp == 123);
+        b.ChooseSwitch(0, 1);
+        b.ChooseMove(1, 1);
+        b.Step(); // T2: cambio -> termina Dynamax y cura a 214/235
+        CHECK(b.Get(0).speciesId == "pikachu");
+        const BattlePokemon& bench = b.TeamMember(0, 0);
+        CHECK(bench.hp == 214 && bench.stats[StatHp] == 235 && !bench.dynamaxed && bench.dynamaxTurns == 0);
+        const Event* de = b.FindEvent(EventType::DynamaxEnd);
+        CHECK(de != nullptr && de->value == 214);
+        CHECK(b.DynamaxUsed(0) && !b.CanDynamax(0) && !b.SetDynamaxChoice(0));
+        CHECK(rng.Empty());
+    }
+    // Shedinja: no duplica PS (1/1); Max Guard funciona; al expirar sigue 1/1.
+    {
+        ScriptedRng rng({0, 0});
+        Battle b(d, MK("shedinja", "wonderguard", "", {"splash"}),
+                 MK("snorlax", "runaway", "", {"splash"}), rng);
+        b.Start();
+        CHECK(b.SetDynamaxChoice(0));
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(0).dynamaxed && b.Get(0).hp == 1 && b.Get(0).stats[StatHp] == 1);
+        CHECK(b.GetMaxMove(0, 0).isMaxGuard);
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(0).dynamaxTurns == 2 && b.Get(0).hp == 1);
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(!b.Get(0).dynamaxed && b.Get(0).hp == 1 && b.Get(0).stats[StatHp] == 1);
+        CHECK(rng.Empty());
+    }
+}
+
+TEST(m1k_dyna_sleep_and_cellzero_exclusions) {
+    CcData& d = D();
+    // Dynamax declarado dormido: se activa, pierde el turno, el contador avanza y dura sus 3 turnos;
+    // al despertar (T4) usa Max Strike y al final del turno expira.
+    {
+        ScriptedRng rng({0, 2, 23, 15});
+        Battle b(d, MK("mew", "runaway", "", {"spore", "splash"}),
+                 MK("snorlax", "runaway", "", {"strength", "splash"}), rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step(); // T1 Spore: sueno 4 turnos; Snorlax pierde el turno (contador 3)
+        CHECK(b.Get(1).status == Status::Sleep && b.Get(1).statusCounter == 3);
+        CHECK(b.SetDynamaxChoice(1));
+        b.ChooseMove(0, 1);
+        b.ChooseMove(1, 0);
+        b.Step(); // T2 dormido: Dynamax se activa (470) y pierde el turno; dynamaxTurns 1
+        CHECK(b.Get(1).dynamaxed && b.Get(1).hp == 470 && b.Get(1).dynamaxTurns == 1);
+        CHECK(b.Get(1).status == Status::Sleep && b.Get(1).statusCounter == 2);
+        CHECK(b.Get(1).pp[0] == 15); // no se desconto PP
+        CHECK(b.DynamaxUsed(1));
+        b.ChooseMove(0, 1);
+        b.ChooseMove(1, 0);
+        b.Step(); // T3 dormido; dynamaxTurns 2
+        CHECK(b.Get(1).dynamaxed && b.Get(1).dynamaxTurns == 2 && b.Get(1).statusCounter == 1);
+        b.ChooseMove(0, 1);
+        b.ChooseMove(1, 0);
+        b.Step(); // T4 despierta, Max Strike (Mew 175->94), expira Dynamax al final (235/235)
+        CHECK(b.Get(1).status == Status::None);
+        CHECK(b.Get(0).hp == 96);
+        CHECK(!b.Get(1).dynamaxed && b.Get(1).hp == 235 && b.Get(1).stats[StatHp] == 235);
+        CHECK(b.FindEvent(EventType::StatusCured) != nullptr && b.FindEvent(EventType::DynamaxEnd) != nullptr);
+        CHECK(rng.Empty());
+    }
+    // Mega bloquea Dynamax en el bando (mismo Pokemon y otro Pokemon del equipo).
+    {
+        ScriptedRng rng({});
+        Battle b(d, std::vector<BattlePokemon>{MK("beedrill", "runaway", "beedrillite", {"splash"}),
+                                                MK("snorlax", "runaway", "", {"splash"})},
+                 std::vector<BattlePokemon>{MK("mew", "runaway", "", {"splash"})}, rng);
+        b.Start();
+        CHECK(b.CanMegaEvolve(0));
+        CHECK(!b.CanDynamax(0)); // porta piedra Mega
+        CHECK(b.SetMegaChoice(0));
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.MegaUsed(0) && b.Get(0).speciesId == "beedrillmega");
+        CHECK(!b.CanDynamax(0) && !b.SetDynamaxChoice(0));
+        b.ChooseSwitch(0, 1);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(0).speciesId == "snorlax");
+        CHECK(!b.CanDynamax(0) && !b.SetDynamaxChoice(0)); // megaUsed[0] bloquea Dynamax del bando
+        CHECK(!b.MegaUsed(1));
+        CHECK(rng.Empty());
+    }
+    // Dynamax bloquea Mega en el bando (otro Pokemon con piedra tras usar Dynamax).
+    {
+        ScriptedRng rng({});
+        Battle b(d, std::vector<BattlePokemon>{MK("snorlax", "runaway", "", {"splash"}),
+                                                MK("beedrill", "runaway", "beedrillite", {"splash"})},
+                 std::vector<BattlePokemon>{MK("mew", "runaway", "", {"splash"})}, rng);
+        b.Start();
+        CHECK(b.CanDynamax(0) && b.SetDynamaxChoice(0));
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(0).dynamaxed && b.Get(0).hp == 470);
+        CHECK(!b.CanTerastallize(0)); // mismo Pokemon no puede Tera mientras esta Dynamaxed
+        CHECK(!b.SetTeraChoice(0, "normal"));
+        b.ChooseSwitch(0, 1);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(0).speciesId == "beedrill" && b.Get(0).hp == 140);
+        CHECK(b.DynamaxUsed(0) && !b.CanMegaEvolve(0) && !b.SetMegaChoice(0)); // dynamaxUsed[0] bloquea Mega
+        CHECK(b.FindEvent(EventType::DynamaxEnd) != nullptr);
+        CHECK(rng.Empty());
+    }
+    // Tera y Dynamax no coexisten en el mismo Pokemon; otro Pokemon del bando si puede Dynamax (cupo libre).
+    {
+        ScriptedRng rng({});
+        Battle b(d, std::vector<BattlePokemon>{MK("charizard", "runaway", "", {"splash"}, {0, 0, 0, 0, 0, 0}, "Fire"),
+                                                MK("snorlax", "runaway", "", {"splash"})},
+                 std::vector<BattlePokemon>{MK("snorlax", "runaway", "", {"splash"})}, rng);
+        b.Start();
+        CHECK(b.CanDynamax(0) && b.CanTerastallize(0));
+        CHECK(b.SetTeraChoice(0, "fire"));
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(0).terastallized && b.Get(0).teraTypeActive == "fire" && b.TeraUsed(0));
+        CHECK(!b.CanDynamax(0) && !b.SetDynamaxChoice(0));
+        CHECK(!b.DynamaxUsed(0));
+        b.ChooseSwitch(0, 1);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(0).speciesId == "snorlax");
+        CHECK(b.CanDynamax(0)); // Tera usada por el bando no impide Dynamax con otro Pokemon
+        CHECK(!b.CanTerastallize(0) && !b.SetTeraChoice(0, "water")); // cupo Tera del bando gastado
+        CHECK(b.SetDynamaxChoice(0));
+        b.ClearGimmickChoices(0);
+        CHECK(rng.Empty());
+    }
+    // Cristal Z bloquea Tera y Dynamax (mismo objeto); Z y Tera no coexisten; 1 Z por bando.
+    {
+        ScriptedRng rng({});
+        Battle b(d, std::vector<BattlePokemon>{MK("mew", "runaway", "normaliumz", {"splash"}),
+                                                MK("pikachu", "runaway", "normaliumz", {"splash"})},
+                 std::vector<BattlePokemon>{MK("snorlax", "runaway", "", {"splash"})}, rng);
+        b.Start();
+        CHECK(b.HasAnyZMove(0) && b.CanDynamax(0) == false && b.CanTerastallize(0) == false);
+        CHECK(!b.SetTeraChoice(0, "fire") && !b.SetDynamaxChoice(0));
+        CHECK(b.SetZMoveChoice(0));
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(0).boosts[StatAtk] == 3 && b.ZMoveUsed(0));
+        CHECK(!b.HasAnyZMove(0) && !b.SetZMoveChoice(0));
+        b.ChooseSwitch(0, 1); // Pikachu con Normalium Z en banca
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(0).speciesId == "pikachu");
+        CHECK(!b.HasAnyZMove(0) && !b.SetZMoveChoice(0)); // cupo Z del bando gastado
+        CHECK(rng.Empty());
+    }
+    // Validaciones de setters y tipos Tera.
+    {
+        ScriptedRng rng({});
+        Battle b(d, MK("mew", "runaway", "", {"splash"}), MK("snorlax", "runaway", "", {"splash"}), rng);
+        b.Start();
+        CHECK(!b.SetMegaChoice(0));
+        CHECK(!b.SetTeraChoice(0, "banana"));
+        CHECK(b.SetTeraChoice(0, ""));
+        b.ClearGimmickChoices(0);
+        CHECK(b.SetTeraChoice(0, "STELLAR"));
+        CHECK(b.SetTeraChoice(0, "fire")); // SetXChoice reemplaza la declaracion anterior (mutuamente excluyentes)
+        CHECK(b.SetTeraChoice(0, "stellar"));
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(0).terastallized && b.Get(0).teraTypeActive == "stellar");
+        CHECK(rng.Empty());
+    }
+}
+
+
 int main(int argc, char** argv) {
     if (argc < 2) {
         std::printf("Uso: CellZeroCoreTests <ruta a game/CellZero/Data>\n");

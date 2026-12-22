@@ -28,8 +28,9 @@ function snapshot(p) {
 }
 
 // teams: {p1:[...], p2:[...]}; turns: [{choices:[["p1","move 1"],["p2","move 1"]], queue:[...]}]
-function runScenario(teams, turns) {
-  const b = new Battle({ formatid: "gen9customgame" });
+// format opcional (por defecto gen9customgame; M1k usa gen9nationaldexag y gen8customgame)
+function runScenario(teams, turns, format = "gen9customgame") {
+  const b = new Battle({ formatid: format });
   b.setPlayer("p1", { name: "A", team: pack(teams.p1) });
   b.setPlayer("p2", { name: "B", team: pack(teams.p2) });
   if (b.requestState === "teampreview") { b.choose("p1", "team 1"); b.choose("p2", "team 1"); }
@@ -2235,6 +2236,303 @@ const SCENARIOS = {
     { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
     { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0, 23, 15] },
   ]],
+
+  // ---- M1k: Mega/Primal/Ultra (gen9nationaldexag) ----
+  m1k_mega_order: [{
+    p1: [m1jMon("Beedrill", "Swarm", "Beedrillite", ["splash"])],
+    p2: [m1j("Mew", ["splash"])],
+  }, [{ choices: [["p1", "move 1 mega"], ["p2", "move 1"]], queue: [] }], "gen9nationaldexag"],
+  m1k_mega_order_control: [{
+    p1: [m1jMon("Beedrill", "Swarm", "Beedrillite", ["splash"])],
+    p2: [m1j("Mew", ["splash"])],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] }], "gen9nationaldexag"],
+  m1k_mega_stats_garchomp: [{
+    p1: [m1jMon("Garchomp", "Sand Veil", "Garchompite", ["dragonclaw", "splash"])],
+    p2: [{ species: "Snorlax", level: 50, ability: "Run Away", moves: ["tackle", "splash"], evs: { atk: 252 } }],
+  }, [
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0, 15, 15] },
+    { choices: [["p1", "move 1 mega"], ["p2", "move 2"]], queue: [0, 23, 15] },
+  ], "gen9nationaldexag"],
+  m1k_mega_manectric: [{
+    p1: [m1jMon("Manectric", "Static", "Manectite", ["splash"])],
+    p2: [m1j("Snorlax", ["splash"])],
+  }, [{ choices: [["p1", "move 1 mega"], ["p2", "move 1"]], queue: [] }], "gen9nationaldexag"],
+  m1k_mega_charizard_y: [{
+    p1: [{ species: "Charizard", level: 50, ability: "Blaze", item: "Charizardite Y", moves: ["flamethrower", "splash"], evs: { spa: 252 } }],
+    p2: [m1j("Snorlax", ["splash"])],
+  }, [{ choices: [["p1", "move 1 mega"], ["p2", "move 1"]], queue: [0, 23, 15, 99] }], "gen9nationaldexag"],
+  m1k_mega_rayquaza: [{
+    p1: [m1jMon("Rayquaza", "Air Lock", "", ["dragonascent", "splash"])],
+    p2: [m1j("Snorlax", ["splash"])],
+  }, [{ choices: [["p1", "move 2 mega"], ["p2", "move 1"]], queue: [] }], "gen9nationaldexag"],
+  m1k_ultra_burst: [{
+    p1: [m1jMon("Necrozma-Dusk-Mane", "Prism Armor", "Ultranecrozium Z", ["splash", "photongeyser"])],
+    p2: [{ species: "Snorlax", level: 50, ability: "Run Away", moves: ["splash"], evs: { hp: 252, spe: 4 } }],
+  }, [
+    { choices: [["p1", "move 1 ultra"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 2 zmove"], ["p2", "move 1"]], queue: [23, 15] },
+  ], "gen9nationaldexag"],
+  m1k_primal_groudon_sr: [{
+    p1: [m1j("Mew", ["splash"]), m1jMon("Groudon", "Drought", "Red Orb", ["splash"]), m1jMon("Beedrill", "Swarm", "Beedrillite", ["splash"])],
+    p2: [m1j("Snorlax", ["stealthrock", "splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "switch 2"], ["p2", "move 2"]], queue: [] },
+    { choices: [["p1", "switch 3"], ["p2", "move 2"]], queue: [] },
+  ], "gen9nationaldexag"],
+  m1k_primal_desolate_land: [{
+    p1: [m1jMon("Groudon", "Drought", "Red Orb", ["splash"])],
+    p2: [{ species: "Kyogre", level: 50, ability: "Drizzle", moves: ["originpulse"], evs: { spe: 4 } }],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] }], "gen9nationaldexag"],
+
+  // ---- M1k: Teracristalizacion ----
+  m1k_tera_charizard_none: [{
+    p1: [{ species: "Charizard", level: 50, ability: "Run Away", moves: ["flamethrower"], evs: { spa: 252 } }],
+    p2: [m1j("Snorlax", ["splash"])],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15, 99] }], "gen9nationaldexag"],
+  m1k_tera_charizard_fire: [{
+    p1: [{ species: "Charizard", level: 50, ability: "Run Away", teraType: "Fire", moves: ["flamethrower"], evs: { spa: 252 } }],
+    p2: [m1j("Snorlax", ["splash"])],
+  }, [{ choices: [["p1", "move 1 terastallize"], ["p2", "move 1"]], queue: [0, 23, 15, 99] }], "gen9nationaldexag"],
+  m1k_tera_charizard_electric: [{
+    p1: [{ species: "Charizard", level: 50, ability: "Run Away", teraType: "Electric", moves: ["flamethrower"], evs: { spa: 252 } }],
+    p2: [m1j("Snorlax", ["splash"])],
+  }, [{ choices: [["p1", "move 1 terastallize"], ["p2", "move 1"]], queue: [0, 23, 15, 99] }], "gen9nationaldexag"],
+  m1k_tera_defense_fire: [{
+    p1: [{ species: "Mew", level: 50, ability: "Run Away", moves: ["surf"], evs: { spa: 252 } }],
+    p2: [{ species: "Snorlax", level: 50, ability: "Run Away", teraType: "Fire", moves: ["splash"], evs: { hp: 252 } }],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1 terastallize"]], queue: [0, 23, 15] }], "gen9nationaldexag"],
+  m1k_tera_defense_grass: [{
+    p1: [{ species: "Mew", level: 50, ability: "Run Away", moves: ["surf"], evs: { spa: 252 } }],
+    p2: [{ species: "Snorlax", level: 50, ability: "Run Away", teraType: "Grass", moves: ["splash"], evs: { hp: 252 } }],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1 terastallize"]], queue: [0, 23, 15] }], "gen9nationaldexag"],
+  m1k_tera_defense_ground_immune: [{
+    p1: [{ species: "Mew", level: 50, ability: "Run Away", moves: ["thunderbolt"], evs: { spa: 252 } }],
+    p2: [{ species: "Snorlax", level: 50, ability: "Run Away", teraType: "Ground", moves: ["splash"], evs: { hp: 252 } }],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1 terastallize"]], queue: [] }], "gen9nationaldexag"],
+  m1k_tera_adaptability: [{
+    p1: [{ species: "Crawdaunt", level: 50, ability: "Adaptability", teraType: "Water", moves: ["crabhammer"], evs: { atk: 252 } }],
+    p2: [m1j("Snorlax", ["splash"])],
+  }, [{ choices: [["p1", "move 1 terastallize"], ["p2", "move 1"]], queue: [0, 23, 15] }], "gen9nationaldexag"],
+  m1k_tera_blast_fire: [{
+    p1: [{ species: "Mew", level: 50, ability: "Run Away", teraType: "Fire", moves: ["terablast"], evs: { spa: 252 } }],
+    p2: [m1j("Snorlax", ["splash"])],
+  }, [{ choices: [["p1", "move 1 terastallize"], ["p2", "move 1"]], queue: [0, 23, 15] }], "gen9nationaldexag"],
+  m1k_tera_blast_stellar: [{
+    p1: [{ species: "Mew", level: 50, ability: "Run Away", teraType: "Stellar", moves: ["terablast"], evs: { spa: 252 } }],
+    p2: [m1j("Snorlax", ["splash"])],
+  }, [{ choices: [["p1", "move 1 terastallize"], ["p2", "move 1"]], queue: [0, 23, 15, 0] }], "gen9nationaldexag"],
+  m1k_tera_stellar_once: [{
+    p1: [{ species: "Mew", level: 50, ability: "Run Away", teraType: "Stellar", moves: ["swift", "psychic", "thunderbolt", "splash"], evs: { spa: 252 } }],
+    p2: [{ species: "Blissey", level: 50, ability: "Run Away", moves: ["splash"], evs: { hp: 252, spd: 252 } }],
+  }, [
+    { choices: [["p1", "move 1 terastallize"], ["p2", "move 1"]], queue: [23, 15] },
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [23, 15] },
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0, 23, 15, 99] },
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0, 23, 15, 99] },
+    { choices: [["p1", "move 3"], ["p2", "move 1"]], queue: [0, 23, 15, 99] },
+    { choices: [["p1", "move 3"], ["p2", "move 1"]], queue: [0, 23, 15, 99] },
+  ], "gen9nationaldexag"],
+  m1k_tera_grounded_pidgeot: [{
+    p1: [{ species: "Mew", level: 50, ability: "Run Away", moves: ["earthquake"], evs: { atk: 252 } }],
+    p2: [{ species: "Pidgeot", level: 50, ability: "Run Away", teraType: "Normal", moves: ["splash"] }],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1 terastallize"]], queue: [0, 23, 15] }], "gen9nationaldexag"],
+  m1k_tera_grounded_spikes: [{
+    p1: [m1j("Mew", ["spikes", "splash"])],
+    p2: [
+      { species: "Pidgeot", level: 50, ability: "Run Away", teraType: "Normal", moves: ["splash"] },
+      { species: "Blastoise", level: 50, ability: "Run Away", moves: ["splash"] },
+    ],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1 terastallize"]], queue: [] },
+    { choices: [["p1", "move 2"], ["p2", "switch 2"]], queue: [] },
+    { choices: [["p1", "move 2"], ["p2", "switch 2"]], queue: [] },
+  ], "gen9nationaldexag"],
+  m1k_tera_lowbp_ember: [{
+    p1: [{ species: "Charizard", level: 50, ability: "Run Away", teraType: "Fire", moves: ["ember"], evs: { spa: 252 } }],
+    p2: [m1j("Snorlax", ["splash"])],
+  }, [{ choices: [["p1", "move 1 terastallize"], ["p2", "move 1"]], queue: [0, 23, 15, 99] }], "gen9nationaldexag"],
+  m1k_tera_lowbp_furyswipes: [{
+    p1: [{ species: "Mew", level: 50, ability: "Run Away", teraType: "Normal", moves: ["furyswipes"], evs: { atk: 252 } }],
+    p2: [m1j("Snorlax", ["splash"])],
+  }, [{ choices: [["p1", "move 1 terastallize"], ["p2", "move 1"]], queue: [0, 6, 23, 15, 23, 15] }], "gen9nationaldexag"],
+
+  // ---- M1k: Z-movimientos ----
+  m1k_z_psychic: [{
+    p1: [{ species: "Mew", level: 50, ability: "Run Away", item: "Psychium Z", moves: ["splash", "psychic"], evs: { spa: 252 } }],
+    p2: [m1j("Snorlax", ["splash"])],
+  }, [
+    { choices: [["p1", "move 2 zmove"], ["p2", "move 1"]], queue: [23, 15] },
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0, 23, 15, 99] },
+  ], "gen9nationaldexag"],
+  m1k_z_splash: [{
+    p1: [m1jMon("Mew", "Run Away", "Normalium Z", ["splash"])],
+    p2: [m1j("Snorlax", ["splash"])],
+  }, [{ choices: [["p1", "move 1 zmove"], ["p2", "move 1"]], queue: [] }], "gen9nationaldexag"],
+  m1k_z_swords_dance: [{
+    p1: [m1jMon("Mew", "Run Away", "Normalium Z", ["swordsdance", "splash"])],
+    p2: [m1j("Snorlax", ["growl", "splash"])],
+  }, [
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0] },
+    { choices: [["p1", "move 1 zmove"], ["p2", "move 2"]], queue: [] },
+  ], "gen9nationaldexag"],
+  m1k_z_haze: [{
+    p1: [{ species: "Mew", level: 50, ability: "Run Away", item: "Icium Z", moves: ["haze", "splash"], evs: { hp: 252 } }],
+    p2: [m1j("Snorlax", ["tackle", "swordsdance", "splash"])],
+  }, [
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0, 23, 15] },
+    { choices: [["p1", "move 2"], ["p2", "move 2"]], queue: [] },
+    { choices: [["p1", "move 1 zmove"], ["p2", "move 3"]], queue: [] },
+  ], "gen9nationaldexag"],
+  m1k_z_tailwind: [{
+    p1: [m1jMon("Mew", "Run Away", "Flyinium Z", ["tailwind"])],
+    p2: [m1j("Snorlax", ["splash"])],
+  }, [{ choices: [["p1", "move 1 zmove"], ["p2", "move 1"]], queue: [] }], "gen9nationaldexag"],
+  m1k_z_sing_miss: [{
+    p1: [m1jMon("Mew", "Run Away", "Normalium Z", ["sing"])],
+    p2: [m1j("Snorlax", ["splash"])],
+  }, [{ choices: [["p1", "move 1 zmove"], ["p2", "move 1"]], queue: [99] }], "gen9nationaldexag"],
+  m1k_z_parting_shot: [{
+    p1: [
+      m1j("Snorlax", ["splash"]),
+      { species: "Mew", level: 50, ability: "Run Away", item: "Darkinium Z", moves: ["partingshot", "splash"] },
+    ],
+    p2: [{ species: "Pikachu", level: 50, ability: "Run Away", moves: ["psychic", "splash"], evs: { spa: 252, spe: 252 } }],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15, 99] },
+    { choices: [["p1", "switch 2"], ["p2", "move 2"]], queue: [] },
+    { choices: [["p1", "move 1 zmove"], ["p2", "move 2"]], queue: [0] },
+    { choices: [["p1", "switch 2"]], queue: [] },
+  ], "gen9nationaldexag"],
+  m1k_z_snorlium: [{
+    p1: [m1jMon("Snorlax", "Run Away", "Snorlium Z", ["gigaimpact", "splash"])],
+    p2: [{ species: "Snorlax", level: 50, ability: "Run Away", moves: ["splash"], evs: { hp: 252, def: 252, spe: 4 } }],
+  }, [{ choices: [["p1", "move 1 zmove"], ["p2", "move 1"]], queue: [23, 15] }], "gen9nationaldexag"],
+  m1k_z_psychic_vs_protect: [{
+    p1: [{ species: "Mew", level: 50, ability: "Run Away", item: "Psychium Z", moves: ["psychic"], evs: { spa: 252 } }],
+    p2: [m1j("Snorlax", ["protect"])],
+  }, [{ choices: [["p1", "move 1 zmove"], ["p2", "move 1"]], queue: [23, 15] }], "gen9nationaldexag"],
+  m1k_z_parting_vs_protect: [{
+    p1: [m1jMon("Snorlax", "Run Away", "Darkinium Z", ["partingshot"])],
+    p2: [m1j("Mew", ["protect"])],
+  }, [{ choices: [["p1", "move 1 zmove"], ["p2", "move 1"]], queue: [] }], "gen9nationaldexag"],
+  m1k_z_sheerforce: [{
+    p1: [{ species: "Nidoking", level: 50, ability: "Sheer Force", item: "Poisonium Z", moves: ["sludgebomb"], evs: { spa: 252 } }],
+    p2: [m1j("Snorlax", ["splash"])],
+  }, [{ choices: [["p1", "move 1 zmove"], ["p2", "move 1"]], queue: [23, 15] }], "gen9nationaldexag"],
+  m1k_z_sheerforce_base: [{
+    p1: [{ species: "Nidoking", level: 50, ability: "Sheer Force", moves: ["sludgebomb"], evs: { spa: 252 } }],
+    p2: [m1j("Snorlax", ["splash"])],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] }], "gen9nationaldexag"],
+  m1k_z_priority: [{
+    p1: [m1jMon("Mew", "Run Away", "Normalium Z", ["extremespeed"])],
+    p2: [{ species: "Pikachu", level: 50, ability: "Run Away", moves: ["quickattack"], evs: { spe: 252 } }],
+  }, [{ choices: [["p1", "move 1 zmove"], ["p2", "move 1"]], queue: [0, 23, 15, 23, 15] }], "gen9nationaldexag"],
+
+  // ---- M1k: Dynamax / G-Max (gen8customgame) ----
+  m1k_dyna_duration: [{
+    p1: [{ species: "Snorlax", level: 50, ability: "Run Away", moves: ["strength", "splash"], evs: { atk: 252 } }],
+    p2: [{ species: "Snorlax", level: 50, ability: "Run Away", moves: ["splash"], evs: { hp: 252, def: 252, spe: 4 } }],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] },
+    { choices: [["p1", "move 1 dynamax"], ["p2", "move 1"]], queue: [23, 15] },
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0] },
+  ], "gen8customgame"],
+  m1k_dyna_hp_rounding: [{
+    p1: [{ species: "Snorlax", level: 50, ability: "Run Away", moves: ["splash", "strength"], evs: { spe: 4 } }],
+    p2: [{ species: "Snorlax", level: 50, ability: "Run Away", moves: ["tackle", "splash"], evs: { atk: 252 } }],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] },
+    { choices: [["p1", "move 2 dynamax"], ["p2", "move 1"]], queue: [23, 15, 0, 23, 15] },
+    { choices: [["p1", "move 1"], ["p2", "move 2"]], queue: [] },
+    { choices: [["p1", "move 1"], ["p2", "move 2"]], queue: [0] },
+  ], "gen8customgame"],
+  m1k_dyna_max_effects: [{
+    p1: [{ species: "Snorlax", level: 50, ability: "Run Away", moves: ["brickbreak", "aerialace", "splash"], evs: { atk: 252 } }],
+    p2: [{ species: "Snorlax", level: 50, ability: "Run Away", moves: ["splash"], evs: { hp: 252, def: 252, spe: 4 } }],
+  }, [
+    { choices: [["p1", "move 1 dynamax"], ["p2", "move 1"]], queue: [23, 15] },
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [23, 15] },
+  ], "gen8customgame"],
+  m1k_dyna_max_flare: [{
+    p1: [{ species: "Charizard", level: 50, ability: "Run Away", moves: ["flamethrower", "splash"], evs: { spa: 252 } }],
+    p2: [m1j("Snorlax", ["splash"])],
+  }, [
+    { choices: [["p1", "move 1 dynamax"], ["p2", "move 1"]], queue: [23, 15] },
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [23, 15] },
+  ], "gen8customgame"],
+  m1k_dyna_gmax_wildfire: [{
+    p1: [{ species: "Charizard", level: 50, ability: "Run Away", gigantamax: true, moves: ["flamethrower", "splash"], evs: { spa: 252 } }],
+    p2: [{ species: "Blissey", level: 50, ability: "Run Away", moves: ["splash"], evs: { hp: 252, spd: 252 } }],
+  }, [
+    { choices: [["p1", "move 1 dynamax"], ["p2", "move 1"]], queue: [23, 15] },
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0] },
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [] },
+  ], "gen8customgame"],
+  m1k_dyna_gmax_steelsurge: [{
+    p1: [{ species: "Copperajah", level: 50, ability: "Run Away", gigantamax: true, moves: ["ironhead", "splash"], evs: { spe: 4 } }],
+    p2: [m1j("Snorlax", ["splash"]), m1j("Togekiss", ["splash"])],
+  }, [
+    { choices: [["p1", "move 1 dynamax"], ["p2", "move 1"]], queue: [23, 15] },
+    { choices: [["p1", "move 2"], ["p2", "switch 2"]], queue: [] },
+  ], "gen8customgame"],
+  m1k_dyna_protect: [{
+    p1: [{ species: "Snorlax", level: 50, ability: "Run Away", moves: ["strength"], evs: { atk: 252 } }],
+    p2: [{ species: "Snorlax", level: 50, ability: "Run Away", moves: ["protect", "splash"], evs: { hp: 252, def: 252, spe: 4 } }],
+  }, [{ choices: [["p1", "move 1 dynamax"], ["p2", "move 1"]], queue: [23, 15] }], "gen8customgame"],
+  m1k_dyna_maxguard: [{
+    p1: [m1j("Snorlax", ["splash"])],
+    p2: [{ species: "Snorlax", level: 50, ability: "Run Away", moves: ["strength", "splash"], evs: { atk: 252, spe: 4 } }],
+  }, [{ choices: [["p1", "move 1 dynamax"], ["p2", "move 1 dynamax"]], queue: [] }], "gen8customgame"],
+  m1k_dyna_choice_band: [{
+    p1: [{ species: "Snorlax", level: 50, ability: "Run Away", item: "Choice Band", moves: ["strength", "splash"], evs: { atk: 252 } }],
+    p2: [{ species: "Snorlax", level: 50, ability: "Run Away", moves: ["splash"], evs: { hp: 252, def: 252, spe: 4 } }],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] },
+    { choices: [["p1", "move 1 dynamax"], ["p2", "move 1"]], queue: [23, 15] },
+  ], "gen8customgame"],
+  m1k_dyna_switch_ends: [{
+    p1: [{ species: "Snorlax", level: 50, ability: "Run Away", moves: ["strength", "splash"] }, m1j("Pikachu", ["splash"])],
+    p2: [{ species: "Snorlax", level: 50, ability: "Run Away", moves: ["tackle", "splash"], evs: { atk: 252, spe: 4 } }],
+  }, [
+    { choices: [["p1", "move 1 dynamax"], ["p2", "move 1"]], queue: [0, 23, 15, 23, 15] },
+    { choices: [["p1", "switch 2"], ["p2", "move 2"]], queue: [] },
+  ], "gen8customgame"],
+  m1k_dyna_shedinja: [{
+    p1: [m1jMon("Shedinja", "Wonder Guard", "", ["splash"])],
+    p2: [m1j("Snorlax", ["splash"])],
+  }, [
+    { choices: [["p1", "move 1 dynamax"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0] },
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0] },
+  ], "gen8customgame"],
+  m1k_dyna_sleep: [{
+    p1: [m1j("Mew", ["spore", "splash"])],
+    p2: [m1j("Snorlax", ["strength", "splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 2] },
+    { choices: [["p1", "move 2"], ["p2", "move 1 dynamax"]], queue: [] },
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [23, 15] },
+  ], "gen8customgame"],
+  m1k_dyna_gmax_chi: [{
+    p1: [{ species: "Machamp", level: 50, ability: "Run Away", gigantamax: true, moves: ["brickbreak", "splash"] }],
+    p2: [{ species: "Snorlax", level: 50, ability: "Run Away", moves: ["splash"], evs: { hp: 252, def: 252, spe: 4 } }],
+  }, [
+    { choices: [["p1", "move 1 dynamax"], ["p2", "move 1"]], queue: [23, 15] },
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [23, 15] },
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [23, 15] },
+  ], "gen8customgame"],
+  m1k_dyna_gmax_finale: [{
+    p1: [{ species: "Alcremie", level: 50, ability: "Run Away", gigantamax: true, moves: ["moonblast", "splash"] }],
+    p2: [m1j("Snorlax", ["tackle", "splash"])],
+  }, [
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0, 23, 15] },
+    { choices: [["p1", "move 1 dynamax"], ["p2", "move 2"]], queue: [23, 15] },
+  ], "gen8customgame"],
+
   // ---- M1g2: habilidades L1 (Lote A/B/C/D). Dorados de Showdown 0.11.11; colas estaticas. ----
   // m1g2_hustle_tackle
   m1g2_hustle_tackle: [{
@@ -3488,6 +3786,7 @@ const SCENARIOS = {
       { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
       { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
     ]],
+
   // ---------------- M1l-a: familia Protect/Endure y Sustituto ----------------
   // Nota: Showdown consume un PRNG.shuffle en el residual cuando hay handlers empatados sin onResidualOrder
   // (protect + stall -> random(0,2); + psn/brn -> random(1,3)). En las colas va al final del turno con raw 0;
@@ -3780,9 +4079,9 @@ const SCENARIOS = {
 if (require.main === module) {
   const only = process.argv[2];
   const result = {};
-  for (const [name, [teams, turns]] of Object.entries(SCENARIOS)) {
+  for (const [name, [teams, turns, format]] of Object.entries(SCENARIOS)) {
     if (only && name !== only) continue;
-    result[name] = runScenario(teams, turns);
+    result[name] = runScenario(teams, turns, format);
   }
   console.log(JSON.stringify(result, null, 1));
 }
