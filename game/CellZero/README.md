@@ -65,7 +65,7 @@ en el otro monitor, usar el script o moverla cuando ya esté colocada.
 daño y combates individuales con equipos y cambios; RNG inyectable y eventos).
 
 ```powershell
-# Compilar y pasar los tests (117 tests, 6.277 comprobaciones; usa MSVC via vcvars64)
+# Compilar y pasar los tests (130 tests, 6.714 comprobaciones; usa MSVC via vcvars64)
 .\game\tools\core_tests\build.ps1
 
 # Sonda de paridad con Showdown real (RNG guionizado): saca los números dorados
@@ -638,14 +638,82 @@ node game\tools\parity\random_battles.cjs --profile p0 --case 20261228 --cases 1
     incrementa al final del turno para los activos no debilitados. `RunUpdate` de main sustituye al antiguo
     `TrySitrus` en los caminos nuevos (coste del sub sin Update inmediato; Sitrus en el Update de fin de
     turno). 29 escenarios `m1l_*` nuevos (663 en la sonda).
+  - **Volátiles de control, Leech Seed, Curse, trampas parciales, Perish Song, Yawn y Destiny Bond (M1l-b):**
+    `BattlePokemon` añade `cursed`, `tauntTurns`, `encoreMoveId`/`encoreTurns`, `disableMoveId`/`disableTurns`,
+    `torment`, `imprison`, `perishTurns`, `yawnTurns`, `destinyBond` (más los ya reservados `leechSeed` y
+    `partialTrap*`), todos limpiados en `ClearSwitchVolatiles` al salir/entrar; `MoveData.failEncore` lee
+    `flags.failencore`; los activos iniciales fijan `activeTurns = 1` (Showdown; los que entran por cambio
+    siguen con 0 en el turno de entrada). API nueva de solo lectura: `IsTrapped`, `IsSeeded`, `IsCursed`,
+    `PartialTrapTurns`, `PartialTrapMove`, `IsTaunted`, `TauntTurns`, `IsEncored`, `EncoreTurns`,
+    `EncoredMove`, `IsDisabled`, `DisableTurns`, `DisabledMove`, `HasTorment`, `HasImprison`, `PerishTurns`,
+    `YawnTurns` y `HasDestinyBond`. Eventos `Volatile` (`leechseed`, `curse`, `partiallytrapped`, `taunt`,
+    `encore`, `disable`, `torment`, `imprison`, `yawn`, `destinybond`, `perish3`/`perish2`/`perish1`/`perish0`)
+    y `Activate` (`partiallytrapped` al aplicar la trampa, `perishsong` como fieldactivate, `destinybond` al
+    activarse); fallos con `Failed` y textos `already`, `taunt`, `disable`, `imprison`, `encore`, `yawn`,
+    `typeimmune`, `substitute`, `abilityimmune`, `electricterrain`, `perishsong`, `destinybond`.
+    **Leech Seed:** precisión 90; tipo Planta inmune antes de precisión (`-immune` sin tirada, fallido);
+    falla sobre un objetivo ya sembrado; el sustituto lo bloquea (accuracy consumida, `Failed "substitute"`,
+    `turnMoveResult = 1` como el resto de estados de M1l-a); residual orden 8: `floor(maxPS/8)` mín 1 al
+    sembrado (`Damage` text `leechseed`; Magic Guard del sembrado lo bloquea y no cura) y cura al activo rival
+    de la ranura del sembrador por el daño real (`Heal` text `leechseed`; Big Root del que cura ×5324/4096;
+    sin Heal si el que cura está lleno o debilitado; si el drenaje debilita, se cura antes del Faint y se cura
+    lo realmente drenado); se limpia al cambiar el objetivo y por Rapid Spin/Mortal Spin (no al cambiar el
+    sembrador, que pasa la cura al activo entrante de su lado).
+    **Trampas parciales** (Bind, Wrap, Fire Spin, Whirlpool, Sand Tomb, Magma Storm, Thunder Cage,
+    Infestation, Snap Trap, Clamp): `partiallytrapped` con duración `Random(5,7)` (5 o 6) o 8 con **Grip
+    Claw** sin tirada y divisor 8 o 6 con **Binding Band**; se aplica tras el golpe sólo si el objetivo
+    sobrevive y no estaba ya atrapado (si no, sin RNG y sin `-activate`; el golpe del movimiento sigue
+    contando); residual orden 13: se decrementa duración (ticks = duración−1; al llegar a 0 `-end` sin daño)
+    y si la fuente concreta dejó de estar activa/viva o tiene `activeTurns == 0` se borra silenciosa sin
+    daño; daño `floor(maxPS/divisor)` mín 1 (Magic Guard lo bloquea); **Ghost** recibe el volátil y los tics
+    pero no queda atrapado (`IsTrapped` false: inmunidad `trapped` del TypeChart) y puede cambiar; `IsTrapped`
+    impide el cambio voluntario (no pivotes/reemplazos); Rapid Spin/Mortal Spin y crear sustituto la quitan;
+    Snap Trap no tiene inmunidad Planta en 0.11.11; `partialtrappinglock` no existe en Gen 9 (el usuario no
+    queda bloqueado).
+    **Curse:** usuario Fantasma aplica `curse` al objetivo (`-start`) y pierde `floor(maxPS/2)` por daño
+    directo al usuario (puede debilitarse, verificado en Showdown 0.11.11); falla si el objetivo ya está
+    maldito; residual orden 12 `floor(maxPS/4)` mín 1 (Magic Guard lo bloquea); `bypasssub` atraviesa
+    sustituto; limpieza al cambiar el objetivo. Usuario no Fantasma: consume `Random(100)` y aplica
+    +1 Atk/+1 Def/−1 Vel (orden de eventos spe→atk→def), sin volátil.
+    **Taunt/Encore/Disable/Torment/Imprison:** legalidad en `IsValidMoveChoice` (`onDisableMove`: Taunt
+    bloquea `Status` salvo Me First; Disable su movimiento; Encore todo salvo el forzado; Torment `lastMove`
+    salvo Struggle; Imprison los movimientos que conoce el rival con `imprison` salvo Struggle) y bloqueo en
+    `BeforeMove` con `Failed` para Taunt (prioridad 5), Disable (7) e Imprison (4) sobre el movimiento
+    efectivo tras Encore; Torment no tiene `BeforeMove` (si se eligió el mismo movimiento antes de aplicarse
+    en el turno, se ejecuta). Encore hace `OverrideAction` antes de `BeforeMove` (usa el movimiento forzado y
+    gasta su PP, no el del elegido). Duraciones: Taunt 3 (+1 si el objetivo ya no tiene movimiento pendiente
+    y `activeTurns > 0`), residual 15; Encore 3 (+1 si `!willMove`), residual 16, y termina al expirar o si
+    la ranura forzada no tiene PP; Disable 5 (4 si `willMove(target)`), residual 17; Torment e Imprison
+    persisten hasta cambiar. Encore y Disable fallan sin `lastMove`, con `flags.failencore` (Sleep Talk,
+    Struggle…), Z/Max o sin PP; reaplicarlos falla. Todos con `bypasssub`.
+    **Perish Song:** `target: all`, sin RNG; aplica `perish3` (duración 4) a los activos que no lo tengan
+    (Soundproof sólo inmuniza al rival; el usuario no se autobloquea) y emite `Activate "perishsong"`; falla
+    si nadie nuevo lo recibió; residual orden 24: `perish2`/`perish1` y al llegar a 0 `perish0` + faint
+    directo (ignora Magic Guard/Endure/Banda Focus), con todos los Faint tras los mensajes `perish0`; cambiar
+    limpia el volátil; KO simultáneo de equipos completos deja `Winner() == -1` (v0; Showdown declara
+    ganador al lado del último debilitado).
+    **Yawn:** accuracy true sin tirada; falla si el objetivo ya tiene estado primario (antes del sustituto);
+    el sustituto lo bloquea (sin `bypasssub`) contando éxito; residual orden 23: no hace nada mientras la
+    duración > 0; al expirar emite `Volatile` end silencioso y `ApplyStatus(Sleep, quiet)` (`Random(2,5)`
+    para `statusCounter`, coherente con el sueño de M1c; falla sin tirada si ya tiene estado o es inmune);
+    Insomnia/Vital Spirit/Sweet Veil/Purifying Salt bloquean `yawn` con `Failed "abilityimmune"` y el
+    movimiento cuenta exitoso sin volátil; Electric Terrain (grounded) lo bloquea (`Failed
+    "electricterrain"`, fallido); Misty Terrain deja aplicar `yawn` y bloquea el sueño al final; cambiar
+    limpia `yawn`; repetir sobre `yawn` activo falla.
+    **Destiny Bond:** `onPrepareHit` quita el volátil y falla si ya estaba activo; se retira al intentar
+    otro movimiento (`onBeforeMovePriority -1`) o al abortar `BeforeMove`; si el usuario cae por daño
+    directo de un movimiento rival emite `Activate "destinybond"` y cae también el atacante (no por daño
+    residual, autogolpe de confusión, retroceso/objetos/habilidades, ni si usó otro movimiento); cambiar lo
+    limpia. 62 escenarios `m1lb_*` nuevos (725 en la sonda; `queueLeft` vacío).
 - **Aún fuera (M1k+):** resto de movimientos con autoconmutación (U-turn, Volt Switch, Flip Turn, Baton Pass,
   Parting Shot, Shed Tail, Teleport, Revival Blessing) y `selfdestruct: "always"` de Misty Explosion/Explosion/
   Self-Destruct (el usuario no cae), resto de `sideCondition` (Tailwind, Safeguard, Mist, Quick/Wide Guard…),
-  objetos bloqueados hasta M1k+ (Ability Shield, Booster Energy, Eject Button/Pack, Red Card, Binding Band,
-  Grip Claw, Mental Herb, Power Herb, Room Service, Shed Shell) y los 376 fuera de combate (Mega, Z, TR, Poké
+  objetos bloqueados hasta M1k+ (Ability Shield, Booster Energy, Eject Button/Pack, Red Card, Mental Herb,
+  Power Herb, Room Service, Shed Shell; Binding Band y Grip Claw sólo tienen modelado su efecto en las
+  trampas parciales de M1l-b) y los 376 fuera de combate (Mega, Z, TR, Poké
   Balls, evolución, fósiles, recuerdos, drives, bayas Past/EVs...); interacciones de objetos no modeladas
   (Unnerve/Klutz/Ripen/Gluttony/Sheer Force/Contrary/Cloud Nine/Air Lock, Trick/Knock Off/Pickpocket/Sticky
-  Hold, Substitute, cambios de forma por objeto, Curse no-Ghost, Stone Axe, Venom Drench y demás onHit; PP del
+  Hold, Substitute, cambios de forma por objeto, Stone Axe, Venom Drench y demás onHit; PP del
   motor = PP base sin PP Ups y Leppa restaura con tope en PP base)
   y de habilidades (Flash Fire, contacto como Static/Flame Body/Rough Skin, Clear Body, Contrary, Unaware,
   Mold Breaker, Cloud Nine/Air Lock, Overcoat, Protosynthesis/Quark Drive, Surge Surfer, Sand Spit…),
@@ -677,11 +745,20 @@ node game\tools\parity\random_battles.cjs --profile p0 --case 20261228 --cases 1
   Infiltrator (solo `flags.bypasssub`), Protective Pads ni las inmunidades de estado propias de escudos más
   allá de Ability/Type/estado existente; las condiciones de lado de Feint no aplican; el `Substitute` emitido
   como `Damage` text `substitute` es traza del motor (Showdown no dispara `Damage`); los `-end` silenciosos
-  de escudos/stall al expirar son eventos `Volatile` del motor; **M1l-b** sigue pendiente (trampas parciales
-  Bind/Wrap/Fire Spin/Whirlpool/Sand Tomb/Magma Storm/Thunder Cage/Infestation/Snap Trap/Clamp, Leech Seed,
-  Curse, Taunt/Encore/Disable/Torment/Imprison, Yawn, Perish Song, Destiny Bond y sus órdenes
-  residuales/BeforeMove/legalidad de elección; los campos `leechSeed`/`partialTrap*`/`lastMoveId`/
-  `activeTurns` y la limpieza de Rapid Spin ya están preparados). Los objetos de main que interactúan con
+  de escudos/stall al expirar son eventos `Volatile` del motor. M1l-b (Leech Seed, Curse, trampas parciales
+  con Grip Claw/Binding Band, Taunt/Encore/Disable/Torment/Imprison, Perish Song, Yawn y Destiny Bond) ya
+  está modelado (ver arriba); quedan fuera de esa slice: **Struggle** por falta de movimientos legales
+  (M1l-c; si todos los movimientos quedan deshabilitados `BothChosen` devuelve false), **Contrary/Simple**
+  (no modeladas: Curse no Fantasma usa `ApplyBoosts` normal), **Liquid Ooze** (no modelada: no convierte en
+  daño la curación de Leech Seed/drenaje), **Oblivious/Aroma Veil/Good as Gold** (no modeladas),
+  **Infiltrator** (sólo `flags.bypasssub`), **Mental Herb/Shed Shell** (objetos no modelados),
+  `trapped` de Mean Look/Block/Spider Web/Jaw Lock/Spirit Shackle/Thousand Waves/Octolock/Fairy Lock/
+  No Retreat (M1l-f), **Baton Pass/Shed Tail** (copia de volátiles no modelada; los `noCopy` de
+  Encore/Disable/Torment/Imprison/Yawn/Destiny Bond no se usan), `partialtrappinglock` (no existe en Gen 9),
+  la serialización de los campos nuevos (M1n-a), la inmunidad Ghost se limita a `IsTrapped` y el criterio de
+  Showdown de ganador en KO simultáneo de equipos completos (el motor v0 deja `Winner() == -1`); los
+  eventos `Failed`/`Volatile`/`Activate` de M1l-b son trazas del motor, no protocolo literal de Showdown
+  (`-immune`/`-block`/`-activate ... move: ...`/`-start`/`-end`). Los objetos de main que interactúan con
   Protect/Sustituto (Protective Pads, Unseen Fist/Infiltrator no modelados; Covert Cloak no filtra los
   secundarios lanzados contra un sustituto; King's Rock/Razor Fang sí consumen su tirada contra el sub sin
   aplicar flinch; Big Root multiplica el drenaje con daño capeado; Banda Focus tira Random(10) también en
@@ -705,13 +782,18 @@ node game/tools/build_data/check_data.mjs
   clima, `terrain` en los 4 de terreno, `selfSwitch` en 9, `breaksScreens` en Brick Break/Psychic Fangs/
   Raging Bull, `stallingMove` en 11 —Protect, Detect, Baneful Bunker, King's Shield, Spiky Shield, Obstruct,
   Burning Bulwark, Silk Trap, Endure, Max Guard y Mat Block—, `breaksProtect` en Feint/Phantom Force/
-  Shadow Force/Hyperspace Fury/Hole y `nonGhostTarget` en Curse; el motor modela las 4 trampas, las 3
+  Shadow Force/Hyperspace Fury/Hole y `nonGhostTarget` en Curse; `flags.failencore` (18 movimientos:
+  Assist, Blazing Torque, Combat Torque, Copycat, Dynamax Cannon, Encore, Magical Torque, Me First,
+  Metronome, Mimic, Mirror Move, Nature Power, Noxious Torque, Sketch, Sleep Talk, Struggle, Transform y
+  Wicked Torque) se carga en `MoveData.failEncore` para M1l-b; el motor modela las 4 trampas, las 3
   pantallas, los 5 climas, los 4 terrenos, Chilly Reception y la familia Protect/Endure/Feint/Sustituto),
   **317 habilidades** (flags en `moves.json`: `contact` 277, `bullet` 26, `sound` 33, `punch` 24,
   `bite` 10, `pulse` 7, `slicing` 26 y `powder` 8, cargados en `MoveData` para M1g2 y validados en
-  `check_data`; `protect` y `bypasssub` se cargan además para M1l-a y `stallingMove`/`breaksProtect`/
-  `nonGhostTarget` se exportan y validan),
-  **25 naturalezas**, **581 objetos** (`isBerry` 77, `isGem` 18, `boosts` 13 e `itemUser`), **1.416 learnsets** (set completo por herencia) y **1.416 learnLevels**
+  `check_data`; `protect` y `bypasssub` se cargan además para M1l-a, `stallingMove`/`breaksProtect`/
+  `nonGhostTarget` se exportan y validan, y M1l-b valida `volatileStatus`/flags de Leech Seed, Curse,
+  Taunt, Encore, Disable, Torment, Imprison, Yawn, Perish Song, Destiny Bond y las 10 trampas parciales),
+  **25 naturalezas**, **581 objetos** (`isBerry` 77, `isGem` 18, `boosts` 13 e `itemUser`; `gripclaw`,
+  `bindingband` y `bigroot` presentes y validados para M1l-b), **1.416 learnsets** (set completo por herencia) y **1.416 learnLevels**
   (niveles de subida; 0 = evolución); `growthRate` y `baseExp` Gen 9 en todas las especies.
 - Nombres EN + ES en todo; `meta.json` lleva `esFallbacks`: 0 especies base sin ES, 47 formas
   compuestas (base + forma), 33 movimientos G-Max sin nombre ES en PokeAPI (se quedan en EN),
