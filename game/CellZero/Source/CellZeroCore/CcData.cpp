@@ -194,8 +194,19 @@ CcData LoadCcData(const std::string& dataDir) {
             }
         }
         if (const Json* fl = o.Find("flags"); fl && fl->IsObject()) {
+            auto flag = [&fl](const char* key) {
+                const Json* f = fl->Find(key);
+                return f && (f->AsBool() || f->AsInt() != 0);
+            };
             if (const Json* df = fl->Find("defrost")) m.defrost = df->AsBool() || df->AsInt() != 0;
             if (const Json* ct = fl->Find("contact")) m.contact = ct->AsBool() || ct->AsInt() != 0;
+            m.bullet = flag("bullet");
+            m.sound = flag("sound");
+            m.punch = flag("punch");
+            m.bite = flag("bite");
+            m.pulse = flag("pulse");
+            m.slicing = flag("slicing");
+            m.powder = flag("powder");
         }
         auto parseSecondary = [](const Json& sec, SecondaryData& out) {
             out.chance = OptInt(sec, "chance", 100); // sin chance en los datos = siempre (Showdown)

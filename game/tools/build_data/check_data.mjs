@@ -153,6 +153,18 @@ ok(M.sacredsword?.ignoreEvasion === true && M.tackle?.ignoreEvasion === undefine
 const ignoreDef = moves.filter((m) => m.ignoreDefensive === true).map((m) => m.id).sort();
 ok(JSON.stringify(ignoreDef) === JSON.stringify(["chipaway", "darkestlariat", "nihillight", "sacredsword"]), `ignoreDefensive = ${JSON.stringify(ignoreDef)}`);
 ok(M.sacredsword?.ignoreDefensive === true && M.tackle?.ignoreDefensive !== true, `sacredsword ignoreDefensive = ${JSON.stringify(M.sacredsword?.ignoreDefensive)}`);
+// M1g2: flags de movimiento usados por habilidades L1 (se exportan ya en moves.json desde flags de Showdown)
+const flagIds = (f) => moves.filter((m) => m.flags && m.flags[f]).map((m) => m.id).sort();
+ok(flagIds("bullet").length === 26, `moves flags.bullet = ${flagIds("bullet").length} (se esperaban 26)`);
+ok(flagIds("sound").length === 33, `moves flags.sound = ${flagIds("sound").length} (se esperaban 33)`);
+ok(flagIds("punch").length === 24, `moves flags.punch = ${flagIds("punch").length} (se esperaban 24)`);
+ok(flagIds("bite").length === 10, `moves flags.bite = ${flagIds("bite").length} (se esperaban 10)`);
+ok(flagIds("pulse").length === 7, `moves flags.pulse = ${flagIds("pulse").length} (se esperaban 7)`);
+ok(flagIds("slicing").length === 26, `moves flags.slicing = ${flagIds("slicing").length} (se esperaban 26)`);
+ok(flagIds("powder").length === 8, `moves flags.powder = ${flagIds("powder").length} (se esperaban 8)`);
+ok(JSON.stringify(flagIds("pulse")) === JSON.stringify(["aurasphere", "darkpulse", "dragonpulse", "healpulse", "originpulse", "terrainpulse", "waterpulse"]), `flags.pulse = ${JSON.stringify(flagIds("pulse"))}`);
+ok(M.bulletseed?.flags?.bullet === 1 && M.spore?.flags?.powder === 1 && M.drainpunch?.flags?.punch === 1 && M.crunch?.flags?.bite === 1 && M.xscissor?.flags?.slicing === 1 && M.hypervoice?.flags?.sound === 1, "flags L1 mal en movimientos de referencia");
+ok(M.tackle?.flags?.bullet === undefined && M.tackle?.flags?.sound === undefined && M.tackle?.flags?.powder === undefined, "tackle no deberia tener flags L1");
 // M1i: clima y trampas de entrada (sideCondition / weather)
 const sideConds = moves.filter((m) => m.sideCondition !== undefined).map((m) => `${m.id}:${m.sideCondition}`).sort();
 ok(JSON.stringify(sideConds) === JSON.stringify(["auroraveil:auroraveil", "craftyshield:craftyshield", "lightscreen:lightscreen", "luckychant:luckychant", "matblock:matblock", "mist:mist", "quickguard:quickguard", "reflect:reflect", "safeguard:safeguard", "spikes:spikes", "stealthrock:stealthrock", "stickyweb:stickyweb", "tailwind:tailwind", "toxicspikes:toxicspikes", "wideguard:wideguard"]), `sideCondition = ${JSON.stringify(sideConds)}`);
