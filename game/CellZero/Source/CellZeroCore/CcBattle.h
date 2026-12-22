@@ -1,12 +1,13 @@
 #pragma once
 
-// Motor de combate CellZeroCore (M1a-M1h): estadisticas Gen 9, tipos, dano, turnos
+// Motor de combate CellZeroCore (M1a-M1i): estadisticas Gen 9, tipos, dano, turnos
 // individuales con equipos, cambios, reemplazos, empates de velocidad, criticos con ratio,
 // estados (brn/par/psn/tox/slp/frz), confusion/flinch, multi-golpe, secondaries[],
 // potencia variable, etapas de precision/evasion, callbacks de estado de turno, efectos basicos,
-// primer lote de habilidades y primer lote de objetos (Restos, Vidasfera, Elegidos, Chaleco
-// Asalto, Mineral Evolucion, Banda Focus, Cinta Experto, Casco Dentado, Bayas Zidra/Ziuela).
-// Sin clima/trampas/Mega/Tera/Z/Dinamax/dobles (M1i+).
+// primer lote de habilidades, primer lote de objetos, clima (sol/lluvia/arena/nieve/granizo),
+// habilidades y objetos de clima y trampas de entrada (Stealth Rock, Spikes, Toxic Spikes,
+// Sticky Web) con Defog y Rapid Spin.
+// Sin terreno/pantallas/Mega/Tera/Z/Dinamax/dobles (M1j+).
 
 #include "CcData.h"
 
@@ -22,6 +23,11 @@ enum class Status : uint8_t { None = 0, Burn, Paralysis, Poison, BadlyPoisoned, 
 
 const char* StatusCode(Status s);               // "brn","par","psn","tox","slp","frz" o "" si None
 Status StatusFromCode(const std::string& code); // desconocido -> None
+
+// Clima de campo (singles). Codigos del motor: "", "sun", "rain", "sand", "snow", "hail".
+enum class Weather : uint8_t { None = 0, Sun, Rain, Sand, Snow, Hail };
+const char* WeatherCode(Weather w);
+Weather WeatherFromCode(const std::string& code); // acepta codigos y nombres Showdown ("SunnyDay","RainDance","Sandstorm","snowscape","hail")
 
 // Indices de stat (mismo orden que stats[]/iv[]/ev[]). Las etapas (boosts[]) incluyen
 // tambien precision (StatAccuracy) y evasion (StatEvasion): BoostCount entradas.
@@ -102,18 +108,23 @@ void InitBattlePokemon(const CcData& data, BattlePokemon& p);
 double TypeEffectiveness(const CcData& data, const std::string& moveType, const std::vector<std::string>& defTypes);
 // stat efectivo: etapas primero y luego paralisis x0.5 en velocidad (como Showdown)
 int BoostedStat(const CcData& data, const BattlePokemon& p, int statIdx);
-// Velocidad efectiva: etapas + paralisis (x0.5) + Choice Scarf (x1.5) encadenados como chainModify.
-int EffectiveSpeed(const CcData& data, const BattlePokemon& p);
+// Velocidad efectiva: etapas; modificadores de velocidad (Choice Scarf y habilidades de clima x2)
+// encadenados como chainModify y aplicados con modify; despues la paralisis x50/100 truncando.
+int EffectiveSpeed(const CcData& data, const BattlePokemon& p, Weather weather = Weather::None);
 // Modificador de Showdown: (value * mod4096 + 2047) / 4096 (mitad hacia abajo)
 int ModifyDamage(int value, int mod4096);
 // Dano de un golpe con critico y tirada (0..15) fijados; 0 si inmunidad de tipo.
 // basePower >= 0 sustituye a move.basePower (movimientos de potencia variable).
+// weather aplica los modificadores de clima (dano de Fuego/Agua, SpD de Roca en arena, Def de Hielo en nieve,
+// Solar Power, Sand Force).
 int CalcDamage(const CcData& data, const BattlePokemon& attacker, const BattlePokemon& defender,
-               const MoveData& move, bool crit, int roll, int basePower = -1);
+               const MoveData& move, bool crit, int roll, int basePower = -1, Weather weather = Weather::None);
 
 enum class EventType {
     MoveUsed, Miss, Crit, Effectiveness, Damage, StatusApplied, StatusCured, Boost, BoostFailed,
     StatusDamage, Faint, Winner, TurnEnd, Failed, Switched, Heal, Drain, Recoil,
+    Weather,       // clima puesto/cambiado (text = codigo del clima, value = turnos) o terminado (text = "none")
+    SideCondition, // trampa puesta/actualizada (value = capas) o eliminada (value = 0); text = id de la trampa
 };
 
 struct Event {
@@ -160,6 +171,11 @@ public:
     bool NeedsReplacement(int side) const;
     int TurnCount() const { return turnCount; }
     int Winner() const { return winner; } // -1 sin ganador
+    Weather CurrentWeather() const { return weather; }
+    int WeatherTurnsLeft() const { return weatherTurns; } // turnos que le quedan al clima (0 si no hay)
+    // Trampa de entrada en el lado `side` (0/1) y su id ("stealthrock","spikes","toxicspikes","stickyweb"):
+    // 0 = ausente; capas (1..3 en Spikes, 1..2 en Toxic Spikes, 1 en el resto).
+    int SideLayers(int side, const std::string& id) const;
     const std::vector<Event>& Events() const { return events; }
     const Event* FindEvent(EventType type) const;
 
@@ -182,8 +198,26 @@ private:
     bool ApplyVolatileConfusion(int targetSide);
     void ApplyEndOfTurn();
     void ApplyIntimidate(int side);
+    void ApplyEntryAbility(int side);  // clima de habilidad al entrar + Intimidate
+    void ApplyEntryHazards(int side);  // trampas del lado al entrar el activo
+    bool SetWeather(Weather w, int duration, int sourceSide, const std::string& moveId = "");
+    void WeatherAbilityTick(int side); // onWeather de habilidades (Dry Skin, Rain Dish, Ice Body, Solar Power)
+    int IndirectDamage(int side, int amount, const std::string& source);
+    int HealMon(int side, int amount, const std::string& source);
+    bool ApplySideCondition(int targetSide, const std::string& cond, int userSide, const std::string& moveId);
+    bool RemoveSideCondition(int side, const std::string& cond, const std::string& moveId);
+    bool RemoveAllHazards(int side, const std::string& moveId); // orden Spikes, TSpikes, Stealth Rock, Sticky Web
     void TrySitrus(int side);
     void CheckWinner();
+    bool IsGrounded(const BattlePokemon& p) const; // sin Volador ni Levitate
+
+    struct SideConds {
+        int stealthrock = 0;
+        int spikes = 0;
+        int toxicspikes = 0;
+        int stickyweb = 0;
+        std::vector<std::string> order; // orden de creacion (Showdown aplica las trampas al entrar en este orden)
+    };
 
     const CcData& data;
     std::vector<BattlePokemon> team[2];
@@ -192,6 +226,9 @@ private:
     IBattleRng& rng;
     int turnCount = 0;
     int winner = -1;
+    Weather weather = Weather::None;
+    int weatherTurns = 0;
+    SideConds sides[2];
     // Estado de turno compartido:
     bool pendingMove[2] = {false, false}; // al bando aun le queda su movimiento por resolver este turno (queue.willMove)
     int turnMoveResult[2] = {0, 0};       // 0 = sin definir, 1 = exito, 2 = fallo (moveThisTurnResult)
