@@ -104,6 +104,8 @@ struct MoveData {
     bool isZ = false, isMax = false;
     int critRatio = 1; // 1 = 1/24, 2 = 1/8, 3 = 1/2, 4 = siempre (tabla gen 7+)
     int willCrit = -1; // -1 = no definido (tirar), 0 = nunca, 1 = siempre critico (sin tirada)
+    std::string selfdestruct; // "", "always" (Explosion/Self-Destruct/Misty Explosion), "ifhit" (Final Gambit...)
+    std::string ohko;         // "", "true" (Fissure/Guillotine/Horn Drill), "ice" (Sheer Cold)
 
     bool IsDamaging() const { return category == "Physical" || category == "Special"; }
     bool TargetsSelf() const { return target == "self"; }
@@ -132,6 +134,13 @@ struct ItemData {
     bool isBerry = false;
     bool isGem = false;
     std::map<std::string, int> boosts; // boosts aplicados al consumirse (useItem)
+    bool hasFling = false;             // el objeto se puede lanzar con Fling
+    int flingBasePower = 0;            // item.fling.basePower
+    std::string flingStatus;           // item.fling.status ("brn","par","tox"...) o ""
+    std::string flingVolatileStatus;   // item.fling.volatileStatus ("flinch") o ""
+    bool hasNaturalGift = false;       // el objeto da tipo/potencia a Natural Gift
+    int naturalGiftBasePower = 0;      // item.naturalGift.basePower
+    std::string naturalGiftType;       // item.naturalGift.type en minusculas ("psychic","flying"...)
     bool isPrimalOrb = false;
     bool hasZMove = false;
     bool zMoveGeneric = false;         // zMove === true (cristal generico por tipo)

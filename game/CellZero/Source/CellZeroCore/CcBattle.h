@@ -132,6 +132,19 @@ struct BattlePokemon {
     bool mirrorHerbReady = false;
     std::string metronomeLastMove; // objeto Metronome: ultimo movimiento usado
     int metronomeCount = 0;        // usos consecutivos con exito (tabla 4096..8192)
+    // Estado M1l-d (volatiles de turno / Stockpile / Fling):
+    int stockpileLayers = 0;       // volatil stockpile (1..3); se pierde al cambiar
+    int stockpileDefDebt = 0;      // boosts negativos a deshacer al terminar Stockpile (Showdown effectState.def)
+    int stockpileSpdDebt = 0;      // idem para SpD
+    bool counterArmed = false;     // volatil counter (beforeTurnCallback de Counter)
+    int counterDamage = 0;         // 2 x ultimo dano fisico rival recibido este turno
+    bool counterHasTarget = false; // slot valido del atacante
+    bool mirrorCoatArmed = false;  // volatil mirrorcoat
+    int mirrorCoatDamage = 0;      // 2 x ultimo dano especial rival recibido este turno
+    bool mirrorCoatHasTarget = false;
+    int lastDamagedByDamage = 0;   // ultimo dano real de un movimiento rival en el turno (Metal Burst/Comeuppance)
+    bool lastDamagedByThisTurn = false;
+    bool flingPending = false;     // volatil fling: el objeto se consume en el siguiente Update
 
     // --- M1k: formas especiales (Mega/Ultra/Primal/Tera) y Dynamax ---
     std::string baseSpeciesId;     // especie del set al iniciar (InitBattlePokemon: si vacio = speciesId)
@@ -323,10 +336,11 @@ enum class EventType {
                   // por otros breaksProtect), "substitute" (golpe absorbido; value = dano absorbido), "endure"
                   // (sobrevive a 1 PS), "partiallytrapped" (inicio de la trampa; value = duracion), "perishsong"
                   // (-fieldactivate de Perish Song), "destinybond" (onFaint: el rival cae con el usuario); M1k:
-                  // "maxguard","focusenergy","followme"...; side = dueno del efecto, otherSide = atacante/usuario,
-                  // moveId = movimiento en ejecucion, value = dano absorbido/duracion
+                  // "maxguard","focusenergy","followme"...; M1l-d: "magnitude" (value=4..10); side = dueno del
+                  // efecto, otherSide = atacante/usuario, moveId = movimiento en ejecucion, value = dano absorbido/duracion
     ClearAllBoosts,   // side -1, text = "haze"
     MaxMove,          // side, moveId = max/gmax id, text = baseMoveId
+    Item,             // M1l-d: objeto consumido por un movimiento: text = itemId, moveId = causa ("fling")
 };
 
 struct Event {
@@ -513,6 +527,10 @@ private:
     bool ApplyWhiteHerb(int side);
     bool ApplyMirrorHerb(int side);
     bool ConsumeUseItem(int side, const std::string& itemId, const std::map<std::string, int>& boosts);
+    void RecordFoeDamage(int targetSide, const MoveData& mv, int dealt); // Counter/Mirror Coat/Metal Burst/Comeuppance
+    void AddStockpile(int side);
+    void RemoveStockpile(int side, const std::string& moveId = "stockpile");
+    void EatFlingBerry(int targetSide, int sourceSide, const std::string& itemId);
     void CheckWinner();
     bool IsGrounded(const BattlePokemon& p) const; // usa tipos actuales (Tera) y Levitate
     Json CollectBattleState() const; // inventario JSON de Battle/SideConds/RNG (CcBattleSerialization.cpp)
@@ -551,6 +569,7 @@ private:
     const CcData& data;
     std::vector<BattlePokemon> team[2];
     int active[2] = {0, 0};
+    std::vector<int> partyOrder[2]; // orden de side.pokemon de Showdown (el activo en [0]; se intercambia al cambiar) para Beat Up
     Choice chosen[2];
     GimmickChoice pendingGimmick[2];
     IBattleRng& rng;
