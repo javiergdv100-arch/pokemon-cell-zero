@@ -1188,6 +1188,12 @@ int HpRatioBP(int hp, int maxHp, int base) {
     return bp < 1 ? 1 : bp;
 }
 
+// PS "sin Dynamax" de Showdown (pokemon.getUndynamaxedHP): ceil(hp * baseMaxHp / maxHp); sin Dynamax, hp.
+int UndynamaxedHp(const BattlePokemon& p) {
+    if (!p.dynamaxed || p.stats[StatHp] <= 0 || p.baseMaxHp <= 0) return p.hp;
+    return static_cast<int>((static_cast<long long>(p.hp) * p.baseMaxHp + p.stats[StatHp] - 1) / p.stats[StatHp]);
+}
+
 // Precision tras etapas (Showdown hitStepAccuracy): boost = clamp(precision,-6,6) - clamp(evasion,-6,6),
 // de nuevo clamp -6..6; trunc(accuracy * (3+boost)/3) si positivo, trunc(accuracy * 3/(3-boost)) si negativo.
 int AccuracyAfterStages(int accuracy, int accStage, int evaStage, bool ignoreEvasion) {
@@ -1766,9 +1772,9 @@ MaxMoveInfo Battle::GetMaxMove(int side, int moveIndex, int slot) const {
     if (moveIndex < 0 || moveIndex >= 4 || p.moveIds[moveIndex].empty() || p.pp[moveIndex] <= 0) return info;
     const MoveData& base = data.Move(p.moveIds[moveIndex]);
     if (base.id == "struggle") return info; // Struggle no tiene Max Move
-    // Max Guard: movimientos de estado; deshabilitado con Chaleco Asalto (Taunt no modelado en M1k)
+    // Max Guard: movimientos de estado; deshabilitado con Chaleco Asalto o Taunt (Showdown maxMoveDisabled).
     if (base.category == "Status") {
-        if (p.itemId == "assaultvest") return info;
+        if (p.itemId == "assaultvest" || p.tauntTurns > 0) return info;
         info.valid = true;
         info.isMaxGuard = true;
         info.moveId = "maxguard";
@@ -3607,7 +3613,9 @@ bool Battle::ConsumeUseItem(int side, const std::string& itemId, const std::map<
 // Alimenta lastDamagedBy (Metal Burst/Comeuppance), counter y mirrorcoat (2 x ultimo golpe, por golpe).
 void Battle::RecordFoeDamage(int targetSide, const MoveData& mv, int dealt) {
     BattlePokemon& t = team[targetSide][active[targetSide]];
-    if (dealt <= 0) return;
+    // Revision M1l-d: un golpe conectado con 0 de dano real (p. ej. Focus Sash a 1 PS) tambien cuenta como golpe
+    // recibido (Showdown registra damageValue 0): Counter/Mirror Coat/Metal Burst/Comeuppance responden con 1.
+    if (dealt < 0) dealt = 0;
     t.lastDamagedByDamage = dealt;
     t.lastDamagedByThisTurn = true;
     if (t.counterArmed && mv.category == "Physical") {
@@ -3667,7 +3675,9 @@ void Battle::EatFlingBerry(int targetSide, int sourceSide, const std::string& it
     BattlePokemon& t = team[targetSide][active[targetSide]];
     if (t.fainted || t.hp <= 0) return;
     if (itemId == "sitrusberry") {
-        int amount = t.stats[StatHp] / 4;
+        // Revision M1l-d: baseMaxhp (sin el x2 de Dynamax) como Sitrus Berry.onEat de Showdown.
+        const int baseMax = t.baseMaxHp > 0 ? t.baseMaxHp : t.stats[StatHp];
+        int amount = baseMax / 4;
         if (amount < 1) amount = 1;
         HealMon(targetSide, amount, "sitrusberry");
     } else if (itemId == "oranberry") {
@@ -3828,6 +3838,25 @@ void Battle::StartDynamax(int side) {
         const int newHp = static_cast<int>((static_cast<long long>(p.hp) * ratio20) / 20);
         p.stats[StatHp] = newMax;
         p.hp = newHp > newMax ? newMax : newHp;
+    }
+    // Revision M1l-b: dynamax.onStart de Showdown elimina Torment (silencioso) y el sustituto antes de empezar.
+    if (p.torment) {
+        p.torment = false;
+        Event tv;
+        tv.type = EventType::Volatile;
+        tv.side = side;
+        tv.text = "torment";
+        tv.value = 0;
+        Emit(tv);
+    }
+    if (p.subHp >= 0) {
+        p.subHp = -1;
+        Event sv;
+        sv.type = EventType::Volatile;
+        sv.side = side;
+        sv.text = "substitute";
+        sv.value = 0;
+        Emit(sv);
     }
     p.dynamaxed = true;
     p.dynamaxTurns = 0;
@@ -4238,6 +4267,7 @@ void Battle::ResolveAction(int side, int idx, const ActiveMove& amIn) {
     bool presentHeal = false;
     std::string flingBerryItem;
     bool flingWhiteHerb = false;
+    bool flingFlinchSecondary = false; // Fling de King's Rock/Razor Fang: flinch 100% propio (no dedupe con el objeto)
     // Se intenta un movimiento: hasta que acierte/obre efecto cuenta como fallo (moveThisTurnResult = false).
     turnMoveResult[side] = 2;
     // M1l-b: quitar destinybond (onBeforeMovePriority -1 / onMoveAborted de Showdown; silencioso en protocolo, traza
@@ -4653,6 +4683,9 @@ void Battle::ResolveAction(int side, int idx, const ActiveMove& amIn) {
             sec.volatileStatus = item->flingVolatileStatus;
             sec.present = true;
             mv.secondaries.push_back(sec);
+            // Revision M1l-d: King's Rock/Razor Fang lanzados como Fling anaden su flinch 100% y ADEMAS el objeto
+            // en mano anade su flinch 10% (dos Random(100) en Showdown, sin dedupe).
+            if (item->flingVolatileStatus == "flinch") flingFlinchSecondary = true;
         } else if (item->id == "whiteherb") {
             flingWhiteHerb = true;
         }
@@ -4889,16 +4922,6 @@ void Battle::ResolveAction(int side, int idx, const ActiveMove& amIn) {
             Emit(e);
             return;
         }
-        if (id == "fissure" || id == "guillotine" || id == "horndrill" || id == "sheercold") {
-            Event e;
-            e.type = EventType::Failed;
-            e.side = side;
-            e.otherSide = foe;
-            e.moveId = id;
-            e.text = "ohko";
-            Emit(e);
-            return;
-        }
     }
 
     // Habilidades con onTryHit (Showdown hitStepTryHitEvent, ANTES de inmunidad de tipo y precision: sin tirada).
@@ -5096,7 +5119,9 @@ void Battle::ResolveAction(int side, int idx, const ActiveMove& amIn) {
     } else if (mv.id == "blizzard" && (weather == Weather::Snow || weather == Weather::Hail)) {
         hasAcc = false;
     }
-    const bool selfStatusMove = (mv.target == "self" && mv.category == "Status");
+    // Revision M1l-b: Curse no Fantasma cambia a target self por onModifyMove; como movimiento de estado propio
+    // tampoco pasa por hitStepAccuracy (no consume Micle Berry).
+    const bool selfStatusMove = ((mv.target == "self" || curseSelf) && mv.category == "Status");
     const bool ohkoMove = !mv.ohko.empty();
     // Showdown (useMoveInner): los objetivos all/foeSide/allySide/allyTeam van a tryMoveHit, que no pasa por
     // hitStepAccuracy: ni ModifyAccuracy, ni Micle Berry, ni tirada de precision, ni Blunder Policy.
@@ -5108,7 +5133,9 @@ void Battle::ResolveAction(int side, int idx, const ActiveMove& amIn) {
         if (ohkoMove) {
             int ohkoAcc = 30;
             if (mv.ohko == "ice" && !HasCurrentType(data, att, "ice")) ohkoAcc = 20;
-            if (att.level >= def.level && (mv.ohko == "true" || !HasCurrentType(data, def, "ice"))) {
+            // Revision M1l-d: Showdown comprueba Dynamax en hitStepAccuracy (tras habilidades/inmunidad de tipo):
+            // un objetivo Dynamaxed es inmune a OHKO con el mismo -immune [ohko] (Failed "ohkoimmune" en el motor).
+            if (att.level >= def.level && !def.dynamaxed && (mv.ohko == "true" || !HasCurrentType(data, def, "ice"))) {
                 ohkoAcc += att.level - def.level;
             } else {
                 Event e;
@@ -5238,14 +5265,17 @@ void Battle::ResolveAction(int side, int idx, const ActiveMove& amIn) {
             if (def.hp >= def.stats[StatHp]) {
                 Event e;
                 e.type = EventType::Failed;
-                e.side = side;
-                e.otherSide = foe;
+                // Revision M1l-d: Showdown emite -fail <objetivo> heal (el fallo se atribuye al objetivo).
+                e.side = foe;
+                e.otherSide = side;
                 e.moveId = mv.id;
                 e.text = "heal";
                 Emit(e);
                 return;
             }
-            const int amount = RoundRatio(static_cast<long long>(def.stats[StatHp]) * mv.healNum, mv.healDen);
+            // Revision M1l-d: la curacion usa baseMaxhp (sin el x2 de Dynamax); el tope sigue siendo stats[StatHp].
+            const int baseMax = def.baseMaxHp > 0 ? def.baseMaxHp : def.stats[StatHp];
+            const int amount = RoundRatio(static_cast<long long>(baseMax) * mv.healNum, mv.healDen);
             const int before = def.hp;
             def.hp += amount;
             if (def.hp > def.stats[StatHp]) def.hp = def.stats[StatHp];
@@ -5358,7 +5388,7 @@ void Battle::ResolveAction(int side, int idx, const ActiveMove& amIn) {
                 for (const SecondaryData& s : secs) {
                     if (s.volatileStatus == "flinch") { hasFlinch = true; break; }
                 }
-                if (!hasFlinch) {
+                if (!hasFlinch || flingFlinchSecondary) {
                     SecondaryData fl;
                     fl.chance = 10;
                     fl.volatileStatus = "flinch";
@@ -5461,7 +5491,7 @@ void Battle::ResolveAction(int side, int idx, const ActiveMove& amIn) {
                 for (const SecondaryData& s : subSecs) {
                     if (s.volatileStatus == "flinch") { hasFlinch = true; break; }
                 }
-                if (!hasFlinch) {
+                if (!hasFlinch || flingFlinchSecondary) {
                     SecondaryData fl;
                     fl.chance = 10;
                     fl.volatileStatus = "flinch";
@@ -5488,9 +5518,12 @@ void Battle::ResolveAction(int side, int idx, const ActiveMove& amIn) {
         } else if (mv.fixedDamage != -1) {
             fixedDmg = (mv.fixedDamage == -2) ? att.level : mv.fixedDamage;
         } else if (mv.id == "endeavor") {
-            fixedDmg = def.hp - att.hp;
+            // Revision M1l-d: Showdown usa target.getUndynamaxedHP() (sin el PS doblado de Dynamax).
+            fixedDmg = UndynamaxedHp(def) - att.hp;
+            if (fixedDmg < 1) fixedDmg = 1;
         } else if (mv.id == "superfang" || mv.id == "ruination" || mv.id == "naturesmadness") {
-            fixedDmg = def.hp / 2;
+            const int undyn = UndynamaxedHp(def);
+            fixedDmg = undyn / 2;
             if (fixedDmg < 1) fixedDmg = 1;
         } else if (mv.id == "psywave") {
             const int r = rng.Random(50, 151);
@@ -5741,7 +5774,10 @@ void Battle::ResolveAction(int side, int idx, const ActiveMove& amIn) {
             int bp = 0;
             if (beatUpMove) {
                 const int allyIdx = beatUpAllies[static_cast<size_t>(h < static_cast<int>(beatUpAllies.size()) ? h : 0)];
-                const SpeciesData& allySp = data.Species(team[side][allyIdx].speciesId);
+                // Revision M1l-d: Showdown usa set.species (especie base: baseSpeciesId) para el BP de Beat Up;
+                // Mega/Primal/Ultra no cambian el BP (solo la especie actual si no hay baseSpeciesId).
+                const BattlePokemon& allyMon = team[side][allyIdx];
+                const SpeciesData& allySp = data.Species(allyMon.baseSpeciesId.empty() ? allyMon.speciesId : allyMon.baseSpeciesId);
                 bp = 5 + allySp.baseStats.atk / 10;
             } else {
                 bp = EffectiveBasePower(data, att, def, mv, mctx, weather, terrain);
@@ -6483,6 +6519,10 @@ void Battle::ResolveAction(int side, int idx, const ActiveMove& amIn) {
             Emit(a);
         }
         turnMoveResult[side] = 1;
+        // AfterMoveSecondarySelf: Throat Spray con movimientos sound (revision M1l-b: Perish Song tiene flags.sound).
+        if (!att.fainted && att.itemId == "throatspray" && mv.sound) {
+            ConsumeUseItem(side, "throatspray", data.items.at("throatspray").boosts);
+        }
         return;
     }
     if (mv.id == "destinybond") {
@@ -6510,8 +6550,9 @@ void Battle::ResolveAction(int side, int idx, const ActiveMove& amIn) {
             return;
         }
         // onTryAddVolatile de Showdown: habilidades que bloquean yawn (Insomnia, Vital Spirit, Sweet Veil,
-        // Purifying Salt) avisan y el movimiento cuenta exitoso sin volatil; Electric Terrain (grounded) lo bloquea
-        // con -activate y el movimiento cuenta fallido. Misty Terrain no bloquea el volatil (solo el sueno al final).
+        // Purifying Salt) avisan y el movimiento falla (moveLastTurnResult=false; Stomping Tantrum dobla).
+        // Electric Terrain (grounded) lo bloquea con -activate y tambien falla. Misty Terrain no bloquea el
+        // volatil (solo el sueno al final).
         const std::string& ab = EffAbility(def);
         if (ab == "insomnia" || ab == "vitalspirit" || ab == "sweetveil" || ab == "purifyingsalt") {
             Event e;
@@ -6521,7 +6562,6 @@ void Battle::ResolveAction(int side, int idx, const ActiveMove& amIn) {
             e.moveId = mv.id;
             e.text = "abilityimmune";
             Emit(e);
-            turnMoveResult[side] = 1;
             return;
         }
         if (terrain == Terrain::Electric && IsGroundedMon(data, def)) {
@@ -6640,6 +6680,17 @@ void Battle::ResolveAction(int side, int idx, const ActiveMove& amIn) {
         return;
     }
     if (mv.id == "torment") {
+        // Showdown torment.condition.onStart: si el objetivo esta Dynamaxed, falla (el volatil no se aplica).
+        if (def.dynamaxed) {
+            Event e;
+            e.type = EventType::Failed;
+            e.side = side;
+            e.otherSide = foe;
+            e.moveId = mv.id;
+            e.text = "torment";
+            Emit(e);
+            return;
+        }
         if (def.torment) {
             Event e;
             e.type = EventType::Failed;
@@ -8321,9 +8372,11 @@ void Battle::Step() {
             if (NeedsReplacement(s)) {
                 preSpeed[s] = EffectiveSpeed(data, team[s][c[s].index], weather);
                 SwitchIn(s, c[s].index, false, false, false);
-                // En Showdown el reemplazo ocurre antes del endTurn, que limpia newlySwitched: en el turno
-                // siguiente el que entro por reemplazo NO cuenta como recien cambiado (sonda payback_after_replacement).
+                // En Showdown el reemplazo ocurre antes del endTurn, que limpia newlySwitched e incrementa
+                // activeTurns: en su primer turno de movimiento el entrante tiene activeTurns == 1 (revision M1l-b:
+                // antes quedaba en 0 y Taunt/trampas parciales calculaban mal duracion y fuente activa).
                 team[s][active[s]].newlySwitched = false;
+                team[s][active[s]].activeTurns = 1;
                 entered.push_back(s);
             }
         }
