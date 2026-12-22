@@ -5237,7 +5237,7 @@ const SCENARIOS = {
     { choices: [["p1", "move 2"], ["p2", "move 2"]], queue: [] },
   ]],
   // m1lb_yawn_insomnia: Insomnia bloquea yawn en onTryAddVolatile (-immune), sin volatil y con el movimiento
-  // contado como exitoso (moveLastTurnResult true).
+  // fallido (moveLastTurnResult false; revision M1l-b: Stomping Tantrum dobla al turno siguiente).
   m1lb_yawn_insomnia: [{
     p1: [m1j("Mew", ["yawn", "splash"])],
     p2: [m1jMon("Snorlax", "Insomnia", undefined, ["splash"])],

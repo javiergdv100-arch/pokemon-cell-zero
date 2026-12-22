@@ -10992,6 +10992,212 @@ TEST(m1la_review_regressions) {
     }
 }
 
+// Regresiones de la revision fresca M1l-b
+TEST(m1lb_review_regressions) {
+    CcData& d = D();
+    // 1) Torment falla contra un objetivo Dynamaxed y Dynamax borra Torment.
+    {
+        // Snorlax Dynamaxea con Tackle (Max Strike, no Max Guard): Torment llega a resolver y falla; Max Strike
+        // consume critico (1) y dano (15) despues del Random(100) de precision de Torment (0).
+        ScriptedRng rng({0, 1, 15});
+        Battle b(d, std::vector<BattlePokemon>{Mon("mew", 50, {"torment"})},
+                 std::vector<BattlePokemon>{Mon("snorlax", 50, {"tackle", "splash"})}, rng);
+        b.Start();
+        CHECK(b.SetDynamaxChoice(1));
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        CHECK(b.BothChosen());
+        b.Step();
+        CHECK(b.Get(1).dynamaxed && !b.Get(1).torment);
+        CHECK(b.Get(0).lastTurnMoveFailed);
+        CHECK(rng.Empty());
+        ScriptedRng rng2({0, 1, 15});
+        Battle b2(d, std::vector<BattlePokemon>{Mon("mew", 50, {"torment", "splash"})},
+                  std::vector<BattlePokemon>{Mon("snorlax", 50, {"tackle", "splash"})}, rng2);
+        b2.Start();
+        b2.ChooseMove(0, 0);
+        b2.ChooseMove(1, 1);
+        b2.Step();
+        CHECK(b2.Get(1).torment);
+        CHECK(b2.SetDynamaxChoice(1));
+        b2.ChooseMove(0, 1);
+        b2.ChooseMove(1, 0);
+        CHECK(b2.BothChosen());
+        b2.Step();
+        CHECK(b2.Get(1).dynamaxed && !b2.Get(1).torment);
+        CHECK(rng2.Empty());
+    }
+    // 2) Dynamax elimina el sustituto antes de empezar.
+    {
+        ScriptedRng rng({});
+        Battle b(d, std::vector<BattlePokemon>{Mon("mew", 50, {"splash"})},
+                 std::vector<BattlePokemon>{Mon("snorlax", 50, {"substitute", "splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).subHp == 58);
+        CHECK(b.SetDynamaxChoice(1));
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 1);
+        b.Step();
+        CHECK(b.Get(1).dynamaxed && b.Get(1).subHp == -1);
+        CHECK(rng.Empty());
+    }
+    // 3) Reemplazo: el entrante tiene activeTurns = 1 en su primer turno; Taunt lento dura 4 (queda 3 tras residual).
+    {
+        ScriptedRng rng({0, 1, 15, 0});
+        Battle b(d, std::vector<BattlePokemon>{Mon("snorlax", 50, {"tackle", "taunt", "splash"})},
+                 std::vector<BattlePokemon>{MonAb("pikachu", 2, "", {"splash"}), MonAb("blastoise", 50, "", {"splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step(); // T1: Tackle debilita a Pikachu nivel 2
+        CHECK(b.Get(1).fainted && b.NeedsReplacement(1));
+        b.ChooseSwitch(1, 1);
+        CHECK(b.BothChosen());
+        b.Step(); // paso de reemplazo: entra Blastoise con activeTurns = 1
+        CHECK(b.Get(1).speciesId == "blastoise" && b.Get(1).activeTurns == 1);
+        b.ChooseMove(0, 1); // Taunt
+        b.ChooseMove(1, 0); // Splash
+        CHECK(b.BothChosen());
+        b.Step(); // T3: Blastoise (mas rapido) actua antes; Taunt dura 4 -> 3 tras residual
+        CHECK(b.Get(1).tauntTurns == 3);
+        CHECK(rng.Empty());
+    }
+    // 4) Taunt deshabilita Max Guard (movimientos de estado base) igual que Chaleco Asalto.
+    {
+        ScriptedRng rng({});
+        Battle b(d, std::vector<BattlePokemon>{Mon("mew", 50, {"splash"})},
+                 std::vector<BattlePokemon>{Mon("snorlax", 50, {"splash"})}, rng);
+        b.Start();
+        CHECK(b.SetDynamaxChoice(1));
+        CHECK(b.GetMaxMove(1, 0).valid && b.GetMaxMove(1, 0).isMaxGuard);
+        b.Mutable(1).tauntTurns = 3;
+        CHECK(!b.GetMaxMove(1, 0).valid && !b.GetMaxMove(1, 0).isMaxGuard);
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        CHECK(!b.BothChosen());
+        CHECK(rng.Empty());
+    }
+    // 5) Curse no Fantasma (target self por onModifyMove) no consume Micle Berry.
+    {
+        ScriptedRng rng({0});
+        Battle b(d, std::vector<BattlePokemon>{Mon("mew", 50, {"curse"})},
+                 std::vector<BattlePokemon>{Mon("snorlax", 50, {"splash"})}, rng);
+        b.Start();
+        b.Mutable(0).micleBerry = true;
+        b.Mutable(0).micleBerryTurns = 2;
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(0).micleBerry && b.Get(0).micleBerryTurns == 1);
+        CHECK(b.Get(0).boosts[StatAtk] == 1 && b.Get(0).boosts[StatDef] == 1 && b.Get(0).boosts[StatSpe] == -1);
+        CHECK(rng.Empty());
+    }
+    // 6) Perish Song (flags.sound) dispara Throat Spray (AfterMoveSecondarySelf).
+    {
+        ScriptedRng rng({});
+        Battle b(d, std::vector<BattlePokemon>{MonIt("mew", 50, "", "throatspray", {"perishsong"})},
+                 std::vector<BattlePokemon>{Mon("snorlax", 50, {"splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(0).itemId.empty() && b.Get(0).boosts[StatSpa] == 1);
+        CHECK(b.Get(0).perishTurns > 0 && b.Get(1).perishTurns > 0);
+        CHECK(rng.Empty());
+    }
+}
+
+// Regresiones de la revision fresca M1l-d
+TEST(m1ld_review_regressions) {
+    CcData& d = D();
+    // 1) Super Fang / Endeavor contra objetivo Dynamaxed usan el PS sin Dynamax (baseMaxHp): Snorlax 470 -> 353 / 285.
+    {
+        ScriptedRng rng({0, 1, 15});
+        Battle b(d, std::vector<BattlePokemon>{Mon("mew", 50, {"superfang"})},
+                 std::vector<BattlePokemon>{Mon("snorlax", 50, {"tackle", "splash"})}, rng);
+        b.Start();
+        CHECK(b.SetDynamaxChoice(1));
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0); // Max Strike (no Max Guard)
+        CHECK(b.BothChosen());
+        b.Step();
+        CHECK(b.Get(1).dynamaxed && b.Get(1).hp == 353);
+        CHECK(rng.Empty());
+    }
+    {
+        ScriptedRng rng({0, 1, 15});
+        Battle b(d, std::vector<BattlePokemon>{Mon("mew", 50, {"endeavor"})},
+                 std::vector<BattlePokemon>{Mon("snorlax", 50, {"tackle", "splash"})}, rng);
+        b.Start();
+        b.Mutable(0).hp = 50;
+        CHECK(b.SetDynamaxChoice(1));
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        CHECK(b.BothChosen());
+        b.Step();
+        CHECK(b.Get(1).dynamaxed && b.Get(1).hp == 285);
+        CHECK(rng.Empty());
+    }
+    // 2) Beat Up usa la especie base del set (no la Mega) para el BP: Mega Rayquaza 20/16/10 -> Snorlax 192.
+    {
+        ScriptedRng rng({0, 1, 15, 1, 15, 1, 15});
+        Battle b(d, std::vector<BattlePokemon>{Mon("rayquaza", 50, {"dragonascent", "beatup"}), Mon("snorlax", 50, {"splash"}), Mon("pikachu", 50, {"splash"})},
+                 std::vector<BattlePokemon>{Mon("snorlax", 50, {"splash"})}, rng);
+        b.Start();
+        CHECK(b.SetMegaChoice(0));
+        b.ChooseMove(0, 1); // Beat Up
+        b.ChooseMove(1, 0);
+        CHECK(b.BothChosen());
+        b.Step();
+        CHECK(b.Get(0).speciesId == "rayquazamega");
+        CHECK(b.Get(1).hp == 192);
+        CHECK(rng.Empty());
+    }
+    // 3) Fling de King's Rock: flinch 100% del objeto lanzado + flinch 10% del objeto en mano (dos Random(100)).
+    {
+        ScriptedRng rng({0, 1, 15, 0, 0});
+        Battle b(d, std::vector<BattlePokemon>{MonIt("mew", 50, "", "kingsrock", {"fling"})},
+                 std::vector<BattlePokemon>{Mon("snorlax", 50, {"splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).hp < 235 && b.Get(0).itemId.empty());
+        CHECK(rng.Empty());
+    }
+    // 4) Golpe con 0 de dano real (Focus Sash a 1 PS) cuenta para Counter: hace 1.
+    {
+        ScriptedRng rng({0, 1, 15, 0});
+        Battle b(d, std::vector<BattlePokemon>{MonIt("shedinja", 50, "", "focussash", {"counter"})},
+                 std::vector<BattlePokemon>{Mon("mew", 50, {"shadowclaw"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(0).hp == 1 && b.Get(0).itemId.empty());
+        CHECK(b.Get(1).hp == 174);
+        CHECK(rng.Empty());
+    }
+    // 5) Present rama curacion sobre objetivo Dynamaxed usa baseMaxHp (235/4 = 59): 100 -> Dynamax 200 -> 259.
+    {
+        ScriptedRng rng({0, 0, 1, 15});
+        Battle b(d, std::vector<BattlePokemon>{Mon("mew", 50, {"present"})},
+                 std::vector<BattlePokemon>{Mon("snorlax", 50, {"tackle", "splash"})}, rng);
+        b.Start();
+        b.Mutable(1).hp = 100;
+        CHECK(b.SetDynamaxChoice(1));
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        CHECK(b.BothChosen());
+        b.Step();
+        CHECK(b.Get(1).dynamaxed && b.Get(1).hp == 259);
+        CHECK(rng.Empty());
+    }
+}
+
 // ================================================================ M1k
 // Mega/Primal/Ultra, Teracristalizacion (incl. Stellar), Z-movimientos y Dynamax/Gigantamax.
 
@@ -12505,7 +12711,7 @@ TEST(m1k_maxguard_protect_and_dynamax_items) {
         b.ChooseMove(0, 0);
         b.ChooseMove(1, 0);
         b.Step();
-        CHECK(HasEventTextM1k(b, EventType::Failed, "ohko"));
+        CHECK(HasEventTextM1k(b, EventType::Failed, "ohkoimmune"));
         CHECK(b.Get(1).hp == 470 && b.Get(0).hp == 96);
         CHECK(rng.Empty());
     }
@@ -14043,7 +14249,8 @@ TEST(m1lb_yawn) {
         CHECK(b.Get(0).lastTurnMoveFailed == false);
         CHECK(rng.Empty());
     }
-    // Habilidades que bloquean Yawn (onTryAddVolatile): avisan, no aplican volatil y el movimiento cuenta exitoso.
+    // Habilidades que bloquean Yawn (onTryAddVolatile): avisan, no aplican volatil y el movimiento falla
+    // (revision M1l-b: en Showdown moveLastTurnResult=false; Stomping Tantrum dobla).
     static const char* yawnAbilities[4] = {"insomnia", "vitalspirit", "sweetveil", "purifyingsalt"};
     for (const char* ab : yawnAbilities) {
         ScriptedRng rng({});
@@ -14055,7 +14262,7 @@ TEST(m1lb_yawn) {
         b.Step();
         CHECK(M1lFailed(b, "abilityimmune", 0, "yawn"));
         CHECK(b.Get(1).yawnTurns == 0 && b.Get(1).status == Status::None);
-        CHECK(b.Get(0).lastTurnMoveFailed == false);
+        CHECK(b.Get(0).lastTurnMoveFailed == true);
         CHECK(rng.Empty());
     }
     // Terrenos: Electric Terrain (grounded) bloquea el volatil de Yawn y el movimiento falla; Misty Terrain deja
@@ -17205,7 +17412,7 @@ TEST(m1ld_magnitude_present_rng) {
         bt.Step();
         bool healFail = false;
         for (const Event& e : bt.Events()) {
-            if (e.type == EventType::Failed && e.moveId == "present" && e.text == "heal" && e.side == 0) healFail = true;
+            if (e.type == EventType::Failed && e.moveId == "present" && e.text == "heal" && e.side == 1 && e.otherSide == 0) healFail = true;
         }
         CHECK(healFail);
         CHECK(bt.Get(1).hp == 235 && bt.Get(0).lastTurnMoveFailed);
@@ -17706,7 +17913,8 @@ TEST(m1ld_merge_interactions) {
         CHECK(!b.Get(0).lastTurnMoveFailed);
         CHECK(rng.Empty());
     }
-    // OHKO contra objetivo Dynamaxed: M1k lo bloquea antes de la precision (Failed "ohko", sin tiradas de Fissure).
+    // OHKO contra objetivo Dynamaxed: revision M1l-d, Showdown comprueba Dynamax en hitStepAccuracy (tras
+    // habilidades/tipo) con el mismo -immune [ohko] (Failed "ohkoimmune" en el motor), sin tiradas de Fissure.
     // Snorlax usa Tackle (Max Strike, prioridad 0): Mew (mas rapido) falla Fissure y luego come Max Strike (crit/roll).
     {
         ScriptedRng rng({23, 15});
@@ -17719,7 +17927,7 @@ TEST(m1ld_merge_interactions) {
         CHECK(b.Get(1).dynamaxed && !b.Get(1).fainted);
         bool fail = false;
         for (const Event& e : b.Events()) {
-            if (e.type == EventType::Failed && e.text == "ohko" && e.moveId == "fissure" && e.side == 0) fail = true;
+            if (e.type == EventType::Failed && e.text == "ohkoimmune" && e.moveId == "fissure" && e.side == 0) fail = true;
         }
         CHECK(fail);
         CHECK(b.Get(0).hp < 175);
