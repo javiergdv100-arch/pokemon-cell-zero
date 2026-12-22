@@ -765,6 +765,59 @@ const SCENARIOS = {
     { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [23, 15] },
     { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [23, 15] },
   ]],
+  // Revision M1f: reemplazo no queda newlySwitched en el turno siguiente; estados sin efecto cuentan como exito
+  payback_after_replacement: [{
+    p1: [{ species: "Snorlax", level: 50, moves: ["tackle", "payback"] }],
+    p2: [{ species: "Mew", level: 5, moves: ["splash"] }, { species: "Blastoise", level: 50, moves: ["splash"] }],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] },
+    { choices: [["p2", "switch 2"]], queue: [] },
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  bolt_beak_vs_replacement_after_acts: [{
+    p1: [{ species: "Snorlax", level: 50, moves: ["tackle", "boltbeak"] }],
+    p2: [{ species: "Mew", level: 5, moves: ["splash"] }, { species: "Blastoise", level: 50, moves: ["splash"] }],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] },
+    { choices: [["p2", "switch 2"]], queue: [] },
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  stomping_tantrum_after_splash: [{
+    p1: [{ species: "Mew", level: 50, moves: ["splash", "stompingtantrum"] }],
+    p2: [{ species: "Snorlax", level: 50, moves: ["splash"] }],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  stomping_tantrum_after_status_success: [{
+    p1: [{ species: "Mew", level: 50, moves: ["swordsdance", "stompingtantrum"] }],
+    p2: [{ species: "Snorlax", level: 50, moves: ["splash"] }],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  stomping_tantrum_after_protect: [{
+    p1: [{ species: "Mew", level: 50, moves: ["protect", "stompingtantrum"] }],
+    p2: [{ species: "Snorlax", level: 50, moves: ["splash"] }],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  toxicthread_on_poisoned_blastoise: [{
+    p1: [{ species: "Mew", level: 50, moves: ["toxic", "toxicthread", "stompingtantrum"] }],
+    p2: [{ species: "Blastoise", level: 50, moves: ["splash"] }],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0] },
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0] },
+    { choices: [["p1", "move 3"], ["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  defrost_self_thaw: [{
+    p1: [{ species: "Snorlax", level: 50, moves: ["icebeam", "splash"] }],
+    p2: [{ species: "Mew", level: 50, moves: ["splash", "scald"] }],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15, 0] },
+    { choices: [["p1", "move 2"], ["p2", "move 2"]], queue: [0, 23, 15, 99] },
+  ]],
 };
 
 if (require.main === module) {

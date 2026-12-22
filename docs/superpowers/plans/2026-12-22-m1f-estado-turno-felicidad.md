@@ -42,21 +42,38 @@
 
 ## As-built
 
-- **Sonda:** 27 escenarios nuevos M1f en `probe.cjs` (payback, bolt beak, fishious rend, avalanche,
-  revenge, assurance, stomping tantrum ×6, temper flare, return/frustration ×4, pikapapow,
-  veeveevolley, trump card). Aprendizajes: los iniciales no son `newlySwitched` (`payback_t1` dobla);
-  el fallo de estado (Toxic a Registeel) y la inmunidad de tipo (TW a Sandshrew) también hacen
-  fallar el movimiento para Stomping Tantrum; Fake Out aplica flinch por secundario (tirada 100).
+- **Sonda:** 33 escenarios nuevos M1f en `probe.cjs` (26 iniciales + 7 de la revisión: payback/bolt
+  beak tras reemplazo, Stomping Tantrum tras Splash/estado con éxito/Protect, Toxic Thread fallido y
+  autodescongelación con defrost). Aprendizajes: los iniciales y los reemplazos no son
+  `newlySwitched`; el fallo de estado (Toxic a Registeel) y la inmunidad de tipo (TW a Sandshrew)
+  cuentan como movimiento fallido para Stomping Tantrum; Splash/Protect no; Fake Out aplica flinch
+  por secundario (tirada 100); Toxic Thread fallido cuenta como fallido pese a bajar Velocidad.
 - **Motor:** `BattlePokemon` con los 5 campos nuevos; `Battle::pendingMove/turnMoveResult`;
   `MoveContext` en `EffectiveBasePower`; `turnMoveResult[side]=2` al intentar moverse y `=1` al
   acertar/obrar efecto (curación/daño fijo incluidos); limpieza de fin de turno con
   `lastTurnMoveFailed = (result==2)`; `SwitchIn` resetea estado de turno y pone `newlySwitched=true`
-  (sin tocar `timesAttacked`); `StatusCured` emitido en despertar, descongelación natural/defrost,
-  descongelación al objetivo, Smelling Salts y Wake-Up Slap.
-- **Pruebas:** 60 tests, 629 comprobaciones, 0 fallos (rojo previo: 36 fallos). Tests nuevos:
+  (sin tocar `timesAttacked`); el reemplazo lo limpia acto seguido; estados sin efectos modelados
+  cuentan como éxito sin efecto; estado primario fallido invalida el éxito; `StatusCured` emitido en
+  despertar, descongelación natural/defrost, descongelación al objetivo, Smelling Salts y Wake-Up
+  Slap.
+- **Pruebas:** 61 tests, 664 comprobaciones, 0 fallos (rojo inicial: 36 fallos). Tests:
   `turn_callbacks_target`, `callbacks_damaged_this_turn`, `callbacks_last_turn_failed`,
-  `happiness_and_trump_card`, `status_cured_events`.
+  `replacement_clears_newly_switched`, `happiness_and_trump_card`, `status_cured_events`.
+- **Revisión final (2 Important + 3 Minor):**
+  - Important 1: el reemplazo quedaba `newlySwitched` todo el turno siguiente; Showdown lo limpia en
+    el `endTurn` de ese reemplazo. Corregido en la rama de reemplazo de `Step()`; sondas
+    `payback_after_replacement` (113) y `bolt_beak_vs_replacement_after_acts` (84) + test
+    `replacement_clears_newly_switched`.
+  - Important 2: estados sin efecto (Splash) y no modelados (Protect…) contaban como fallidos y
+    hacían doblar Stomping Tantrum/Temper Flare. Ahora cuentan como éxito sin efecto; sondas
+    `stomping_tantrum_after_splash` (195), `stomping_tantrum_after_status_success` (155) y
+    `stomping_tantrum_after_protect` (195).
+  - Minor 1: Toxic Thread fallido (Velocidad baja, veneno falla) ahora cuenta como fallido; sonda
+    `toxicthread_on_poisoned_blastoise` (Blastoise 43). Minor 2: `status_cured_events` comprueba
+    `moveId` y se añade sonda `defrost_self_thaw` (Snorlax 207). Minor 3: `SwitchIn` limpia también
+    `lastTurnMoveFailed` del que sale.
 - **Sigue fuera:** Fury Cutter, Rollout, Ice Ball, Echoed Voice, Spit Up, Pursuit, Beat Up, Round
   (60 BP fijo en individuales), Weather Ball/Terrain Pulse/Rising Voltage/Terablast Estelar, 22
-  movimientos con `basePower: 0`, otros `onHit`/`onTry`, `volatileStatus` no soportados,
-  habilidades/objetos/clima/trampas/dobles/Mega-Tera-Z-Dinamax y envoltorio Unreal.
+  movimientos con `basePower: 0`, `volatileStatus` no soportados (Protect/Sustituto se tratan como
+  éxito sin efecto), otros `onHit`/`onTry`, habilidades/objetos/clima/trampas/dobles/Mega-Tera-Z-Dinamax
+  y envoltorio Unreal.

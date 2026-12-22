@@ -2293,6 +2293,13 @@ static int CountStatusCured(const Battle& b, int side, Status st) {
     return n;
 }
 
+static const Event* FindStatusCured(const Battle& b, int side, Status st) {
+    for (const Event& e : b.Events()) {
+        if (e.type == EventType::StatusCured && e.side == side && e.status == st) return &e;
+    }
+    return nullptr;
+}
+
 TEST(turn_callbacks_target) {
     CcData& d = D();
     // Sonda payback_t1: turno 1, Mew ya actuo (Splash) y no es recien cambiado -> Payback 100 BP -> Mew 93.
@@ -2575,6 +2582,122 @@ TEST(callbacks_last_turn_failed) {
         CHECK(b.Get(1).hp == 155);
         CHECK(rng.Empty());
     }
+    // Sonda stomping_tantrum_after_splash: Splash no cuenta como movimiento fallido -> Stomping Tantrum 75 BP -> Snorlax 195.
+    {
+        ScriptedRng rng({0, 23, 15});
+        Battle b(d, std::vector<BattlePokemon>{Mon("mew", 50, {"splash", "stompingtantrum"})},
+                 std::vector<BattlePokemon>{Mon("snorlax", 50, {"splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        b.ChooseMove(0, 1);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).hp == 195);
+        CHECK(rng.Empty());
+    }
+    // Sonda stomping_tantrum_after_status_success: Swords Dance tiene exito (+2 Atk); Stomping Tantrum 75 BP -> Snorlax 155.
+    {
+        ScriptedRng rng({0, 23, 15});
+        Battle b(d, std::vector<BattlePokemon>{Mon("mew", 50, {"swordsdance", "stompingtantrum"})},
+                 std::vector<BattlePokemon>{Mon("snorlax", 50, {"splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(0).boosts[StatAtk] == 2);
+        b.ChooseMove(0, 1);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).hp == 155);
+        CHECK(rng.Empty());
+    }
+    // Sonda stomping_tantrum_after_protect: Protect (sin modelar) se trata como exito sin efecto -> Stomping Tantrum 75 BP -> 195.
+    {
+        ScriptedRng rng({0, 23, 15});
+        Battle b(d, std::vector<BattlePokemon>{Mon("mew", 50, {"protect", "stompingtantrum"})},
+                 std::vector<BattlePokemon>{Mon("snorlax", 50, {"splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        b.ChooseMove(0, 1);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).hp == 195);
+        CHECK(rng.Empty());
+    }
+    // Sonda toxicthread_on_poisoned_blastoise: T1 Toxic (145); T2 Toxic Thread baja Velocidad pero el veneno falla
+    // -> movimiento fallido; residual 18 -> 127; T3 Stomping Tantrum 150 BP (57) + residual 27 -> Blastoise 43.
+    {
+        ScriptedRng rng({0, 0, 0, 23, 15});
+        Battle b(d, std::vector<BattlePokemon>{Mon("mew", 50, {"toxic", "toxicthread", "stompingtantrum"})},
+                 std::vector<BattlePokemon>{Mon("blastoise", 50, {"splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).status == Status::BadlyPoisoned);
+        CHECK(b.Get(1).hp == 145);
+        b.ChooseMove(0, 1);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).boosts[StatSpe] == -1);
+        CHECK(b.Get(1).status == Status::BadlyPoisoned);
+        CHECK(b.Get(1).hp == 127);
+        b.ChooseMove(0, 2);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).hp == 43);
+        CHECK(rng.Empty());
+    }
+}
+
+TEST(replacement_clears_newly_switched) {
+    CcData& d = D();
+    // Sonda payback_after_replacement: T1 Tackle debilita a Mew L5; T2 entra Blastoise (reemplazo); T3 Blastoise ya actuo
+    // y NO es newlySwitched (Showdown lo limpia en el endTurn del reemplazo) -> Payback 100 BP -> Blastoise 113/154.
+    {
+        ScriptedRng rng({0, 23, 15, 0, 23, 15});
+        Battle b(d, std::vector<BattlePokemon>{Mon("snorlax", 50, {"tackle", "payback"})},
+                 std::vector<BattlePokemon>{Mon("mew", 5, {"splash"}), Mon("blastoise", 50, {"splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).fainted);
+        CHECK(b.NeedsReplacement(1));
+        b.ChooseSwitch(1, 1);
+        b.Step();
+        CHECK(b.Get(1).speciesId == "blastoise");
+        CHECK(!b.Get(1).newlySwitched);
+        b.ChooseMove(0, 1);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).hp == 113);
+        CHECK(rng.Empty());
+    }
+    // Sonda bolt_beak_vs_replacement_after_acts: T3 Blastoise actua primero (Splash) y no es newlySwitched
+    // -> Bolt Beak 85 BP (Electric 2x) -> Blastoise 84/154.
+    {
+        ScriptedRng rng({0, 23, 15, 0, 23, 15});
+        Battle b(d, std::vector<BattlePokemon>{Mon("snorlax", 50, {"tackle", "boltbeak"})},
+                 std::vector<BattlePokemon>{Mon("mew", 5, {"splash"}), Mon("blastoise", 50, {"splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.NeedsReplacement(1));
+        b.ChooseSwitch(1, 1);
+        b.Step();
+        CHECK(!b.Get(1).newlySwitched);
+        b.ChooseMove(0, 1);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).hp == 84);
+        CHECK(rng.Empty());
+    }
 }
 
 TEST(happiness_and_trump_card) {
@@ -2687,9 +2810,11 @@ TEST(status_cured_events) {
         b.Step();
         CHECK(b.Get(1).status == Status::None);
         CHECK(CountStatusCured(b, 1, Status::Freeze) == 1);
+        const Event* sc = FindStatusCured(b, 1, Status::Freeze);
+        CHECK(sc != nullptr && sc->moveId.empty());
         CHECK(rng.Empty());
     }
-    // Sueno que despierta al agotarse el contador (sonda sleep_spore) -> StatusCured Sleep.
+    // Sueno que despierta al agotarse el contador (sonda sleep_spore) -> StatusCured Sleep (sin moveId).
     {
         ScriptedRng rng({0, 0});
         Battle b(d, std::vector<BattlePokemon>{Mon("mew", 50, {"spore", "splash"})},
@@ -2704,9 +2829,11 @@ TEST(status_cured_events) {
         b.Step();
         CHECK(b.Get(1).status == Status::None);
         CHECK(CountStatusCured(b, 1, Status::Sleep) == 1);
+        const Event* sc = FindStatusCured(b, 1, Status::Sleep);
+        CHECK(sc != nullptr && sc->moveId.empty());
         CHECK(rng.Empty());
     }
-    // Descongelar al objetivo con Scald (sonda scald_thaw) -> StatusCured Freeze.
+    // Descongelar al objetivo con Scald (sonda scald_thaw) -> StatusCured Freeze con moveId "scald".
     {
         ScriptedRng rng({0, 23, 15, 0, 3, 0, 23, 15, 99});
         Battle b(d, std::vector<BattlePokemon>{Mon("mew", 50, {"icebeam", "scald"})},
@@ -2721,9 +2848,32 @@ TEST(status_cured_events) {
         b.Step();
         CHECK(b.Get(1).status == Status::None);
         CHECK(CountStatusCured(b, 1, Status::Freeze) == 1);
+        const Event* sc = FindStatusCured(b, 1, Status::Freeze);
+        CHECK(sc != nullptr && sc->moveId == "scald");
         CHECK(rng.Empty());
     }
-    // Smelling Salts cura la paralisis (sonda smelling_salts_para) -> StatusCured Paralysis.
+    // Sonda defrost_self_thaw: Mew congelado usa Scald (flags.defrost): se descongela el mismo (StatusCured lado 0, sin
+    // moveId) y golpea a Snorlax (235 -> 207).
+    {
+        ScriptedRng rng({0, 23, 15, 0, 0, 23, 15, 99});
+        Battle b(d, std::vector<BattlePokemon>{Mon("snorlax", 50, {"icebeam", "splash"})},
+                 std::vector<BattlePokemon>{Mon("mew", 50, {"splash", "scald"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).status == Status::Freeze);
+        CHECK(b.Get(1).hp == 150);
+        b.ChooseMove(0, 1);
+        b.ChooseMove(1, 1);
+        b.Step();
+        CHECK(b.Get(1).status == Status::None);
+        CHECK(b.Get(0).hp == 207);
+        const Event* sc = FindStatusCured(b, 1, Status::Freeze);
+        CHECK(sc != nullptr && sc->moveId.empty());
+        CHECK(rng.Empty());
+    }
+    // Smelling Salts cura la paralisis (sonda smelling_salts_para) -> StatusCured Paralysis con moveId "smellingsalts".
     {
         ScriptedRng rng({0, 3, 1, 23});
         Battle b(d, std::vector<BattlePokemon>{Mon("snorlax", 50, {"thunderwave", "smellingsalts", "splash"})},
@@ -2738,9 +2888,11 @@ TEST(status_cured_events) {
         b.Step();
         CHECK(b.Get(1).status == Status::None);
         CHECK(CountStatusCured(b, 1, Status::Paralysis) == 1);
+        const Event* sc = FindStatusCured(b, 1, Status::Paralysis);
+        CHECK(sc != nullptr && sc->moveId == "smellingsalts");
         CHECK(rng.Empty());
     }
-    // Wake-Up Slap despierta al objetivo (sonda wake_up_slap_sleep) -> StatusCured Sleep.
+    // Wake-Up Slap despierta al objetivo (sonda wake_up_slap_sleep) -> StatusCured Sleep con moveId "wakeupslap".
     {
         ScriptedRng rng({0, 0, 0, 23, 15});
         Battle b(d, std::vector<BattlePokemon>{Mon("mew", 50, {"spore", "wakeupslap"})},
@@ -2755,6 +2907,8 @@ TEST(status_cured_events) {
         b.Step();
         CHECK(b.Get(1).status == Status::None);
         CHECK(CountStatusCured(b, 1, Status::Sleep) == 1);
+        const Event* sc = FindStatusCured(b, 1, Status::Sleep);
+        CHECK(sc != nullptr && sc->moveId == "wakeupslap");
         CHECK(rng.Empty());
     }
 }

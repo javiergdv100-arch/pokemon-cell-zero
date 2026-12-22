@@ -554,6 +554,7 @@ void Battle::SwitchIn(int side, int teamIndex) {
     out.newlySwitched = false;
     out.hurtThisTurn = false;
     out.hitByFoeThisTurn = false;
+    out.lastTurnMoveFailed = false;
     active[side] = teamIndex;
     BattlePokemon& in = team[side][active[side]];
     for (int i = 0; i < BoostCount; ++i) in.boosts[i] = 0;
@@ -1076,6 +1077,7 @@ void Battle::ResolveAction(int side, int idx) {
     }
 
     bool didSomething = false;
+    bool statusMoveFailed = false;
     if (!mv.boosts.empty()) {
         if (ApplyBoosts(tgt, mv.boosts, mv.id, side)) didSomething = true;
     }
@@ -1116,9 +1118,20 @@ void Battle::ResolveAction(int side, int idx) {
         const Status st = StatusFromCode(mv.status);
         if (st != Status::None) {
             if (ApplyStatus(tgt, st)) didSomething = true;
+            else statusMoveFailed = true;
         }
     }
-    if (!didSomething) {
+    // Movimientos de estado con efectos que el motor modela (etapas, curación, confusión/flinch, estado primario).
+    const bool hasModeledEffect = !mv.boosts.empty() || mv.healNum > 0 ||
+                                  mv.volatileStatus == "confusion" || mv.volatileStatus == "flinch" ||
+                                  !mv.status.empty();
+    if (!hasModeledEffect) {
+        // Sin efectos modelados (Splash, Celebrate, Protect, Sustituto...): en Showdown no cuentan como
+        // movimiento fallido para Stomping Tantrum/Temper Flare (sondas con Splash y Protect).
+        turnMoveResult[side] = 1;
+    } else if (!didSomething || statusMoveFailed) {
+        // Si el estado primario falla, Showdown da el movimiento por fallido aunque las etapas se apliquen
+        // (Toxic Thread: baja Velocidad y luego falla el veneno -> moveThisTurnResult = false).
         Event e;
         e.type = EventType::Failed;
         e.side = side;
@@ -1211,7 +1224,12 @@ void Battle::Step() {
         chosen[1] = Choice{};
         pendingMove[0] = pendingMove[1] = false;
         for (int s = 0; s < 2; ++s) {
-            if (NeedsReplacement(s)) SwitchIn(s, c[s].index);
+            if (NeedsReplacement(s)) {
+                SwitchIn(s, c[s].index);
+                // En Showdown el reemplazo ocurre antes del endTurn, que limpia newlySwitched: en el turno
+                // siguiente el que entro por reemplazo NO cuenta como recien cambiado (sonda payback_after_replacement).
+                team[s][active[s]].newlySwitched = false;
+            }
         }
         return;
     }

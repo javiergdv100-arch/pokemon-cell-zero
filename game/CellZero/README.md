@@ -65,7 +65,7 @@ en el otro monitor, usar el script o moverla cuando ya esté colocada.
 daño y combates individuales con equipos y cambios; RNG inyectable y eventos).
 
 ```powershell
-# Compilar y pasar los tests (60 tests, 629 comprobaciones; usa MSVC via vcvars64)
+# Compilar y pasar los tests (61 tests, 664 comprobaciones; usa MSVC via vcvars64)
 .\game\tools\core_tests\build.ps1
 
 # Sonda de paridad con Showdown real (RNG guionizado): saca los números dorados
@@ -147,7 +147,12 @@ node game\tools\parity\probe.cjs
     Return/PikaPapow/VeeveeVolley `max(1, floor(felicidad×10/25))` y Frustration
     `max(1, floor((255−felicidad)×10/25))` (felicidad por defecto 255); Trump Card según el PP restante
     tras gastar el uso (0→200, 1→80, 2→60, 3→50, resto→40). Los iniciales no cuentan como
-    `newlySwitched`; al cambiar se limpian los estados de turno; `timesAttacked` no. Los 22
+    `newlySwitched`, ni tampoco el que entra por reemplazo tras un debilitamiento (Showdown lo limpia
+    en el `endTurn` de ese reemplazo); al cambiar se limpian los estados de turno; `timesAttacked` no.
+    Los movimientos de estado sin efectos modelados (Splash, Celebrate, Protect, Sustituto…) se tratan
+    como éxito sin efecto y no cuentan como movimiento fallido para Stomping Tantrum/Temper Flare; si
+    un movimiento de estado con estado primario falla al aplicarlo (Toxic Thread sobre un objetivo ya
+    envenenado, tras bajar Velocidad), cuenta como fallido aunque las etapas se apliquen. Los 22
     movimientos dañinos con `basePower: 0` aún sin soporte (Beat Up, Spit Up, OHKO, Counter/Mirror Coat,
     Endeavor, Super Fang…) fallan con `Failed "nobp"` tras la precisión y sin crítico ni tirada de daño;
   - **evento `StatusCured`** al despertar, descongelarse (natural, `defrost`, Fuego/`thawsTarget`) o
@@ -178,8 +183,11 @@ node game\tools\parity\probe.cjs
   120→150; Assurance 60→125 y 120→59 tras el autogolpe de confusión; Stomping Tantrum 150 BP→155 tras
   fallo/inmunidad/flinch y 75 BP→173 tras acierto; Temper Flare 150 BP→155 tras fallo;
   Return/Frustration 102 BP→180/234 con felicidad 255/0; PikaPapow 102→199; VeeveeVolley 1 BP→234;
-  Trump Card 40/50/60/80/200 BP→220/202/180/152/82; eventos `StatusCured` al
-  despertar/descongelar/curar).
+  Trump Card 40/50/60/80/200 BP→220/202/180/152/82; Payback tras reemplazo 100 BP→Blastoise 113 y
+  Bolt Beak 85 BP→84 (el reemplazo no queda `newlySwitched`); Splash o Protect y Stomping Tantrum →
+  195 (75 BP), Swords Dance y Stomping Tantrum →155; Toxic Thread fallido (Vel −1, veneno falla) y
+  Stomping Tantrum 150 BP→Blastoise 43; Scald usado congelado (defrost) se autodescongela→Snorlax
+  207; eventos `StatusCured` al despertar/descongelar/curar con su `moveId`).
 - **Aún fuera (M1g+):** habilidades, objetos, clima/terreno/trampas, Mega/Tera/Z/Dinamax, crítico que
   ignora boosts, STAB Tera, dobles, y el envoltorio Unreal (módulo `CellZeroCore` + tests de
   automatización). En v0 aún no se calculan: callbacks multi-turno o de campo (Fury Cutter, Rollout,
