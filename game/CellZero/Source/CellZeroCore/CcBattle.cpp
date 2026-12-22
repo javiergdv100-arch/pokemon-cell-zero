@@ -522,9 +522,9 @@ bool SpeciesOrbBoosts(const CcData& data, const BattlePokemon& att, const std::s
     if (itemId == "souldew") {
         return (num == 380 || num == 381) && (moveType == "psychic" || moveType == "dragon");
     }
-    if (itemId == "wellspringmask") return att.speciesId == "ogerponwellspring";
-    if (itemId == "hearthflamemask") return att.speciesId == "ogerponhearthflame";
-    if (itemId == "cornerstonemask") return att.speciesId == "ogerponcornerstone";
+    if (itemId == "wellspringmask") return att.speciesId == "ogerponwellspring" || att.speciesId == "ogerponwellspringtera";
+    if (itemId == "hearthflamemask") return att.speciesId == "ogerponhearthflame" || att.speciesId == "ogerponhearthflametera";
+    if (itemId == "cornerstonemask") return att.speciesId == "ogerponcornerstone" || att.speciesId == "ogerponcornerstonetera";
     return false;
 }
 
@@ -3948,7 +3948,11 @@ void Battle::ResolveAction(int side, int idx, const ActiveMove& amIn) {
     }
     const bool selfStatusMove = (mv.target == "self" && mv.category == "Status");
     const bool ohkoMove = IsOhkoMove(mv.id);
-    if (hasAcc) {
+    // Showdown (useMoveInner): los objetivos all/foeSide/allySide/allyTeam van a tryMoveHit, que no pasa por
+    // hitStepAccuracy: ni ModifyAccuracy, ni Micle Berry, ni tirada de precision, ni Blunder Policy.
+    const bool skipsAccuracyStage = (mv.target == "all" || mv.target == "foeSide" ||
+                                     mv.target == "allySide" || mv.target == "allyTeam");
+    if (!skipsAccuracyStage && hasAcc) {
         // ModifyAccuracy de Showdown: habilidades (Sand Veil/Snow Cloak/Hustle/Compound Eyes/Victory Star, prioridad -1)
         // y objetos (Bright Powder/Lax Incense/Wide Lens/Zoom Lens, prioridad -2), encadenados y aplicados una vez.
         accBase = ModifyAccuracyChain(data, att, def, mv.category == "Physical", accBase, weather,
@@ -3983,7 +3987,7 @@ void Battle::ResolveAction(int side, int idx, const ActiveMove& amIn) {
                 return;
             }
         }
-    } else if (!selfStatusMove && !ohkoMove && att.micleBerry) {
+    } else if (!skipsAccuracyStage && !selfStatusMove && !ohkoMove && att.micleBerry) {
         // accuracy === true: el evento Accuracy corre igualmente (consume Micle sin modificar, sin tirada).
         att.micleBerry = false;
         att.micleBerryTurns = 0;
@@ -5043,7 +5047,7 @@ void Battle::ApplyEndOfTurn() {
         for (int s = 0; s < 2; ++s) {
             const BattlePokemon& p = team[s][active[s]];
             if (p.fainted || p.status == Status::None) continue;
-            if (p.abilityId == "shedskin" || (p.abilityId == "hydration" && weather == Weather::Rain)) shed.push_back(s);
+            if (p.abilityId == "shedskin" || (p.abilityId == "hydration" && EffectiveWeatherFor(weather, p) == Weather::Rain)) shed.push_back(s);
         }
         if (shed.size() == 2) {
             const int sp0 = EffectiveSpeed(data, team[shed[0]][active[shed[0]]], weather);
@@ -5054,7 +5058,7 @@ void Battle::ApplyEndOfTurn() {
             BattlePokemon& p = team[s][active[s]];
             bool cure = false;
             if (p.abilityId == "shedskin") cure = rng.Random(100) < 33;
-            else if (p.abilityId == "hydration" && weather == Weather::Rain) cure = true;
+            else if (p.abilityId == "hydration" && EffectiveWeatherFor(weather, p) == Weather::Rain) cure = true;
             if (cure) {
                 const Status old = p.status;
                 p.status = Status::None;

@@ -10731,6 +10731,76 @@ TEST(m1g2_review_regressions) {
     }
 }
 
+// Regresiones de la revision fresca de objetos M1h2-M1h5
+TEST(items_review_regressions) {
+    CcData& d = D();
+    // Hydration usa el clima efectivo: con Utility Umbrella en lluvia no cura la quemadura; sin paraguas si.
+    {
+        ScriptedRng rng({0});
+        Battle b(d, std::vector<BattlePokemon>{MonIt("blastoise", 50, "hydration", "utilityumbrella", {"splash"})},
+                 std::vector<BattlePokemon>{MonAb("pelipper", 50, "drizzle", {"willowisp", "splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(0).status == Status::Burn);
+        CHECK(rng.Empty());
+        ScriptedRng rngN({0});
+        Battle bn(d, std::vector<BattlePokemon>{MonAb("blastoise", 50, "hydration", {"splash"})},
+                  std::vector<BattlePokemon>{MonAb("pelipper", 50, "drizzle", {"willowisp", "splash"})}, rngN);
+        bn.Start();
+        bn.ChooseMove(0, 0);
+        bn.ChooseMove(1, 0);
+        bn.Step();
+        CHECK(bn.Get(0).status == Status::None);
+        CHECK(rngN.Empty());
+    }
+    // Micle Berry no se consume con movimientos de lado (Stealth Rock, foeSide): sigue activo para el Thunder
+    // siguiente (70 x 1.2 = 84; raw 83 acierta: Mew 175 -> 145).
+    {
+        ScriptedRng rng({0, 0, 0, 0, 83, 1, 15, 99});
+        Battle b(d, std::vector<BattlePokemon>{Mon("mew", 50, {"seismictoss", "splash"})},
+                 std::vector<BattlePokemon>{MonIt("snorlax", 50, "", "micleberry", {"splash", "stealthrock", "thunder"})}, rng);
+        b.Start();
+        for (int t = 0; t < 4; ++t) { b.ChooseMove(0, 0); b.ChooseMove(1, 0); b.Step(); }
+        CHECK(b.Get(1).hp == 35 && b.Get(1).itemId.empty() && b.Get(1).micleBerry);
+        b.ChooseMove(0, 1); // Mew Splash
+        b.ChooseMove(1, 1); // Snorlax Stealth Rock (foeSide): no pasa por hitStepAccuracy
+        b.Step();
+        CHECK(b.Get(1).micleBerry);
+        CHECK(b.Get(0).hp == 175);
+        b.ChooseMove(0, 1);
+        b.ChooseMove(1, 2); // Thunder
+        b.Step();
+        CHECK(b.Get(0).hp == 145 && !b.Get(1).micleBerry);
+        CHECK(rng.Empty());
+    }
+    // Mascaras de Ogerpon: las formas -Tera existentes en species.json tambien reciben x1.2 (Tackle 30 vs 25).
+    {
+        auto tackleHp = [&](const char* species, const char* item, ScriptedRng& rng) {
+            Battle b(d, std::vector<BattlePokemon>{MonAb("snorlax", 50, "runaway", {"splash"})},
+                     std::vector<BattlePokemon>{MonIt(species, 50, "runaway", item, {"tackle"})}, rng);
+            b.Start();
+            b.ChooseMove(0, 0);
+            b.ChooseMove(1, 0);
+            b.Step();
+            return b.Get(0).hp;
+        };
+        ScriptedRng r1({0, 1, 15});
+        CHECK(tackleHp("ogerponwellspringtera", "wellspringmask", r1) == 205);
+        CHECK(r1.Empty());
+        ScriptedRng r2({0, 1, 15});
+        CHECK(tackleHp("ogerponhearthflametera", "hearthflamemask", r2) == 205);
+        CHECK(r2.Empty());
+        ScriptedRng r3({0, 1, 15});
+        CHECK(tackleHp("ogerponcornerstonetera", "cornerstonemask", r3) == 205);
+        CHECK(r3.Empty());
+        ScriptedRng r4({0, 1, 15});
+        CHECK(tackleHp("ogerponwellspringtera", "", r4) == 210);
+        CHECK(r4.Empty());
+    }
+}
+
 // ================================================================ M1k
 // Mega/Primal/Ultra, Teracristalizacion (incl. Stellar), Z-movimientos y Dynamax/Gigantamax.
 

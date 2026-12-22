@@ -47,6 +47,7 @@ function runScenario(teams, turns, format = "gen9customgame") {
       calls.push([from === undefined ? "f" : from, to, raw, v]);
       return v;
     };
+    if (turn.hp) { for (const side of ["p1", "p2"]) if (turn.hp[side] !== undefined) b[side].active[0].hp = turn.hp[side]; }
     b.log.length = 0;
     for (const [side, choice] of turn.choices) b.choose(side, choice);
     out.push({
@@ -4071,6 +4072,36 @@ const SCENARIOS = {
   l1rev_fp_tyranitar: [{
     p1: [m1hAb("Mew", "Run Away", undefined, ["flyingpress"])],
     p2: [m1hAb("Tyranitar", "Run Away", undefined, ["splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 1, 15] },
+  ]],
+  // Regresiones revision fresca de objetos M1h2-M1h5
+  // Hydration usa el clima efectivo: con Utility Umbrella en lluvia no cura la quemadura (sigue brn); sin paraguas si.
+  itemsrev_hydration_umbrella: [{
+    p1: [m1hAb("Blastoise", "Hydration", "Utility Umbrella", ["splash"])],
+    p2: [m1hAb("Pelipper", "Drizzle", undefined, ["willowisp", "splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0] },
+  ]],
+  itemsrev_hydration_noumbrella: [{
+    p1: [m1hAb("Blastoise", "Hydration", undefined, ["splash"])],
+    p2: [m1hAb("Pelipper", "Drizzle", undefined, ["willowisp", "splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0] },
+  ]],
+  // Micle Berry con Stealth Rock (foeSide): no pasa por hitStepAccuracy, no consume Micle; Thunder (84 con Micle) acierta con 83.
+  itemsrev_micle_stealthrock: [{
+    p1: [m1h("Mew", undefined, ["splash"])],
+    p2: [m1h("Snorlax", "Micle Berry", ["splash", "stealthrock", "thunder"])],
+  }, [
+    { hp: { p2: 30 }, choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 1"], ["p2", "move 2"]], queue: [] },
+    { choices: [["p1", "move 1"], ["p2", "move 3"]], queue: [83, 1, 15, 99] },
+  ]],
+  // Mascara de Ogerpon: la forma -Tera existente tambien recibe x1.2 (Tackle 30 vs 25: Snorlax 205 vs 210).
+  itemsrev_ogerpon_tera_mask: [{
+    p1: [m1h("Ogerpon-Wellspring-Tera", "Wellspring Mask", ["tackle"])],
+    p2: [m1h("Snorlax", undefined, ["splash"])],
   }, [
     { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 1, 15] },
   ]],
