@@ -4075,6 +4075,399 @@ const SCENARIOS = {
   }, [
     { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 1, 15] },
   ]],
+  // ---- M1l-f: trapping familiar, Knock Off/Trick, overrides de stats, soporte y movimientos simples ----
+  // Mean Look vs Dragapult Ghost: falla sin tirada (-fail Mew).
+  m1lf_meanlook_ghost: [{
+    p1: [m1j("Mew", ["meanlook", "splash"])],
+    p2: [m1j("Dragapult", ["splash"])],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] }]],
+  // Mean Look atrapa a Snorlax (T1) y lo libera cuando Mew cambia a Pikachu (T3); T4 Snorlax cambia libremente.
+  m1lf_meanlook_free: [{
+    p1: [m1j("Mew", ["meanlook", "splash"]), m1j("Pikachu", ["splash"])],
+    p2: [m1j("Snorlax", ["splash"]), m1j("Pikachu", ["splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "switch 2"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 1"], ["p2", "switch 2"]], queue: [] },
+  ]],
+  // Spider Web (flags.protect) bloqueado por Protect; Mean Look (sin flag) atraviesa Protect y atrapa.
+  m1lf_spiderweb_protect: [{
+    p1: [m1j("Mew", ["spiderweb", "splash"])],
+    p2: [m1j("Snorlax", ["protect", "splash"])],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0] }]],
+  m1lf_meanlook_protect: [{
+    p1: [m1j("Mew", ["meanlook", "splash"])],
+    p2: [m1j("Snorlax", ["protect", "splash"])],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] }]],
+  // Jaw Lock [acc0, crit23, rol15]: 192/235 y ambos atrapados; contra Dragapult Ghost: Mew atrapado, Dragapult no.
+  m1lf_jawlock: [{
+    p1: [m1j("Mew", ["jawlock", "splash"])],
+    p2: [m1j("Snorlax", ["splash"])],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] }]],
+  m1lf_jawlock_ghost: [{
+    p1: [m1j("Mew", ["jawlock", "splash"])],
+    p2: [m1j("Dragapult", ["splash"])],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] }]],
+  // Spirit Shackle vs Pikachu [acc0, crit23, rol15, sec0]: 49/110 y atrapado.
+  m1lf_spiritshackle: [{
+    p1: [m1j("Mew", ["spiritshackle", "splash"])],
+    p2: [m1j("Pikachu", ["splash"])],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15, 0] }]],
+  // Thousand Waves vs Snorlax: 187/235 y atrapado; vs Dragapult Ghost: 119/163 sin atrapar; vs Pidgeot inmune.
+  m1lf_thousandwaves: [{
+    p1: [m1j("Mew", ["thousandwaves", "splash"])],
+    p2: [m1j("Snorlax", ["splash"])],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] }]],
+  m1lf_thousandwaves_ghost: [{
+    p1: [m1j("Mew", ["thousandwaves", "splash"])],
+    p2: [m1j("Dragapult", ["splash"])],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] }]],
+  m1lf_thousandwaves_flying: [{
+    p1: [m1j("Mew", ["thousandwaves", "splash"])],
+    p2: [m1j("Pidgeot", ["splash"])],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] }]],
+  // Octolock: -1 Def/-1 SpD en cada residual; al cambiar Mew a Pikachu se elimina silenciosamente en el residual.
+  m1lf_octolock: [{
+    p1: [m1j("Mew", ["octolock", "splash"]), m1j("Pikachu", ["splash"])],
+    p2: [m1j("Snorlax", ["splash"]), m1j("Pikachu", ["splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0] },
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "switch 2"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 1"], ["p2", "switch 2"]], queue: [] },
+  ]],
+  m1lf_octolock_ghost: [{
+    p1: [m1j("Mew", ["octolock", "splash"])],
+    p2: [m1j("Dragapult", ["splash"])],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0] }]],
+  // No Retreat estando ya atrapado por Mean Look: sube los 5 stats (+1) sin anadir noretreat.
+  m1lf_noretreat_trapped: [{
+    p1: [m1j("Mew", ["noretreat", "splash"])],
+    p2: [m1j("Snorlax", ["meanlook", "splash"])],
+  }, [
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 1"], ["p2", "move 2"]], queue: [] },
+  ]],
+  // Fairy Lock: T1 lo activa; T2 repetirlo falla y Sno... Snorlax hace Splash; T3 caducado y Snorlax puede cambiar.
+  m1lf_fairylock: [{
+    p1: [m1j("Mew", ["fairylock", "splash"]), m1j("Pikachu", ["splash"])],
+    p2: [m1j("Snorlax", ["splash"]), m1j("Pikachu", ["splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 2"], ["p2", "switch 2"]], queue: [] },
+  ]],
+  // Knock Off con Restos [0,23,15]: 52 (183/235) y quita Leftovers; sin objeto 35 (200); KO quita igualmente.
+  m1lf_knockoff: [{
+    p1: [m1j("Mew", ["knockoff", "splash"])],
+    p2: [m1h("Snorlax", "Leftovers", ["splash"])],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] }]],
+  m1lf_knockoff_sub: [{
+    p1: [m1j("Mew", ["knockoff", "splash"])],
+    p2: [m1h("Snorlax", "Leftovers", ["substitute", "splash"])],
+  }, [
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 1"], ["p2", "move 2"]], queue: [0, 23, 15] },
+  ]],
+  m1lf_knockoff_ko: [{
+    p1: [m1j("Mew", ["knockoff", "splash"])],
+    p2: [m1h("Snorlax", "Leftovers", ["splash"], { level: 5 })],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] }]],
+  m1lf_knockoff_helmet: [{
+    p1: [m1j("Mew", ["knockoff", "splash"])],
+    p2: [m1h("Snorlax", "Rocky Helmet", ["splash"])],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] }]],
+  // Trick: Mew Choice Band <-> Snorlax Leftovers; Snorlax queda bloqueado a Splash; con un lado vacio y ambos vacios.
+  m1lf_trick: [{
+    p1: [m1h("Mew", "Choice Band", ["trick", "splash"])],
+    p2: [m1h("Snorlax", "Leftovers", ["tackle", "splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 2"]], queue: [0] },
+    { choices: [["p1", "move 2"], ["p2", "move 2"]], queue: [] },
+  ]],
+  m1lf_trick_one_empty: [{
+    p1: [m1h("Mew", "Choice Band", ["trick", "splash"])],
+    p2: [m1j("Snorlax", ["splash"])],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0] }]],
+  m1lf_trick_both_empty: [{
+    p1: [m1j("Mew", ["trick", "splash"])],
+    p2: [m1j("Snorlax", ["splash"])],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0] }]],
+  // Spectral Thief: Blastoise Swords Dance (+2 Atk) y Mew lo roba antes del dano (68: 86/154).
+  m1lf_spectralthief: [{
+    p1: [m1j("Mew", ["spectralthief", "splash"])],
+    p2: [m1j("Blastoise", ["swordsdance", "splash"])],
+  }, [
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 1"], ["p2", "move 2"]], queue: [0, 23, 15] },
+  ]],
+  m1lf_spectralthief_immune: [{
+    p1: [m1j("Mew", ["spectralthief", "splash"])],
+    p2: [m1j("Snorlax", ["swordsdance", "splash"])],
+  }, [
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 1"], ["p2", "move 2"]], queue: [0, 23, 15] },
+  ]],
+  // Overrides de stats: Body Press 86 (149/235) / Choice Band 128 (107/235); Foul Play con Snorlax +2 Atk 109 (126/235);
+  // Psyshock 64 (171/235); Psystrike 81 (154/235); Secret Sword 90 (145/235).
+  m1lf_bodypress: [{
+    p1: [m1j("Mew", ["bodypress", "splash"])],
+    p2: [m1j("Snorlax", ["splash"])],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] }]],
+  m1lf_bodypress_band: [{
+    p1: [m1h("Mew", "Choice Band", ["bodypress", "splash"])],
+    p2: [m1j("Snorlax", ["splash"])],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] }]],
+  m1lf_foulplay: [{
+    p1: [m1j("Mew", ["foulplay", "splash"])],
+    p2: [m1j("Snorlax", ["swordsdance", "splash"])],
+  }, [
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 1"], ["p2", "move 2"]], queue: [0, 23, 15] },
+  ]],
+  m1lf_psyshock: [{
+    p1: [m1j("Mew", ["psyshock", "splash"])],
+    p2: [m1j("Snorlax", ["splash"])],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] }]],
+  m1lf_psystrike: [{
+    p1: [m1j("Mew", ["psystrike", "splash"])],
+    p2: [m1j("Snorlax", ["splash"])],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] }]],
+  m1lf_secretsword: [{
+    p1: [m1j("Mew", ["secretsword", "splash"])],
+    p2: [m1j("Snorlax", ["splash"])],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] }]],
+  // Purify: cura el tox de Snorlax; Strength Sap con Snorlax +2 Atk; Core Enforcer frena Levitate de Bronzong.
+  m1lf_purify: [{
+    p1: [m1j("Mew", ["purify", "toxic"])],
+    p2: [m1j("Snorlax", ["splash"])],
+  }, [
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0] },
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+  ]],
+  m1lf_strengthsap: [{
+    p1: [m1j("Mew", ["strengthsap", "splash"])],
+    p2: [m1j("Snorlax", ["swordsdance", "splash"])],
+  }, [
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 1"], ["p2", "move 2"]], queue: [0] },
+  ]],
+  m1lf_coreenforcer_levitate: [{
+    p1: [m1j("Snorlax", ["coreenforcer", "earthquake", "splash"])],
+    p2: [m1jMon("Bronzong", "Levitate", undefined, ["splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] },
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  m1lf_coreenforcer_fast: [{
+    p1: [m1j("Mew", ["coreenforcer", "splash"])],
+    p2: [m1j("Snorlax", ["splash"])],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] }]],
+  // Tidy Up quita sustituto rival y Spikes; Mortal Spin dana (17), envenena (99), limpia Stealth Rock propio.
+  m1lf_tidyup: [{
+    p1: [m1j("Mew", ["spikes", "tidyup", "splash"])],
+    p2: [m1j("Snorlax", ["substitute", "splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 2"], ["p2", "move 2"]], queue: [] },
+  ]],
+  m1lf_mortalspin: [{
+    p1: [m1j("Mew", ["splash", "mortalspin"])],
+    p2: [m1j("Snorlax", ["stealthrock", "splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 2"], ["p2", "move 2"]], queue: [0, 23, 15, 99] },
+  ]],
+  // Take Heart cura brn y sube SpA/SpD; Jungle/Lunar Blessing curan 44 (150->175).
+  m1lf_takeheart: [{
+    p1: [m1j("Mew", ["takeheart", "splash"])],
+    p2: [m1j("Chandelure", ["willowisp", "splash"])],
+  }, [
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0] },
+    { choices: [["p1", "move 1"], ["p2", "move 2"]], queue: [] },
+  ]],
+  m1lf_blessings: [{
+    p1: [m1j("Mew", ["junglehealing", "lunarblessing", "splash"])],
+    p2: [m1j("Snorlax", ["tackle", "splash"])],
+  }, [
+    { choices: [["p1", "move 3"], ["p2", "move 1"]], queue: [0, 23, 15] },
+    { choices: [["p1", "move 1"], ["p2", "move 2"]], queue: [] },
+    { choices: [["p1", "move 2"], ["p2", "move 2"]], queue: [] },
+  ]],
+  // Weather heals con Blissey (330): Synthesis en sol +220 (33->253); Shore Up en arena +220 (92->312, residual 20->292).
+  m1lf_synthesis_sun: [{
+    p1: [m1j("Blissey", ["synthesis", "splash"])],
+    p2: [m1jMon("Snorlax", "Drought", undefined, ["tackle", "splash"])],
+  }, [
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0, 23, 15] },
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0, 23, 15] },
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0, 23, 15] },
+    { choices: [["p1", "move 1"], ["p2", "move 2"]], queue: [] },
+  ]],
+  m1lf_shoreup_sand: [{
+    p1: [m1j("Blissey", ["shoreup", "splash"])],
+    p2: [m1jMon("Snorlax", "Sand Stream", undefined, ["tackle", "splash"])],
+  }, [
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0, 23, 15] },
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0, 23, 15] },
+    { choices: [["p1", "move 1"], ["p2", "move 2"]], queue: [] },
+  ]],
+  m1lf_synthesis_rain: [{
+    p1: [m1j("Blissey", ["synthesis", "splash"])],
+    p2: [m1jMon("Snorlax", "Drizzle", undefined, ["tackle", "splash"])],
+  }, [
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0, 23, 15] },
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0, 23, 15] },
+    { choices: [["p1", "move 1"], ["p2", "move 2"]], queue: [] },
+  ]],
+  // Growth en sol +2/+2 Atk/SpA; Poltergeist sin objeto falla sin RNG; con objeto -activate y 83 (27/110).
+  m1lf_growth_sun: [{
+    p1: [m1j("Mew", ["growth", "splash"])],
+    p2: [m1jMon("Snorlax", "Drought", undefined, ["splash"])],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] }]],
+  m1lf_growth: [{
+    p1: [m1j("Mew", ["growth", "splash"])],
+    p2: [m1j("Snorlax", ["splash"])],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] }]],
+  m1lf_poltergeist_noitem: [{
+    p1: [m1j("Mew", ["poltergeist", "splash"])],
+    p2: [m1j("Snorlax", ["splash"])],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] }]],
+  m1lf_poltergeist: [{
+    p1: [m1j("Mew", ["poltergeist", "splash"])],
+    p2: [m1h("Pikachu", "Leftovers", ["splash"])],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] }]],
+  // Clangorous Soul 175->118 (-57) y Fillet Away 175->88 (-87), +1/+2 a los boosts.
+  m1lf_clangoroussoul: [{
+    p1: [m1j("Mew", ["clangoroussoul", "splash"])],
+    p2: [m1j("Snorlax", ["splash"])],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] }]],
+  m1lf_filletaway: [{
+    p1: [m1j("Mew", ["filletaway", "splash"])],
+    p2: [m1j("Snorlax", ["splash"])],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] }]],
+  // Lash Out: T1 Growl (acc 0) + Lash Out (acc 23, crit 15, rol 0 = 100%) x2 -> 98 (Mew 77); T2 sin bajada 42 (35).
+  m1lf_lashout: [{
+    p1: [m1j("Mew", ["growl", "splash"])],
+    p2: [m1j("Snorlax", ["lashout", "splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15, 0] },
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  // Retaliate: Pikachu L5 cae por Seismic Toss [0]; T3 Retaliate x2 (Mew 90); T4 sin boost (Mew 47).
+  m1lf_retaliate: [{
+    p1: [m1j("Mew", ["seismictoss", "splash"])],
+    p2: [m1j("Pikachu", ["splash"], { level: 5 }), m1j("Snorlax", ["retaliate", "splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0] },
+    { choices: [["p1", "move 2"], ["p2", "switch 2"]], queue: [] },
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0, 23, 15] },
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  // Brine: Blastoise lleno 12 (142/154); tras 2 Night Shade [50] -> 54 (<= mitad): 23 (31/154).
+  m1lf_brine_low: [{
+    p1: [m1j("Mew", ["nightshade", "brine"])],
+    p2: [m1j("Blastoise", ["splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0] },
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0] },
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  // Venoshock: 23 sin estado (212); con tox 45 (198->153) y residual 28 -> 125.
+  m1lf_venoshock: [{
+    p1: [m1j("Mew", ["venoshock", "toxic"])],
+    p2: [m1j("Snorlax", ["splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] },
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0] },
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  // Fell Stinger debilita a Snorlax L5 y gana +3 Atk.
+  m1lf_fellstinger: [{
+    p1: [m1j("Mew", ["fellstinger", "splash"])],
+    p2: [m1j("Snorlax", ["splash"], { level: 5 })],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] }]],
+  // Thief / Covet roban Restos (33: 202/235); Corrosive Gas quita Restos; Incinerate quema Sitrus (213/235).
+  m1lf_thief: [{
+    p1: [m1j("Mew", ["thief", "splash"])],
+    p2: [m1h("Snorlax", "Leftovers", ["splash"])],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] }]],
+  m1lf_covet: [{
+    p1: [m1j("Mew", ["covet", "splash"])],
+    p2: [m1h("Snorlax", "Leftovers", ["splash"])],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] }]],
+  m1lf_corrosivegas: [{
+    p1: [m1j("Mew", ["corrosivegas", "splash"])],
+    p2: [m1h("Snorlax", "Leftovers", ["splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0] },
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0] },
+  ]],
+  m1lf_incinerate: [{
+    p1: [m1j("Mew", ["incinerate", "splash"])],
+    p2: [m1h("Snorlax", "Sitrus Berry", ["splash"])],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] }]],
+  // Pluck roba y come la Sitrus de Snorlax (Mew 150 -> 175).
+  m1lf_pluck: [{
+    p1: [m1j("Mew", ["pluck", "splash"])],
+    p2: [m1h("Snorlax", "Sitrus Berry", ["tackle", "splash"])],
+  }, [
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0, 23, 15] },
+    { choices: [["p1", "move 1"], ["p2", "move 2"]], queue: [0, 23, 15] },
+  ]],
+  // Stone Axe / Ceaseless Edge: 35 (200/235) + Stealth Rock / Spikes en el lado rival (tirada extra del secundario vacio).
+  m1lf_stoneaxe: [{
+    p1: [m1j("Mew", ["stoneaxe", "splash"])],
+    p2: [m1j("Snorlax", ["splash"])],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15, 0] }]],
+  m1lf_ceaselessedge: [{
+    p1: [m1j("Mew", ["ceaselessedge", "splash"])],
+    p2: [m1j("Snorlax", ["splash"])],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15, 0] }]],
+  // Psych Up copia +2 Atk de Snorlax; Spite resta 4 PP de Tackle y luego de Splash; Synchronoise vs Exeggutor 42.
+  m1lf_psychup: [{
+    p1: [m1j("Mew", ["psychup", "splash"])],
+    p2: [m1j("Snorlax", ["swordsdance", "splash"])],
+  }, [
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 1"], ["p2", "move 2"]], queue: [] },
+  ]],
+  m1lf_spite: [{
+    p1: [m1j("Mew", ["spite", "splash"])],
+    p2: [m1j("Snorlax", ["tackle", "splash"])],
+  }, [
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0, 23, 15] },
+    { choices: [["p1", "move 1"], ["p2", "move 2"]], queue: [0] },
+    { choices: [["p1", "move 1"], ["p2", "move 2"]], queue: [0] },
+  ]],
+  m1lf_synchronoise: [{
+    p1: [m1j("Mew", ["synchronoise", "splash"])],
+    p2: [m1j("Exeggutor", ["splash"])],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] }]],
+  m1lf_synchronoise_immune: [{
+    p1: [m1j("Mew", ["synchronoise", "splash"])],
+    p2: [m1j("Snorlax", ["splash"])],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] }]],
+  // Floral Healing (curan al rival): 3 Dragon Rage (115/235) y Floral +118 -> 233/235.
+  m1lf_floral_heal: [{
+    p1: [m1j("Mew", ["dragonrage", "floralhealing", "splash"])],
+    p2: [m1j("Snorlax", ["splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0] },
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0] },
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0] },
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [] },
+  ]],
+  // Sappy Seed (M1l-f x M1l-b): 54 (181/235) + Leech Seed; residual 29 -> 152; vs Planta (Exeggutor) 22 (148) sin semilla.
+  m1lf_sappyseed: [{
+    p1: [m1j("Mew", ["sappyseed", "splash"])],
+    p2: [m1j("Snorlax", ["splash"])],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] }]],
+  m1lf_sappyseed_grass: [{
+    p1: [m1j("Mew", ["sappyseed", "splash"])],
+    p2: [m1j("Exeggutor", ["splash"])],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] }]],
   // ================= M1l-d: movimientos daninos con basePower 0 =================
   m1ld_ohko_fissure_hit: [{ p1: [m1j("Mew", ["fissure"])], p2: [m1j("Snorlax", ["splash"])] },
     [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0] }]],
@@ -5729,6 +6122,113 @@ const SCENARIOS = {
   // Liquid Ooze + drenaje con Big Root: Giga Drain no critico (dano 27 -> heal base 14) dana 14 a Mew (100->86).
   m1g3_drain_bigroot_ooze: [{ p1: [{"species":"Mew","level":50,"ability":"Run Away","item":"Big Root","moves":["gigadrain"]}], p2: [{"species":"Snorlax","level":50,"ability":"Liquid Ooze","moves":["splash"]}] }, [
     { hp: { p1: 100 }, choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  // ---- M1g3 x M1l-f (tercera fusion): Strength Sap/Liquid Ooze/Big Root, Lash Out+ApplyBoosts, Sheer Force,
+  // Klutz/Unnerve con robos de objeto, Synchronize vs Curse/Leech Seed, Overcoat vs Sappy Seed, Good as Gold vs
+  // estados M1l-f y Core Enforcer/Gastro Acid suprimiendo habilidades L2 (EffAbility).
+  // Strength Sap vs Liquid Ooze: Mew 175 -> 45 (dano = Atk de Snorlax 130) y Atk -1.
+  m1g3_m1lf_ssap_ooze: [{ p1: [{"species":"Mew","level":50,"ability":"Run Away","moves":["strengthsap"]}], p2: [{"species":"Snorlax","level":50,"ability":"Liquid Ooze","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0] },
+  ]],
+  // Strength Sap + Big Root a PS 10: cura 169 (5324/4096 de 130) -> 175 (tope 175); sin Big Root 140.
+  m1g3_m1lf_ssap_bigroot: [{ p1: [{"species":"Mew","level":50,"ability":"Run Away","item":"Big Root","moves":["strengthsap"]}], p2: [{"species":"Snorlax","level":50,"ability":"Run Away","moves":["splash"]}] }, [
+    { hp: { p1: 10 }, choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0] },
+  ]],
+  // Strength Sap vs Clear Amulet con Mew a 100: Atk no baja pero cura 130 -> 175 y el movimiento tiene exito.
+  m1g3_m1lf_ssap_clearamulet: [{ p1: [{"species":"Mew","level":50,"ability":"Run Away","moves":["strengthsap"]}], p2: [{"species":"Snorlax","level":50,"ability":"Run Away","item":"Clear Amulet","moves":["splash"]}] }, [
+    { hp: { p1: 100 }, choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0] },
+  ]],
+  // Strength Sap vs Mirror Armor con Mew a 100: Atk -1 a Mew, Snorlax 0, cura 130 -> 175.
+  m1g3_m1lf_ssap_mirrorarmor: [{ p1: [{"species":"Mew","level":50,"ability":"Run Away","moves":["strengthsap"]}], p2: [{"species":"Snorlax","level":50,"ability":"Mirror Armor","moves":["splash"]}] }, [
+    { hp: { p1: 100 }, choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0] },
+  ]],
+  // Lash Out + Growl con Contrary: Growl sube Atk +1 y Lash Out NO dobla (Mew 175->83).
+  m1g3_m1lf_lash_contrary: [{ p1: [{"species":"Snorlax","level":50,"ability":"Contrary","moves":["lashout","splash"]}], p2: [{"species":"Mew","level":50,"ability":"Run Away","moves":["growl","splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0, 0, 23, 15] },
+  ]],
+  // Lash Out + Growl con Clear Body: Growl bloqueado, Lash Out no dobla (Mew 175->113).
+  m1g3_m1lf_lash_clearbody: [{ p1: [{"species":"Snorlax","level":50,"ability":"Clear Body","moves":["lashout","splash"]}], p2: [{"species":"Mew","level":50,"ability":"Run Away","moves":["growl","splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0, 0, 23, 15] },
+  ]],
+  // Lash Out + Growl con Defiant: Atk -1 +2 = +1, Lash Out dobla y debilita a Mew (KO).
+  m1g3_m1lf_lash_defiant: [{ p1: [{"species":"Snorlax","level":50,"ability":"Defiant","moves":["lashout","splash"]}], p2: [{"species":"Mew","level":50,"ability":"Run Away","moves":["growl","splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0, 0, 23, 15] },
+  ]],
+  // Lash Out + Growl con Simple: Atk -2, Lash Out dobla (Mew 175->113).
+  m1g3_m1lf_lash_simple: [{ p1: [{"species":"Snorlax","level":50,"ability":"Simple","moves":["lashout","splash"]}], p2: [{"species":"Mew","level":50,"ability":"Run Away","moves":["growl","splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0, 0, 23, 15] },
+  ]],
+  // Lash Out + Growl con Mirror Armor: Growl se refleja (Mew Atk -1), Lash Out no dobla (Mew 175->113).
+  m1g3_m1lf_lash_mirrorarmor: [{ p1: [{"species":"Snorlax","level":50,"ability":"Mirror Armor","moves":["lashout","splash"]}], p2: [{"species":"Mew","level":50,"ability":"Run Away","moves":["growl","splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0, 0, 23, 15] },
+  ]],
+  // Sheer Force + Thief: sin secundarios, no hay boost x1.3 (Snorlax 235->202) y roba Restos.
+  m1g3_m1lf_sheerforce_thief: [{ p1: [{"species":"Mew","level":50,"ability":"Sheer Force","moves":["thief"]}], p2: [{"species":"Snorlax","level":50,"ability":"Run Away","item":"Leftovers","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  // Sheer Force + Sappy Seed: no potencia (54) y siembra (residual 29 -> Snorlax 152).
+  m1g3_m1lf_sheerforce_sappyseed: [{ p1: [{"species":"Mew","level":50,"ability":"Sheer Force","moves":["sappyseed"]}], p2: [{"species":"Snorlax","level":50,"ability":"Run Away","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  // Sheer Force + Trick: intercambia objetos (Mew Restos <-> Snorlax Cinta Elegida).
+  m1g3_m1lf_sheerforce_trick: [{ p1: [{"species":"Mew","level":50,"ability":"Sheer Force","item":"Leftovers","moves":["trick"]}], p2: [{"species":"Snorlax","level":50,"ability":"Run Away","item":"Choice Band","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0] },
+  ]],
+  // Knock Off vs Klutz: el objeto (Restos) existe para Knock Off -> x1.5 (Snorlax 235->183) y se quita.
+  m1g3_m1lf_klutz_knockoff: [{ p1: [{"species":"Mew","level":50,"ability":"Run Away","moves":["knockoff"]}], p2: [{"species":"Snorlax","level":50,"ability":"Klutz","item":"Leftovers","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  // Trick con usuario Klutz: intercambia Restos por Cinta Elegida igualmente.
+  m1g3_m1lf_klutz_trick: [{ p1: [{"species":"Mew","level":50,"ability":"Klutz","item":"Leftovers","moves":["trick"]}], p2: [{"species":"Snorlax","level":50,"ability":"Run Away","item":"Choice Band","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0] },
+  ]],
+  // Pluck vs objetivo Unnerve con Baya Zidra: la roba y la come igualmente (Mew 100->143, Snorlax 202).
+  m1g3_m1lf_unnerve_pluck: [{ p1: [{"species":"Mew","level":50,"ability":"Run Away","moves":["pluck"]}], p2: [{"species":"Snorlax","level":50,"ability":"Unnerve","item":"Sitrus Berry","moves":["splash"]}] }, [
+    { hp: { p1: 100 }, choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  // Bug Bite vs objetivo Klutz con Baya Zidra: la roba y la come (Mew 100->143, Snorlax 202).
+  m1g3_m1lf_klutz_bugbite: [{ p1: [{"species":"Mew","level":50,"ability":"Run Away","moves":["bugbite"]}], p2: [{"species":"Snorlax","level":50,"ability":"Klutz","item":"Sitrus Berry","moves":["splash"]}] }, [
+    { hp: { p1: 100 }, choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  // Sappy Seed vs Klutz: siembra igual (54 + residual 29 -> Snorlax 152).
+  m1g3_m1lf_klutz_sappyseed: [{ p1: [{"species":"Mew","level":50,"ability":"Run Away","moves":["sappyseed"]}], p2: [{"species":"Snorlax","level":50,"ability":"Klutz","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  // Synchronize vs Curse Fantasma: no hay estado que reflejar; Dragapult 82/163 y Snorlax maldito (177).
+  m1g3_m1lf_sync_curse: [{ p1: [{"species":"Dragapult","level":50,"ability":"Run Away","moves":["curse","splash"]}], p2: [{"species":"Snorlax","level":50,"ability":"Synchronize","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [] },
+  ]],
+  // Synchronize vs Leech Seed: sin estado reflejado; Snorlax sembrado (235-29=206).
+  m1g3_m1lf_sync_leechseed: [{ p1: [{"species":"Mew","level":50,"ability":"Run Away","moves":["leechseed","splash"]}], p2: [{"species":"Snorlax","level":50,"ability":"Synchronize","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0] },
+  ]],
+  // Sappy Seed vs Overcoat: Overcoat no bloquea Sappy Seed (no es polvo): Snorlax 152 y sembrado.
+  m1g3_m1lf_overcoat_sappyseed: [{ p1: [{"species":"Mew","level":50,"ability":"Run Away","moves":["sappyseed"]}], p2: [{"species":"Snorlax","level":50,"ability":"Overcoat","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  // Good as Gold vs Strength Sap: inmune antes de precision (sin RNG), Mew 100 y Snorlax Atk 0.
+  m1g3_m1lf_gag_ssap: [{ p1: [{"species":"Mew","level":50,"ability":"Run Away","moves":["strengthsap"]}], p2: [{"species":"Snorlax","level":50,"ability":"Good as Gold","moves":["splash"]}] }, [
+    { hp: { p1: 100 }, choices: [["p1", "move 1"],["p2", "move 1"]], queue: [] },
+  ]],
+  // Core Enforcer vs Good as Gold (Snorlax ya actuo): T1 gastroacid (225), T2 Growl de Shuckle si baja Atk -1.
+  m1g3_m1lf_core_gag: [{ p1: [{"species":"Shuckle","level":50,"ability":"Sturdy","moves":["coreenforcer","growl"]}], p2: [{"species":"Snorlax","level":50,"ability":"Good as Gold","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0, 23, 15] },
+    { choices: [["p1", "move 2"],["p2", "move 1"]], queue: [0] },
+  ]],
+  // Core Enforcer vs Contrary: tras gastroacid Growl baja Atk -1 (Contrary suprimido).
+  m1g3_m1lf_core_contrary: [{ p1: [{"species":"Shuckle","level":50,"ability":"Sturdy","moves":["coreenforcer","growl"]}], p2: [{"species":"Snorlax","level":50,"ability":"Contrary","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0, 23, 15] },
+    { choices: [["p1", "move 2"],["p2", "move 1"]], queue: [0] },
+  ]],
+  // Gastro Acid vs Sturdy: T1 gastroacid, T2 Fissure acierta (raw 0) y debilita a Snorlax (sin Sturdy).
+  m1g3_m1lf_gastro_sturdy: [{ p1: [{"species":"Mew","level":50,"ability":"Run Away","moves":["gastroacid","fissure"]}], p2: [{"species":"Snorlax","level":50,"ability":"Sturdy","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0] },
+    { choices: [["p1", "move 2"],["p2", "move 1"]], queue: [0] },
+  ]],
+  // Core Enforcer vs Damp: T1 gastroacid (225), T2 Explosion de Shuckle funciona (crit 60 -> Snorlax 165; gana p2).
+  m1g3_m1lf_core_damp: [{ p1: [{"species":"Shuckle","level":50,"ability":"Sturdy","moves":["coreenforcer","explosion"]}], p2: [{"species":"Snorlax","level":50,"ability":"Damp","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0, 23, 15] },
+    { choices: [["p1", "move 2"],["p2", "move 1"]], queue: [0, 0, 0] },
   ]],
 };
 

@@ -191,6 +191,22 @@ const breakProtectMoves = moves.filter((m) => m.breaksProtect === true).map((m) 
 ok(JSON.stringify(breakProtectMoves) === JSON.stringify(["feint", "hyperspacefury", "hyperspacehole", "phantomforce", "shadowforce"]), `breaksProtect = ${JSON.stringify(breakProtectMoves)}`);
 ok(M.curse?.nonGhostTarget === "self" && M.tackle?.nonGhostTarget === undefined, `nonGhostTarget = ${JSON.stringify({ curse: M.curse?.nonGhostTarget, tackle: M.tackle?.nonGhostTarget })}`);
 ok(M.protect?.stallingMove === true && M.substitute?.stallingMove === undefined && M.detect?.stallingMove === true && M.feint?.breaksProtect === true && M.tackle?.breaksProtect === undefined, "stallingMove/breaksProtect en movimientos de referencia");
+// M1l-f: overrides de stats (Foul Play/Body Press/Psyshock/Psystrike/Secret Sword), Spectral Thief y Fairy Lock
+const ovOffMon = moves.filter((m) => m.overrideOffensivePokemon !== undefined).map((m) => `${m.id}:${m.overrideOffensivePokemon}`).sort();
+ok(JSON.stringify(ovOffMon) === JSON.stringify(["foulplay:target"]), `overrideOffensivePokemon = ${JSON.stringify(ovOffMon)}`);
+const ovOffStat = moves.filter((m) => m.overrideOffensiveStat !== undefined).map((m) => `${m.id}:${m.overrideOffensiveStat}`).sort();
+ok(JSON.stringify(ovOffStat) === JSON.stringify(["bodypress:def"]), `overrideOffensiveStat = ${JSON.stringify(ovOffStat)}`);
+const ovDefStat = moves.filter((m) => m.overrideDefensiveStat !== undefined).map((m) => `${m.id}:${m.overrideDefensiveStat}`).sort();
+ok(JSON.stringify(ovDefStat) === JSON.stringify(["psyshock:def", "psystrike:def", "secretsword:def"]), `overrideDefensiveStat = ${JSON.stringify(ovDefStat)}`);
+ok(moves.filter((m) => m.overrideDefensivePokemon !== undefined).length === 0, "overrideDefensivePokemon deberia estar vacio en gen9");
+const stealBoostMoves = moves.filter((m) => m.stealsBoosts === true).map((m) => m.id).sort();
+ok(JSON.stringify(stealBoostMoves) === JSON.stringify(["spectralthief"]), `stealsBoosts = ${JSON.stringify(stealBoostMoves)}`);
+const pseudoWeatherMoves = moves.filter((m) => m.pseudoWeather !== undefined).map((m) => `${m.id}:${m.pseudoWeather}`).sort();
+ok(JSON.stringify(pseudoWeatherMoves) === JSON.stringify(["fairylock:fairylock", "gravity:gravity", "iondeluge:iondeluge", "magicroom:magicroom", "mudsport:mudsport", "plasmafists:iondeluge", "trickroom:trickroom", "watersport:watersport", "wonderroom:wonderroom"]), `pseudoWeather = ${JSON.stringify(pseudoWeatherMoves)}`);
+ok(M.foulplay?.overrideOffensivePokemon === "target" && M.bodypress?.overrideOffensiveStat === "def" && M.psyshock?.overrideDefensiveStat === "def" && M.psystrike?.overrideDefensiveStat === "def" && M.secretsword?.overrideDefensiveStat === "def", "overrides M1l-f mal en movimientos de referencia");
+ok(M.tackle?.overrideOffensiveStat === undefined && M.tackle?.overrideDefensiveStat === undefined && M.tackle?.overrideOffensivePokemon === undefined && M.tackle?.stealsBoosts === undefined && M.tackle?.pseudoWeather === undefined, "tackle no deberia tener campos M1l-f");
+ok(M.fairylock?.pseudoWeather === "fairylock" && M.fairylock?.target === "all" && M.fairylock?.accuracy === true && M.jawlock?.volatileStatus === undefined && M.octolock?.volatileStatus === "octolock" && M.noretreat?.volatileStatus === "noretreat", "trapping M1l-f mal en datos");
+ok(M.knockoff?.onAfterHit === undefined && M.knockoff?.basePower === 65 && M.trick?.accuracy === 100 && M.switcheroo?.accuracy === 100 && M.spiritshackle?.flags?.protect === 1 && M.meanlook?.flags?.protect === undefined && M.spiderweb?.flags?.protect === 1, "knockoff/trick/trapping flags mal");
 ok(moves.every((m) => m.nameEn && m.nameEs), "hay movimientos sin nameEn/nameEs");
 ok(dupCount(moves.map((m) => m.id)) === 0, `moves: hay ${dupCount(moves.map((m) => m.id))} ids duplicados`);
 const hpVariants = moves.filter((m) => m.id.startsWith("hiddenpower"));
