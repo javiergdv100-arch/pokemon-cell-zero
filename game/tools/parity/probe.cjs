@@ -627,6 +627,144 @@ const SCENARIOS = {
     p1: [{ species: "Mew", level: 50, moves: ["wakeupslap"] }],
     p2: [{ species: "Blastoise", level: 50, moves: ["splash"] }],
   }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] }]],
+  // M1f: estado de turno (newlySwitched, willMove, attackedBy, hurtThisTurn, moveLastTurnResult)
+  payback_t1: [{
+    p1: [{ species: "Snorlax", level: 50, moves: ["payback"] }],
+    p2: [{ species: "Mew", level: 50, moves: ["splash"] }],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] }]],
+  payback_t2: [{
+    p1: [{ species: "Snorlax", level: 50, moves: ["splash", "payback"] }],
+    p2: [{ species: "Mew", level: 50, moves: ["splash"] }],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  payback_vs_switch: [{
+    p1: [{ species: "Snorlax", level: 50, moves: ["payback"] }],
+    p2: [{ species: "Mew", level: 50, moves: ["splash"] }, { species: "Blastoise", level: 50, moves: ["splash"] }],
+  }, [{ choices: [["p1", "move 1"], ["p2", "switch 2"]], queue: [0, 23, 15] }]],
+  bolt_beak_first: [{
+    p1: [{ species: "Mew", level: 50, moves: ["boltbeak"] }],
+    p2: [{ species: "Snorlax", level: 50, moves: ["splash"] }],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] }]],
+  bolt_beak_after_target_acted: [{
+    p1: [{ species: "Snorlax", level: 50, moves: ["splash", "boltbeak"] }],
+    p2: [{ species: "Mew", level: 50, moves: ["splash"] }],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  bolt_beak_vs_switch: [{
+    p1: [{ species: "Mew", level: 50, moves: ["boltbeak"] }],
+    p2: [{ species: "Snorlax", level: 50, moves: ["splash"] }, { species: "Blastoise", level: 50, moves: ["splash"] }],
+  }, [{ choices: [["p1", "move 1"], ["p2", "switch 2"]], queue: [0, 23, 15] }]],
+  fishious_rend_first: [{
+    p1: [{ species: "Mew", level: 50, moves: ["fishiousrend"] }],
+    p2: [{ species: "Snorlax", level: 50, moves: ["splash"] }],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] }]],
+  avalanche_plain: [{
+    p1: [{ species: "Snorlax", level: 50, moves: ["avalanche"] }],
+    p2: [{ species: "Mew", level: 50, moves: ["splash"] }],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] }]],
+  avalanche_hit: [{
+    p1: [{ species: "Snorlax", level: 50, moves: ["splash", "avalanche"] }],
+    p2: [{ species: "Mew", level: 50, moves: ["tackle", "splash"] }],
+  }, [{ choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0, 23, 15, 0, 23, 15] }]],
+  revenge_plain: [{
+    p1: [{ species: "Snorlax", level: 50, moves: ["revenge"] }],
+    p2: [{ species: "Mew", level: 50, moves: ["splash"] }],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] }]],
+  revenge_hit: [{
+    p1: [{ species: "Snorlax", level: 50, moves: ["splash", "revenge"] }],
+    p2: [{ species: "Mew", level: 50, moves: ["tackle", "splash"] }],
+  }, [{ choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0, 23, 15, 0, 23, 15] }]],
+  assurance_plain: [{
+    p1: [{ species: "Snorlax", level: 50, moves: ["assurance"] }],
+    p2: [{ species: "Mew", level: 50, moves: ["splash"] }],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] }]],
+  assurance_confusion: [{
+    p1: [{ species: "Snorlax", level: 50, moves: ["confuseray", "assurance"] }],
+    p2: [{ species: "Mew", level: 50, moves: ["splash"] }],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 0] },
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0, 15, 0, 23, 15] },
+  ]],
+  stomping_tantrum_after_miss: [{
+    p1: [{ species: "Mew", level: 50, moves: ["stoneedge", "stompingtantrum"] }],
+    p2: [{ species: "Snorlax", level: 50, moves: ["splash"] }],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [99] },
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  stomping_tantrum_after_hit: [{
+    p1: [{ species: "Mew", level: 50, moves: ["tackle", "stompingtantrum"] }],
+    p2: [{ species: "Snorlax", level: 50, moves: ["splash"] }],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] },
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  stomping_tantrum_after_flinch: [{
+    p1: [{ species: "Snorlax", level: 50, moves: ["fakeout", "splash"] }],
+    p2: [{ species: "Mew", level: 50, moves: ["splash", "stompingtantrum"] }],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] },
+    { choices: [["p1", "move 2"], ["p2", "move 2"]], queue: [0, 23, 15] },
+  ]],
+  stomping_tantrum_after_status_fail: [{
+    p1: [{ species: "Mew", level: 50, moves: ["toxic", "stompingtantrum"] }],
+    p2: [{ species: "Registeel", level: 50, moves: ["splash"] }],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0] },
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  stomping_tantrum_after_immune: [{
+    p1: [{ species: "Mew", level: 50, moves: ["thunderwave", "stompingtantrum"] }],
+    p2: [{ species: "Sandshrew", level: 50, moves: ["splash"] }],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  temper_flare_after_miss: [{
+    p1: [{ species: "Mew", level: 50, moves: ["stoneedge", "temperflare"] }],
+    p2: [{ species: "Snorlax", level: 50, moves: ["splash"] }],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [99] },
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  return_default: [{
+    p1: [{ species: "Mew", level: 50, moves: ["return"] }],
+    p2: [{ species: "Snorlax", level: 50, moves: ["splash"] }],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] }]],
+  return_happiness0: [{
+    p1: [{ species: "Mew", level: 50, happiness: 0, moves: ["return"] }],
+    p2: [{ species: "Snorlax", level: 50, moves: ["splash"] }],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] }]],
+  frustration_default: [{
+    p1: [{ species: "Mew", level: 50, moves: ["frustration"] }],
+    p2: [{ species: "Snorlax", level: 50, moves: ["splash"] }],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] }]],
+  frustration_happiness0: [{
+    p1: [{ species: "Mew", level: 50, happiness: 0, moves: ["frustration"] }],
+    p2: [{ species: "Snorlax", level: 50, moves: ["splash"] }],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] }]],
+  pikapapow_default: [{
+    p1: [{ species: "Mew", level: 50, moves: ["pikapapow"] }],
+    p2: [{ species: "Snorlax", level: 50, moves: ["splash"] }],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [23, 15] }]],
+  veeveevolley_zero: [{
+    p1: [{ species: "Mew", level: 50, happiness: 0, moves: ["veeveevolley"] }],
+    p2: [{ species: "Snorlax", level: 50, moves: ["splash"] }],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [23, 15] }]],
+  trump_card: [{
+    p1: [{ species: "Mew", level: 50, moves: ["trumpcard"] }],
+    p2: [{ species: "Snorlax", level: 50, moves: ["splash"] }],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [23, 15] },
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [23, 15] },
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [23, 15] },
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [23, 15] },
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [23, 15] },
+  ]],
 };
 
 if (require.main === module) {
