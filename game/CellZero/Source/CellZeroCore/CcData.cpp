@@ -152,6 +152,9 @@ CcData LoadCcData(const std::string& dataDir) {
             m.selfSwitch = ss->AsBool() || ss->AsInt() != 0 || (ss->IsString() && !ss->AsString().empty());
         }
         if (const Json* bs = o.Find("breaksScreens")) m.breaksScreens = bs->AsBool() || bs->AsInt() != 0;
+        if (const Json* su = o.Find("sleepUsable")) m.sleepUsable = su->AsBool() || su->AsInt() != 0;
+        m.slotCondition = ToLower(OptString(o, "slotCondition"));
+        m.selfdestruct = OptString(o, "selfdestruct");
         if (const Json* b = o.Find("boosts")) {
             for (const auto& kv : b->obj) m.boosts[ToLower(kv.first)] = static_cast<int>(kv.second.AsNumber());
         }
@@ -209,6 +212,8 @@ CcData LoadCcData(const std::string& dataDir) {
             m.pulse = flag("pulse");
             m.slicing = flag("slicing");
             m.powder = flag("powder");
+            m.noSleepTalk = flag("nosleeptalk");
+            m.charge = flag("charge");
         }
         auto parseSecondary = [](const Json& sec, SecondaryData& out) {
             out.chance = OptInt(sec, "chance", 100); // sin chance en los datos = siempre (Showdown)

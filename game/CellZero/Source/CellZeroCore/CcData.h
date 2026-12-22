@@ -57,6 +57,11 @@ struct MoveData {
     std::string terrain;        // terreno que pone (id Showdown: "electricterrain","grassyterrain","psychicterrain","mistyterrain") o ""
     bool selfSwitch = false;    // autoconmutacion (Chilly Reception, U-turn, Volt Switch...); solo Chilly Reception se modela
     bool breaksScreens = false; // rompe Reflect/Light Screen/Aurora Veil del lado objetivo antes del dano (Brick Break, Psychic Fangs, Raging Bull)
+    bool sleepUsable = false;   // sleepUsable de Showdown: ejecutable dormido (Sleep Talk, Snore)
+    bool noSleepTalk = false;   // flags.nosleeptalk: excluido de Sleep Talk
+    bool charge = false;        // flags.charge: excluido de Sleep Talk (movimientos de 2 turnos)
+    std::string slotCondition;  // slotCondition en minusculas ("wish","healingwish","lunardance") o ""
+    std::string selfdestruct;   // selfdestruct de Showdown ("always"/"ifHit") o ""
     std::map<std::string, int> boosts; // atk/def/spa/spd/spe/accuracy/evasion -> etapas
     std::map<std::string, int> selfBoosts; // move.self.boosts (al usuario tras golpear; p. ej. Close Combat, Overheat)
     int selfChance = -1;               // move.self.chance: -1 = sin campo (se tira Random(100) y se aplica siempre)
