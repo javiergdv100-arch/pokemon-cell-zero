@@ -58,7 +58,7 @@ en el otro monitor, usar el script o moverla cuando ya esté colocada.
 - `../../game/tools/launch_test_arena.ps1` — lanzador de la arena (opcionalmente en el monitor 2 o
   con captura).
 
-## CellZeroCore (M1a–M1n — C++ puro, sin Unreal)
+## CellZeroCore (M1a–M1n + M1l-a/M1k/M1l-b — C++ puro, sin Unreal)
 
 `game/CellZero/Source/CellZeroCore/` es el núcleo de reglas en C++20 estándar (sin headers de UE):
 `CcJson` (parser y serializador JSON mínimo), `CcData` (carga `Data/*.json` y `meta.json`), `CcBattle`
@@ -66,7 +66,7 @@ en el otro monitor, usar el script o moverla cuando ya esté colocada.
 serialización/restauración de la batalla).
 
 ```powershell
-# Compilar y pasar los tests (120 tests, 7.015 comprobaciones; usa MSVC via vcvars64)
+# Compilar y pasar los tests (156 tests, 10.117 comprobaciones; usa MSVC via vcvars64)
 .\game\tools\core_tests\build.ps1
 
 # Sonda de paridad con Showdown real (RNG guionizado): saca los números dorados
@@ -483,7 +483,12 @@ node game\tools\parity\random_battles.cjs --profile p0 --case 20261228 --cases 1
   Intrepid Sword/Dauntless Shield +1 una vez por batalla; Supersweet Syrup Evasión −1 una vez; Speed Boost
   +1/+2 y sin subir en el turno de cambio voluntario. 77 escenarios `m1g2_*` en total (393 en la sonda;
   `m1g2_pastelveil` incluye los dos shuffles 0-2 de Showdown por tener `onSetStatus` y `onAllySetStatus` en
-  el mismo portador, que el motor no consume).
+  el mismo portador, que el motor no consume). Revisión fresca L1 (corregido): Adrenaline Orb se consume también
+  cuando Inner Focus/Own Tempo/Oblivious/Scrappy borran `boost.atk` de Intimidate (Showdown lo deja `undefined`,
+  no `0`; a Atk −6 no se activa); Solar Power usa el clima efectivo del portador (Utility Umbrella anula sol y
+  lluvia); Freeze-Dry (Agua débil ×2) y Flying Press (Lucha + Volador por tipo) aplican su `onEffectiveness` al
+  daño, Wonder Guard, bayas de resistencia/Enigma/Weakness Policy y Tinted Lens/Neuroforce/Filter. 7 escenarios
+  `l1rev_*` nuevos (670 en la sonda).
   - **objetos M1h2 (68): cintas/placas/inciensos/orbes/máscaras, gemas y bayas de resistencia (M1h2):** tablas por id
     en `CcBattle.cpp`. Cintas de tipo (18), placas (17; 1.2x para cualquier portador, sin cambio de forma de Arceus),
     inciensos (5), orbes/cristales/Soul Dew (Dialga/Palkia/Giratina por `num`; Latias/Latios; 1.2x a sus tipos) y
@@ -596,18 +601,153 @@ node game\tools\parity\random_battles.cjs --profile p0 --case 20261228 --cases 1
     **Total objetos implementados M1h2–M1h5: 171** (los 171 implementables de la matriz; 581 en `items.json`).
     `items.json` exporta además `isBerry` (77), `isGem` (18), `boosts` (13) e `itemUser`; `MoveData` lee `flags.powder`
     (8 movimientos), `flags.sound` (33) y `flags.punch` (24); `SecondaryData.hasSelf` para Covert Cloak. 235 escenarios
-    nuevos `m1h2_*`–`m1h5_*` (551 en la sonda); los 551 se ejecutan sin errores y todos los `m1h*` con `queueLeft` vacío.- **Aún fuera (M1k+):** resto de movimientos con autoconmutación (U-turn, Volt Switch, Flip Turn, Baton Pass,
-  Parting Shot, Shed Tail, Teleport, Revival Blessing) y `selfdestruct: "always"` de Misty Explosion/Explosion/
-  Self-Destruct (el usuario no cae), resto de `sideCondition` (Tailwind, Safeguard, Mist, Quick/Wide Guard…),
-  objetos bloqueados hasta M1k+ (Ability Shield, Booster Energy, Eject Button/Pack, Red Card, Binding Band,
-  Grip Claw, Mental Herb, Power Herb, Room Service, Shed Shell) y los 376 fuera de combate (Mega, Z, TR, Poké
-  Balls, evolución, fósiles, recuerdos, drives, bayas Past/EVs...); interacciones de objetos no modeladas
+    nuevos `m1h2_*`–`m1h5_*` (634 en la sonda); los 634 se ejecutan sin errores y todos los `m1h*` con `queueLeft` vacío.
+    Revisión fresca de objetos (corregido): `probe.cjs` recupera `turn.hp` (los 9 escenarios `m1h*` que lo usan vuelven
+    a reproducir sus dorados); Hydration usa el clima efectivo (Utility Umbrella en lluvia no cura); Micle Berry no se
+    consume con movimientos de lado/campo (`all`/`foeSide`/`allySide`/`allyTeam`, sin etapa de precisión como Showdown);
+    las máscaras de Ogerpon también potencian las formas `-Tera` de `species.json`. 4 escenarios `itemsrev_*` (724 en la sonda).
+  - **Familia Protect/Endure y Sustituto (M1l-a):** `BattlePokemon` gana `subHp` (`-1` sin sustituto; API
+    `Battle::SubstituteHp(side)`), `protectKind` (`protect`, `banefulbunker`, `kingsshield`, `spikyshield`,
+    `obstruct`, `burningbulwark`, `silktrap`, `endure`), `stallTurns`/`stallCounter`, `lastMoveId` y
+    `activeTurns` (además de `leechSeed`/`partialTrap*` reservados para M1l-b, ya limpiados al cambiar y
+    consultados por Rapid Spin/Substitute); eventos nuevos `EventType::Volatile` (`text` = id, `value` =
+    duración/contador/PS del sub, 0 al terminar) y `EventType::Activate` (`text` = `protect` | `feint` |
+    `substitute` | `endure` | `broken`; `side` = dueño, `otherSide` = atacante, `moveId` = movimiento en
+    ejecución, `value` = daño absorbido por el sub) y `turnMoveResult = 3` (NOT_FAIL: bloqueado por escudo,
+    no cuenta como fallido para Stomping Tantrum/Temper Flare). Protect, Detect, Baneful Bunker, King's
+    Shield, Spiky Shield, Obstruct, Burning Bulwark, Silk Trap y Endure (`stallingMove`): `onPrepareHit` de
+    `stall` antes de cualquier inmunidad/precisión (`Random(counter)` con contador 3→9→27→81→243→729 solo si
+    el `stall` sigue activo; si falla lo borra, `-fail` y movimiento fallido; primer uso sin RNG); al acertar
+    fija el escudo (dura 1 turno, se limpia al final del residual) y añade/reinicia `stall` (duración 2,
+    contador ×3 con tope 729; se decrementa al final del residual y sin usarlo un turno se borra). Bloqueo
+    (`checkMoveBypassesProtect`): movimientos con `flags.protect` (dañinos siempre; de estado solo si el
+    escudo bloquea estado: Protect/Detect, Baneful Bunker, Spiky Shield) antes de habilidades `onTryHit`,
+    tipo y precisión (sin tiradas), con `Activate "protect"` y efecto de contacto: Baneful Bunker envenena
+    (`trySetStatus` silencioso si falla), Burning Bulwark quema (también bajo sol), Spiky Shield daña
+    `floor(maxPS/8)` mín 1 (`IndirectDamage "spikyshield"`, Magic Guard lo bloquea), King's Shield Atk −1,
+    Obstruct Def −2, Silk Trap Vel −1; Endure no bloquea. Endure (`onDamage` −10, antes de Banda Focus): si el daño de un movimiento es letal activa `Activate "endure"` y deja el daño en `hp−1`
+    (con 1 PS deja 0 y se reactiva en cada golpe multi-hit); Detect comparte volátil `protect` y `stall`
+    con Protect. Feint y demás `breaksProtect` rompen tras precisión e inmunidades los escudos de la lista
+    (no Endure) con `Activate "feint"`/`"broken"` y, si rompen, borran `stall` (el siguiente Protect vuelve
+    a ser 100 %). Sustituto: `onTryHit` falla con `Failed "substitute"` si ya hay sub o `Failed "weak"` si
+    `hp <= maxPS/4` o `maxPS == 1` (fallido); crea el volátil con `floor(maxPS/4)` PS y quita
+    `partiallytrapped` en silencio; coste `floor(maxPS/4)` (`Damage` text `substitute`, sin bayas ni Sash y
+    sin marcar `hurtThisTurn`); contra él, los golpes dañinos calculan crítico+randomizer con el mismo
+    `CalcDamageImpl` de main (se consumen las tiradas y se emiten `Crit`/`Effectiveness`), capan el daño al
+    PS del sub, rompen (`Volatile` 0) o emiten `Activate "substitute"` con el daño, aplican retroceso sobre
+    el daño capeado, drenaje con `ceil(daño*num/den)` (Draining Kiss 19 → cura 15), `AfterSubDamage` de
+    Rapid Spin/Mortal Spin (limpia Leech Seed/parcialmente atrapado/trampas del usuario) y los efectos
+    `self` del movimiento y de los secundarios (con sus `Random(100)`, King's Rock/Razor Fang incluidos);
+    no disparan Casco Dentado, daño al Pokémon real, secundarios sobre el objetivo, bayas (Sitrus/Enigma) ni
+    `DamagingHit`; multi-golpe sigue golpeando al sub hasta romperlo y los golpes restantes pegan al Pokémon
+    (el contador de golpes no se gasta); `flags.bypasssub` (Hyper Voice, Defog…) lo ignora; los movimientos
+    de estado contra sub consumen precisión y emiten `Failed "substitute"` sin efectos (y en Showdown
+    0.11.11 `moveThisTurnResult` queda en éxito, no fallido); golpes al sub aplican `selfBoost`, Vidasfera
+    (`ApplyLifeOrbRecoil`) y Throat Spray si el movimiento tuvo éxito; los movimientos propios no se
+    bloquean. Defog contra sub no baja evasión (pero limpia pantallas/trampas/terreno y falla si no limpia
+    nada); Rapid Spin con golpe real amplía su limpieza a `leechSeed`/`partialTrap`. El sub no bloquea daño
+    indirecto (quemadura/veneno/clima), boosts propios ni drenaje/retroceso sufridos; se pierde al cambiar
+    (también escudos, stall, lastMoveId y contadores de M1l-b) sin emitir eventos; `activeTurns` se
+    incrementa al final del turno para los activos no debilitados. `RunUpdate` de main sustituye al antiguo
+    `TrySitrus` en los caminos nuevos (coste del sub sin Update inmediato; Sitrus en el Update de fin de
+    turno). 29 escenarios `m1l_*` nuevos (663 en main; 724 en la sonda de main con las 50 `m1k_*`, las 7 `l1rev_*` y las 4 `itemsrev_*`; 786 en la sonda fusionada con las 62 `m1lb_*`).
+- **Mega/Primal/Ultra, Teracristalización (incl. Stellar), Z-movimientos y Dynamax/G-Max (M1k):**
+  - **Datos:** `species.json` añade `baseSpeciesId` (siempre), `isMega` (97), `isPrimal` (2), `canGigantamax` (id del G-Max move, 41 especies), `cannotDynamax` (6), `requiredItem` (131), `requiredMove` (3), `changesFrom` (235) y `battleOnly` (129, array de ids); `items.json` exporta `megaStone` (92 piedras, claves/valores EN como Showdown), `itemUser` (153 objetos, EN), `isBerry` (77), `isGem` (18) y `boosts` (13), y añade `isPrimalOrb` (2) y `zMoveId`/`zMoveFromId` de los 35 cristales Z (18 genéricos + 17 específicos); `moves.json` añade `maxMovePower` a los 594 movimientos base dañinos no-Z/no-Max (validado en `check_data`), `basePowerCallback` (53, para la excepción del boost Tera a 60 BP) y ya exportaba `flags`, `zMove`, `isZ`, `isMax`, `self`/`selfBoost`, `selfSwitch`, `secondary`/`secondaries`. `CcData`: `SpeciesData` gana los campos anteriores + `abilityIds` (nombre EN → id); `ItemData` gana `itemUser` (EN, como main), `itemUserIds` (ids normalizados para `GetZMove`), `isPrimalOrb`, `zMoveGeneric`, `zMoveId`, `zMoveFromId`, `zMoveType` en minúsculas, `isBerry`/`isGem`/`boosts` y `megaStone` normalizado; `MoveData` gana `maxMovePower`, `zMoveBasePower`, `hasZMove`, `zMoveBoost`, `zMoveEffect`, `basePowerCallback`, `selfVolatileStatus` y los flags de main (`bullet`, `sound`, `punch`, `bite`, `pulse`, `slicing`, `powder`), y comparte con M1l-a `protectFlag`, `bypassSub`, `stallingMove`, `breaksProtect` y `nonGhostTarget`. `check_data.mjs` valida 97/2/41/6/131/3/235/129 especies, 92/2/153/35/18/17 objetos, 594/829/35/52 movimientos, `megaStone`/`itemUser` con el formato Showdown (EN sin normalizar en JSON) y los campos M1k.
+  - **Estado/API (`Battle`):** en `BattlePokemon`: `baseSpeciesId`, `megaFormId` (Mega/Ultra cacheada al iniciar: `canMegaEvo`/`canUltraBurst` de Showdown; Rayquaza exige `dragonascent` y no cristal Z; piedra por especie actual o base; Necrozma-Dusk-Mane/Dawn-Wings + Ultranecrozium Z → `necrozmaultra`), `teraType` (vacío ⇒ primer tipo de la especie base), `teraTypeActive`, `terastallized`, `megad`, `primal`, `gigantamaxFactor`, `dynamaxed`, `dynamaxTurns`, `dynamaxLevel` (10 por defecto), `baseMaxHp`, `stellarBoosted[19]`, `gmaxChiStrikeLayers`, `followMe`, `tailwind`, `lastMoveBaseId/lastMoveWasZ/lastMoveWasMax` (`protectKind`/`stallTurns`/`stallCounter`/`lastMoveId` compartidos con M1l-a). En `Battle`: `megaUsed/dynamaxUsed/teraUsed/zMoveUsed[2]`, `pendingGimmick[2]`, `Choice` con banderas, `SideConds` con `gmaxwildfire/gmaxvinelash/gmaxcannonade/gmaxvolcalith` (turnos), `gmaxsteelsurge`, `healreplacement`, `tailwindTurns`; clima extremo con `extremeWeatherSource`.
+    Consultas: `CanMegaEvolve`, `CanUltraBurst`, `CanTerastallize`, `CanDynamax`, `CanGigantamax`, `HasAnyZMove`, `GetZMove(side, moveIndex)` (`ZMoveInfo`), `GetMaxMove` (`MaxMoveInfo`); declaración: `SetMegaChoice`, `SetZMoveChoice`, `SetTeraChoice(side, tipo)` (19 tipos, `""` = `teraType`), `SetDynamaxChoice`, `ClearGimmickChoices`; lectura: `MegaUsed`, `DynamaxUsed`, `TeraUsed`, `ZMoveUsed`, `IsDynamaxed`, `IsTerastallized`, `DynamaxTurnsLeft`. Los setters son excluyentes entre sí y validan disponibilidad (no mutan si false); `ChooseSwitch` limpia gimmicks y `ChooseMove` copia la declaración pendiente.
+  - **Flujo de turno (`Step`):** cambios 103 → gimmicks 104 Mega/Ultra, 105 Dynamax, 106 Tera (orden por `order`, luego Velocidad de ese momento; empate `Random(2)` convención del motor) → movimientos 200 con `ActiveMove` construido antes de ordenar: la Velocidad post-Mega cuenta en el mismo turno; Z/Max tienen prioridad de acción 0 (Max Guard 4; Z de estado genérico conserva la prioridad del base) y la velocidad es la del usuario. Mega/Ultra/Primal/Tera se ejecutan aunque el usuario duerma/esté paralizado; la Mega dispara la habilidad nueva (`Drought`, `Intimidate`, `Delta Stream`, `Desolate Land`…) antes de los movimientos. `FinishTurn`: residual (en `ApplyEndOfTurn` caducan escudos/stall de M1l-a y sube `dynamaxTurns`) → expiración de Dynamax (`dynamaxTurns >= 3`, `ceil(hp·baseMaxHp/maxHP)`) → limpieza (`followMe`, `activeTurns`, `turnMoveResult`) → `TurnEnd`.
+  - **Mega/Primal/Ultra:** `RunMegaOrUltra` recalcula stats desde la especie Mega/Ultra (PS actual conservado; `updateMaxHp` con `max(1, nuevoMax − (viejoMax − PS))` si cambia el PS base), cambia `abilityId` (`abilityIds["0"]`) y llama a `ApplyEntryAbility` (eventos `FormeChange` value 0/1, `Mega` o `UltraBurst`); Mega/Ultra consumen `megaUsed[side]`; un segundo portador del bando no puede Mega. Primal Reversion es automática en `SwitchIn`/`Start` tras las trampas (con el tipo base: Groudon 175→165 con SR; Beedrill SR 140→105) y antes de la habilidad de entrada: `groudon`+`redorb` → `groudonprimal` (Desolate Land), `kyogre`+`blueorb` → `kyogreprimal` (Primordial Sea); no toca `megaUsed`, bloquea Tera/Dynamax del Pokémon. Climas extremos (`Weather::DesolateLand/PrimordialSea/DeltaStream`, `WeatherCode` `desolateland`/`primordialsea`/`deltastream`): persistentes (duración 0), no sustituibles por clima normal; Desolate Land bloquea movimientos de Agua dañinos y potencia Fuego ×1.5 (e impide congelar); Primordial Sea bloquea Fuego dañino y potencia Agua ×1.5; Delta Stream neutraliza debilidades del tipo Volador; al salir el Pokémon que los mantiene el clima termina. `megaFormId` cacheado: Transform no otorga Mega (Transform no está modelado en el motor).
+  - **Teracristalización:** `CanTerastallize` exige `!teraUsed`, no Mega/Primal/Ultra, no piedra Mega (`megaFormId` no vacío), sin cristal Z (`hasZMove`), no Dynamaxed ni teracristalizado ya. `RunTerastallize` fija `teraTypeActive`/`terastallized`, gasta `teraUsed[side]` y emite `Terastallize`; persiste al cambiar y no se repite en todo el bando. Tipos actuales (`CurrentTypes`/`HasCurrentType`): si Tera y no Stellar, solo `teraTypeActive` (efectividad, inmunidades de tipo/estado, `IsGrounded`, trampas, clima residual, terreno, STAB); Stellar conserva defensivamente los tipos originales y un movimiento Stellar contra un objetivo teracristalizado es ×2. `CalcDamageEx` implementa STAB Tera (2.0 si el tipo Tera coincide con el movimiento y era tipo original; 1.5 si es tipo nuevo; 1.5 conservado para movimientos del tipo original con Tera distinto; Stellar: 2.0/1.2 la primera vez por tipo de movimiento y 1.5/1.0 después, `stellarBoosted[19]` persistente por Pokémon y por uso del movimiento; Adaptabilidad: 2.25/2.0 según tipo actual, no aplica con Tera Stellar), boost de potencia a 60 BP antes de la fórmula (tras `BasePower`: tipo Tera actual o Stellar no potenciado, prioridad del movimiento en datos ≤ 0, sin multigolpe, excepto `(basePower 0/150 && basePowerCallback)`) y `ignoreAbility`/`sheerForce`/`bypassProtect`. Tera Blast: tipo Tera al teracristalizar, 100 BP con Stellar, Physical si `StagedStat(Atk) > StagedStat(SpA)` (empate Especial), y con Stellar desciende Atk/SpA −1 tras golpear (tirada `Random(100)` de `selfDrops`); Tera Starstorm tipo Stellar y objetivo `allAdjacentFoes` con Terapagos-Stellar (base, sin formas Tera).
+  - **Z-movimientos:** `GetZMove` valida `!zMoveUsed`, cristal Z, `itemUser` contra la especie **actual** (`necrozmaultra`, `raichualola`, `lycanrocdusk`…), PP base > 0 y `zMoveFromId` (específico) o tipo del cristal (genérico); estado genérico solo si el base tiene bloque `zMove`; dañino genérico usa `zMoveBasePower` y tabla `Z_MOVES` de 18 tipos. `SetZMoveChoice` solo exige `HasAnyZMove`; la ranura se valida en `IsValidChoice`. En `ResolveAction`: tras `BeforeMove` y PP del base (1 PP), se gasta `zMoveUsed[side]` y se emite `ZPower` antes de `MoveUsed`; los Z dañinos/específicos son `accuracy:true` (sin tirada) y el Z de estado conserva precisión/flags/efectos del base; la cola le da prioridad 0 (salvo Z de estado genérico). `RunZPower` (Z de estado): `boost` (+ topes, eventos Boost/BoostFailed), `heal`, `healreplacement` (slot condition: cura al entrante a tope tras habilidad/semilla y antes del Update; evento `HealReplacement`/`Heal`), `clearnegativeboost` (pone a 0 etapas negativas, evento `ClearNegativeBoost`), `crit2` (`focusEnergy`: +2 ratio crítico hasta cambiar), `redirect` (`followMe`), `curse` (cura a tope si Fantasma; si no +1 Atk). Los 17 Z específicos: efectos por datos (`secondary`, `selfBoost`) y tabla C++ (`genesissupernova` → Psychic Terrain 5; `splinteredstormshards` → limpia terreno; `guardianofalola` daño fijo `clamp(floor(PS no-Dynamax·3/4),1)` y contra Protect/Baneful Bunker/King's Shield/Spiky Shield `-zbroken` + `clamp(ceil(hp75/4 − 0.5),1)` sin ×0.25 extra; `lightthatburnsthesky` Physical si Atk>SpA; `lightthatburnsthesky`/`menacingmoonrazemaelstrom`/`searingsunrazesmash` ignoran habilidades; `maliciousmoonsault` ×2 vs Minimize no modelado). Z dañino/específico contra Protect no-Max Guard: `bypassProtect` ×0.25 y evento `ZBroken`, efectos Max/Z se aplican; Z de estado con `flags.protect` queda bloqueado (Z-Power ya aplicado); `gmaxoneblow/gmaxrapidflow` atraviesan escudos sin reducir. Sheer Force no potencia Z/Max (sin secundarios) y sí el movimiento base (×1.3, elimina secundarios y `self` sin tiradas). `Parting Shot`/`Haze` base implementados (necesarios para sus Z); `Haze` limpia etapas de ambos activos; Tailwind (movimiento y Z) dura 4 turnos y dobla Velocidad (`tailwind` en `BattlePokemon`/`EffectiveSpeed`). `lastMove*` registra el movimiento activo para G-Max Depletion.
+  - **Dynamax/Gigantamax:** `CanDynamax` exige `!dynamaxUsed && !megaUsed`, sin Mega/Primal/Ultra ni piedra (`megaFormId`), sin cristal Z, especie no `cannotDynamax` (Zacian/Zamazenta/Eternatus y coronados) y al menos un Max utilizable; `StartDynamax` (order 105) duplica PS (`floor(maxPS·(30+nivel)/20)`, Shedinja 1/1 no cambia), limpia `choiceLockSlot` y emite `DynamaxStart` (+`Heal`); `GetMaxMove`: dañino → Max del tipo (19) o G-Max si `gigantamaxFactor` y el tipo coincide con `species.canGigantamax`, BP = `maxMovePower` del base (160 fijo en `gmaxdrumsolo/fireball/hydrosnipe`, que ignoran habilidades), Estado → Max Guard (`priority 4`, deshabilitado con Chaleco Asalto), Struggle no tiene Max; efectos Max (`ApplyMaxEffects`) tras golpear con daño: bajadas/boosts de stat (Strike/Flutterby/Phantasm/Darkness/Wyrmwind/Knuckle/Ooze/Steelspike/Quake/Airstream), clima (Flare/Geyser/Rockfall/Hailstorm), terreno (Lightning/Mindstorm/Overgrowth/Starfall), y G-Max (33): `gmaxwildfire/vinelash/cannonade/volcalith` (side condition 4 turnos, residual orden 5,1 `baseMaxHp/6` a quienes no tengan el tipo, fin 26,11), `gmaxsteelsurge` (trampa de entrada tipo Acero, 1 capa, daño `maxPS·2^typeMod/8`, se quita con Defog/Rapid Spin/Wind Rage), `gmaxstonesurge` (Stealth Rock), `gmaxwindrage` (quita pantallas del rival, trampas de ambos lados y terreno), `gmaxmalodor`/`voltcrash` (estado), `gmaxbefuddle` (`Random(3)` slp/par/psn), `gmaxstunshock` (`Random(2)` par/psn), `gmaxchistrike` (capas 1..3, +ratio crítico), `gmaxfinale` (cura `maxPS/6`), `gmaxfoamburst` (Vel −2), `gmaxtartness` (evasión −1), `gmaxsweetness` (cura estado del equipo), `gmaxgoldrush`/`gmaxsmite` (confusión), `gmaxdepletion` (quita 2 PP al último movimiento del rival, no Z), `gmaxresonance` (Aurora Veil propio). Duración 3 turnos contando el de activación: `dynamaxTurns` sube al final del residual (`onResidualPriority -100`), expira en `FinishTurn` (`ceil(hp·baseMaxHp/maxHP)`); cambio voluntario termina el Dynamax antes de salir (`EndDynamax`, cura proporcional) y el reemplazo de un Dynamaxed caído limpia en silencio. Inmunidades/cambios en Dynamax: no puede hacer flinch (secundario ignorado), movimientos de peso (Low Kick/Grass Knot/Heavy Slam/Heat Crash) y OHKO fallan contra el objetivo Dynamaxed con `Failed` `"dynamax"`/`"ohko"` sin tiradas; Choice Band/Specs/Scarf se suprimen en daño/velocidad y el lock de Choice se ignora y limpia al iniciar, fijándose en el primer movimiento normal tras expirar; Chaleco Asalto sigue dando SpD ×1.5 y prohíbe Max Guard; Behemoth Bash/Blade y Dynamax Cannon ×2 contra Dynamaxed. Protección: la familia Protect/Endure, `stall` y sustituto usan la implementación canónica M1l-a (ver sección anterior: `protectKind`, efectos de contacto, Endure, Feint/`breaksProtect`, `stallCounter`/`stallTurns` y eventos `Volatile`/`Activate`). M1k añade **Max Guard** con el mismo `protectKind = "maxguard"` y `stall` compartido: bloquea todo salvo la lista blanca `BypassesMaxGuard` de Showdown (`Activate "maxguard"`, NOT_FAIL = 3); los Z/Max dañinos atraviesan Protect y escudos con `bypassProtect` (×0.25 en `CalcDamageEx` y evento `ZBroken`) salvo `gmaxoneblow`/`gmaxrapidflow`; un Z de estado con `flags.protect` queda bloqueado (su Z-Power ya se aplicó); Feint rompe los escudos de la familia Protect pero no Max Guard (está en su lista blanca). Eventos nuevos M1k: `FormeChange`, `Mega`, `UltraBurst`, `Primal`, `Terastallize`, `ZPower`, `MaxMove`, `DynamaxStart`, `DynamaxEnd`, `ZBroken`, `ClearNegativeBoost`, `HealReplacement`, `ClearAllBoosts` (mas `Activate`/`Volatile` compartidos con M1l-a).
+  - **Paridad y pruebas:** 11 tests nuevos M1k (con main + M1l-a + revisión L1 + revisión de objetos fusionados: 143 tests, 8.729 comprobaciones, 0 fallos; incluye M1l-b): `m1k_data_validation`, `m1k_mega_stats_and_ability_start`, `m1k_primal_rayquaza_and_ultra`, `m1k_tera_stab_defense_and_grounded`, `m1k_tera_blast_and_stellar_once`, `m1k_z_generic_and_status_effects`, `m1k_z_specific_protect_priority_and_sheerforce`, `m1k_dyna_hp_duration_and_rounding`, `m1k_dyna_duration_and_max_effects`, `m1k_maxguard_protect_and_dynamax_items`, `m1k_dyna_sleep_and_cellzero_exclusions`. 50 sondas nuevas `m1k_*` en `probe.cjs` (gen9nationaldexag para Mega/Tera/Z, gen8customgame para Dynamax; 713 en la sonda de M1k; 724 en main; 786 en la sonda fusionada con las 62 `m1lb_*`, ejecución completa OK): orden Mega 165 vs Mew 120; Garchomp Mega 150/183 + Dragon Claw 102; Manectric Intimidate; Charizard Y sol + Flamethrower 126; Rayquaza Mega; Ultra Burst + Light That Burns the Sky 162 (Snorlax 267→105); Groudon SR 10→165 y Beedrill SR 35→105; Desolate Land bloquea Origin Pulse; Tera STAB 64/86/64, defensa 40/80/20/immune, Adaptabilidad 154/173/115 y 124/62, Tera Blast 36/54/76/81/54 (+Atk/SpA −1)/108/127, Stellar 23→19/56→42/34→28 y persistencia 19, grounded Pidgeot 61/97 y Spikes 19/19, Ember 56/28, Quick Attack 42, Fury Swipes 2×19; Z Psychic 117 + normal 60, Z-Splash +3, Z-Swords +2, Z-Haze 207 + clear boosts, Z-Tailwind Focus Energy+Tailwind, Z-Sing fallo +Spe +1, Z-Parting Shot healreplacement y cura del reemplazo, Pancake 132, Z-Protect 29, Z-Parting vs Protect, Sheer Force Z 105/base 70 vs 54, Z prioridad 0 (Pikachu primero, Mew 164); Dynamax PS 235→470→102 y expiración 235; rounding 192→384/470→341/470→171/235; Max Knuckle 94/+Atk, Airstream 86/+Vel, Max Flare 91/+sol/136, G-Max Wildfire 64 + 4 ticks 60 (Blissey 362→298→238→178→118→58), G-Max Steelsurge 40 (Togekiss 160→120), Protect vs Max Strike 25, Max Guard bloquea, Choice Band suprimido 102, cambio voluntario 427/470→214/235, Shedinja 1/1, Dynamax dormido (470, pierde 2 turnos, despierta T4 y expira 235), G-Max Chi Strike 3 capas (267→135→3→0), G-Max Finale cura 46 (214→260/280).
+- **Volátiles de control, Leech Seed, Curse, trampas parciales, Perish Song, Yawn y Destiny Bond (M1l-b):**
+  `BattlePokemon` añade `cursed`, `tauntTurns`, `encoreMoveId`/`encoreTurns`, `disableMoveId`/`disableTurns`,
+  `torment`, `imprison`, `perishTurns`, `yawnTurns`, `destinyBond` (más los ya reservados `leechSeed` y
+  `partialTrap*`), todos limpiados en `ClearSwitchVolatiles` al salir/entrar junto a los de M1k/M1l-a;
+  `MoveData.failEncore` lee `flags.failencore`; los activos iniciales fijan `activeTurns = 1` (Showdown; los que
+  entran por cambio siguen con 0 en el turno de entrada) y el fin de turno lo incrementa para los no debilitados.
+  API nueva de solo lectura: `IsTrapped`, `IsSeeded`, `IsCursed`, `PartialTrapTurns`, `PartialTrapMove`,
+  `IsTaunted`, `TauntTurns`, `IsEncored`, `EncoreTurns`, `EncoredMove`, `IsDisabled`, `DisableTurns`,
+  `DisabledMove`, `HasTorment`, `HasImprison`, `PerishTurns`, `YawnTurns` y `HasDestinyBond`. Eventos
+  `Volatile` (`leechseed`, `curse`, `partiallytrapped`, `taunt`, `encore`, `disable`, `torment`, `imprison`,
+  `yawn`, `destinybond`, `perish3`/`perish2`/`perish1`/`perish0`) y `Activate` (`partiallytrapped` al aplicar la
+  trampa, `perishsong` como fieldactivate, `destinybond` al activarse); fallos con `Failed` y textos `already`,
+  `taunt`, `disable`, `imprison`, `encore`, `yawn`, `typeimmune`, `substitute`, `abilityimmune`,
+  `electricterrain`, `perishsong`, `destinybond`.
+  **Leech Seed:** precisión 90; tipo Planta inmune antes de precisión (`-immune` sin tirada, fallido; tipos
+  actuales con Tera/Stellar vía `HasCurrentType`); falla sobre un objetivo ya sembrado; el sustituto lo bloquea
+  (accuracy consumida, `Failed "substitute"`, `turnMoveResult = 1` como el resto de estados de M1l-a); residual
+  orden 8: `floor(baseMaxHp/8)` mín 1 al sembrado (`Damage` text `leechseed`; Magic Guard del sembrado lo bloquea
+  y no cura) y cura al activo rival de la ranura del sembrador por el daño real (`Heal` text `leechseed`; Big
+  Root del que cura ×5324/4096; sin Heal si el que cura está lleno o debilitado; si el drenaje debilita, se cura
+  antes del Faint y se cura lo realmente drenado); se limpia al cambiar el objetivo y por Rapid Spin/Mortal Spin
+  (no al cambiar el sembrador, que pasa la cura al activo entrante de su lado).
+  **Trampas parciales** (Bind, Wrap, Fire Spin, Whirlpool, Sand Tomb, Magma Storm, Thunder Cage, Infestation,
+  Snap Trap, Clamp): `partiallytrapped` con duración `Random(5,7)` (5 o 6) o 8 con **Grip Claw** sin tirada y
+  divisor 8 o 6 con **Binding Band**; se aplica tras el golpe sólo si el objetivo sobrevive y no estaba ya
+  atrapado (si no, sin RNG y sin `-activate`; el golpe del movimiento sigue contando); residual orden 13: se
+  decrementa duración (ticks = duración−1; al llegar a 0 `-end` sin daño) y si la fuente concreta dejó de estar
+  activa/viva o tiene `activeTurns == 0` se borra silenciosa sin daño; daño `floor(baseMaxHp/divisor)` mín 1
+  (Magic Guard lo bloquea); **Ghost** (tipo actual) recibe el volátil y los tics pero no queda atrapado
+  (`IsTrapped` false: inmunidad `trapped` del TypeChart) y puede cambiar; `IsTrapped` impide el cambio
+  voluntario (no pivotes/reemplazos); Rapid Spin/Mortal Spin y crear sustituto la quitan; Snap Trap no tiene
+  inmunidad Planta en 0.11.11; `partialtrappinglock` no existe en Gen 9 (el usuario no queda bloqueado).
+  **Curse:** usuario Fantasma (tipo actual; Tera Ghost también) aplica `curse` al objetivo (`-start`) y pierde
+  `floor(maxPS/2)` por daño directo al usuario (puede debilitarse, verificado en Showdown 0.11.11); falla si el
+  objetivo ya está maldito; residual orden 12 `floor(baseMaxHp/4)` mín 1 (Magic Guard lo bloquea); `bypasssub`
+  atraviesa sustituto; limpieza al cambiar el objetivo. Usuario no Fantasma: consume `Random(100)` y aplica
+  +1 Atk/+1 Def/−1 Vel (orden de eventos spe→atk→def), sin volátil.
+  **Taunt/Encore/Disable/Torment/Imprison:** legalidad en `IsValidMoveChoice` (`onDisableMove`: Taunt bloquea
+  `Status` salvo Me First; Disable su movimiento; Encore todo salvo el forzado; Torment `lastMove` salvo
+  Struggle; Imprison los movimientos que conoce el rival con `imprison` salvo Struggle) y bloqueo en `BeforeMove`
+  con `Failed` para Taunt (prioridad 5), Disable (7) e Imprison (4) sobre el movimiento efectivo tras Encore;
+  Torment no tiene `BeforeMove` (si se eligió el mismo movimiento antes de aplicarse en el turno, se ejecuta).
+  Encore hace `OverrideAction` antes de `BeforeMove` (usa el movimiento forzado y gasta su PP, no el del
+  elegido) salvo en Z/Max. Duraciones: Taunt 3 (+1 si el objetivo ya no tiene movimiento pendiente y
+  `activeTurns > 0`), residual 15; Encore 3 (+1 si `!willMove`), residual 16, y termina al expirar o si la
+  ranura forzada no tiene PP; Disable 5 (4 si `willMove(target)`), residual 17; Torment e Imprison persisten
+  hasta cambiar. Encore y Disable fallan sin `lastMove`, con `flags.failencore` (Sleep Talk, Struggle…), Z/Max o
+  sin PP; Encore además falla si el objetivo está Dynamaxed y, si el último movimiento fue Max (incl. Max Guard),
+  usa su movimiento base (`lastMoveBaseId`); Disable rechaza un último movimiento Z/Max powered
+  (`lastMoveWasZ`/`lastMoveWasMax`). `BeforeMove` deja pasar Disable/Taunt con Z de estado y Disable/Taunt/
+  Imprison con Z/Max powered (como Showdown); reaplicarlos falla. Todos con `bypasssub`.
+  **Perish Song:** `target: all`, sin RNG; aplica `perish3` (duración 4) a los activos que no lo tengan
+  (Soundproof sólo inmuniza al rival; el usuario no se autobloquea) y emite `Activate "perishsong"`; falla si
+  nadie nuevo lo recibió; residual orden 24: `perish2`/`perish1` y al llegar a 0 `perish0` + faint directo
+  (ignora Magic Guard/Endure/Banda Focus), con todos los Faint tras los mensajes `perish0`; cambiar limpia el
+  volátil; KO simultáneo de equipos completos deja `Winner() == -1` (v0; Showdown declara ganador al lado del
+  último debilitado).
+  **Yawn:** accuracy true sin tirada; falla si el objetivo ya tiene estado primario (antes del sustituto); el
+  sustituto lo bloquea (sin `bypasssub`) contando éxito; residual orden 23: no hace nada mientras la duración
+  > 0; al expirar emite `Volatile` end silencioso y `ApplyStatus(Sleep, quiet)` (`Random(2,5)` para
+  `statusCounter`, coherente con el sueño de M1c; falla sin tirada si ya tiene estado o es inmune);
+  Insomnia/Vital Spirit/Sweet Veil/Purifying Salt bloquean `yawn` con `Failed "abilityimmune"` y el movimiento
+  cuenta exitoso sin volátil; Electric Terrain (grounded) lo bloquea (`Failed "electricterrain"`, fallido);
+  Misty Terrain deja aplicar `yawn` y bloquea el sueño al final; cambiar limpia `yawn`; repetir sobre `yawn`
+  activo falla.
+  **Destiny Bond:** `onPrepareHit` quita el volátil y falla si ya estaba activo; se retira al intentar otro
+  movimiento (`onBeforeMovePriority -1`) o al abortar `BeforeMove`; si el usuario cae por daño directo de un
+  movimiento rival emite `Activate "destinybond"` y cae también el atacante, salvo que el atacante esté
+  Dynamaxed (inmune, sin `Activate`; no por daño residual, autogolpe de confusión, retroceso/objetos/
+  habilidades, ni si usó otro movimiento); cambiar lo limpia. Todos los residuales nuevos usan `baseMaxHp`
+  (sin el ×2 de Dynamax) y se ordenan por los órdenes Showdown 8/12/13/15/16/17/23/24 respecto a los de
+  M1k/M1g2 (G-Max 5,1; Grassy 5,2; Shed Skin/Hydration 5,3; Restos 5,4; psn/tox 9; brn 10; pantallas 26;
+  G-Max fin 26,11; terreno 27,7). 13 tests `m1lb_*` y 62 escenarios `m1lb_*` nuevos (786 en la sonda
+  fusionada; `queueLeft` vacío).
+  - **Pendiente M1k / M1l-b / M1m+:** resto de movimientos con autoconmutación (U-turn, Volt Switch, Flip Turn, Baton Pass, Shed Tail, Teleport, Revival Blessing) y `selfdestruct: "always"` de Misty Explosion/Explosion/Self-Destruct/ Memento (el usuario no cae), resto de `sideCondition` (Safeguard, Mist, Quick/Wide Guard…), resto de habilidades (Flash Fire, contacto como Static/Flame Body/Rough Skin, Clear Body, Contrary, Unaware, Mold Breaker, Cloud Nine/Air Lock, Overcoat, Protosynthesis/Quark Drive, Surge Surfer, Sand Spit, Gorilla Tactics, Liquid Voice, Innards Out, Tera Shift/Tera Shell/Teraform Zero/Embody Aspect…). Los objetos de M1h2–M1h5 (bayas, gemas, cintas/placas/inciensos, orbes/máscaras, hierbas, objetos de especie, Globo Helio, Utility Umbrella, etc.) y las habilidades L1 de M1g2 ya están integrados en el mismo motor (ver secciones anteriores). **Pendiente M1l-b+ (volátiles/movimientos):** Transform, Levitation, Knock Off y robos de objeto (siguen sin sondas Knock Off de piedra Mega, Transform y Ditto Mega, Z desde ranura deshabilitada/Taunt, Z vs Sustituto o Disable tras Z contra Showdown — el motor ya tiene los volátiles y flags necesarios) y los efectos especiales G-Max que aún no se conectan a los estados de M1l-b/M1k o dependen de Attract/lastItem (`gmaxmeltdown`, `gmaxterror`, `gmaxcentiferno`, `gmaxsandblast`, `gmaxsnooze`, `gmaxcuddle`, `gmaxreplenish`), Gravedad de `gmaxgravitas` y los efectos de contacto de habilidades; `Feint`/`breaksProtect`, Sustituto, Torment, trampas parciales, Yawn, Leech Seed, Curse, Taunt/Encore/Disable/Imprison, Perish Song y Destiny Bond ya están en M1l-a/M1l-b). **Pendiente K5 (formas Tera):** Terapagos (`Tera Shift`, `Tera Shell`, `Terapagos-Stellar`, `Teraform Zero`, `Tera Starstorm` completo) y Ogerpon-Tera (`Embody Aspect`) quedan fuera (la base de Tera Starstorm/Stellar en `CalcDamage` sí está); `Guardian of Alola` implementa su `damageCallback` básico; `maliciousmoonsault` no dobla por Minimize (Minimize no modelado); `gmaxchifire`… no. **Serialización (M1n-a):** los campos de M1k y M1l-b ya están en la instantánea JSON (`cellzero.battle` v1), ver la sección «Serialización y restauración (M1n-a)» al final de CellZeroCore. **Dobles/triples** (M1m) fuera: la API usa `slot = 0` y efectos “a todos los rivales/aliados” se resuelven en individuales. **Otros:** `teraType`/Tera se elige con `SetTeraChoice` (no viene en el set como en Showdown); `maxMovePower` usa datos Gen 9 (4 movimientos difieren de gen8); los RNG de desempate de handlers de Showdown (`PRNG.shuffle`) no se replican (convención del motor: solo `Random(2)` en empates de acciones); `Tailwind` se modela como efecto de velocidad de lado (no hay más `sideCondition` de equipo); STAB Tera se aplica en `CalcDamageEx`, que comparte el núcleo `CalcDamageImpl` con los modificadores de M1g2–M1h5 (objetos, habilidades, bayas de resistencia, orden de `DmgMod`...), mientras que `CalcDamage` clásico usa copias sin consumir objetos ni Tera; los G-Max “a todos los rivales” (`malodor`, `voltcrash`, `befuddle`, `stunshock`, `foamburst`, `tartness`, `windrage`, `meltdown`, `terror`, `centiferno`, `sandblast`, `cuddle`) y “aliados+usuario” (`chistrike`, `finale`, `replenish`) están implementados para el activo único de individuales; Endure y Max Guard comparten `stall` con Protect/Detect (M1l-a/M1k). El PS de Shedinja ya se fija a 1 en `InitBattlePokemon` (corrige la limitación previa).
+- **Aún fuera (fuera de M1l/M1k/M1l-b; M1m+):** resto de movimientos con autoconmutación (U-turn, Volt Switch, Flip Turn, Baton Pass,
+  Shed Tail, Teleport, Revival Blessing) y `selfdestruct: "always"` de Misty Explosion/Explosion/
+  Self-Destruct (el usuario no cae), resto de `sideCondition` (Safeguard, Mist, Quick/Wide Guard…),
+  objetos no modelados (Ability Shield, Booster Energy, Eject Button/Pack, Red Card, Mental Herb,
+  Power Herb, Room Service, Shed Shell; Binding Band y Grip Claw sólo tienen modelado su efecto en las trampas
+  parciales de M1l-b) y los 376 fuera de combate (TR, Poké Balls, evolución, fósiles, recuerdos, drives, bayas Past/EVs...); interacciones de objetos no modeladas
   (Unnerve/Klutz/Ripen/Gluttony/Sheer Force/Contrary/Cloud Nine/Air Lock, Trick/Knock Off/Pickpocket/Sticky
-  Hold, Substitute, cambios de forma por objeto, Curse no-Ghost, Stone Axe, Venom Drench y demás onHit; PP del
+  Hold, cambios de forma por objeto, Stone Axe, Venom Drench y demás onHit; PP del
   motor = PP base sin PP Ups y Leppa restaura con tope en PP base)
   y de habilidades (Flash Fire, contacto como Static/Flame Body/Rough Skin, Clear Body, Contrary, Unaware,
   Mold Breaker, Cloud Nine/Air Lock, Overcoat, Protosynthesis/Quark Drive, Surge Surfer, Sand Spit…),
-  Mega/Tera/Z/Dinamax, STAB Tera, **dobles y triples**, y el envoltorio
+  **dobles y triples**, y el envoltorio
   Unreal (módulo `CellZeroCore` + tests de automatización). En v0 aún no se calculan: callbacks
   multi-turno o de campo (Fury Cutter, Rollout,
   Ice Ball, Echoed Voice, Spit Up, Pursuit, Beat Up; Round usa 60 BP fijo en individuales porque solo
@@ -616,7 +756,7 @@ node game\tools\parity\random_battles.cjs --profile p0 --case 20261228 --cases 1
   Super Fang…; Magnitude ya se calcula); efectos `onHit`/`onTry` no implementados (salvo curar/despertar de
   Smelling Salts/Wake-Up Slap, Steel Roller/Aurora Veil y la rotura de pantallas; p. ej. Clangorous Soul no
   pierde PS, Dream Eater no exige rival dormido), efectos de secundarios con `volatileStatus` distinto de
-  confusión/flinch (Protección, Sustituto, Trampa…), `secondaries[]` con `onHit` propio, otros
+  confusión/flinch (p. ej. Trampa…), `secondaries[]` con `onHit` propio, otros
   `onBasePower`/condiciones no listados, modificadores de peso por habilidad/objeto, ni el reinicio de etapa
   de tóxico al salir está validado contra Showdown; drenaje y retroceso no se aplican si el golpe decide el
   combate (regla del plan M1c; Showdown sí los aplica). En clima/terreno, Cloud Nine/Air Lock no suprimen el
@@ -629,23 +769,60 @@ node game\tools\parity\random_battles.cjs --profile p0 --case 20261228 --cases 1
   solo al tipo Planta (Overcoat sigue pendiente); las curas/estados de `RunUpdateCures` (Water Bubble, Thermal
   Exchange, Pastel Veil…) se ejecutan al entrar/cambiar/reemplazo/pivote y en el residual; `Speed Boost` usa
   `newlySwitched` como sustituto de `activeTurns`; Well-Baked Body emite `Failed abilityimmune` también a +6
-  (cosmético); el orden de `ModifyDamage` mantiene defensor → atacante → objeto → pantallas.
+  (cosmético); el orden de `ModifyDamage` mantiene defensor → atacante → objeto → pantallas. M1l-a:
+  Mat Block queda fuera (L3) aunque los datos traigan `stallingMove` (Mat Block/Quick/Wide Guard/Crafty Shield no
+  se rompen con Feint); Max Guard está en M1k sobre el mismo stall (ver sección M1k); no se modelan Unseen Fist,
+  Infiltrator (solo `flags.bypasssub`), Protective Pads ni las inmunidades de estado propias de escudos más
+  allá de Ability/Type/estado existente; las condiciones de lado de Feint no aplican; el `Substitute` emitido
+  como `Damage` text `substitute` es traza del motor (Showdown no dispara `Damage`); los `-end` silenciosos
+  de escudos/stall al expirar son eventos `Volatile` del motor; M1l-b ya está
+  modelado (ver sección M1l-b); fuera de esa slice quedan **Struggle** por falta de movimientos legales (M1l-c; si
+  todos los movimientos quedan deshabilitados `BothChosen` devuelve false), **Contrary/Simple** (no modeladas:
+  Curse no Fantasma usa `ApplyBoosts` normal), **Liquid Ooze** (no modelada: no convierte en daño la curación de
+  Leech Seed/drenaje), **Oblivious/Aroma Veil/Good as Gold** (no modeladas), **Infiltrator** (sólo
+  `flags.bypasssub`), **Mental Herb/Shed Shell** (objetos no modelados), `trapped` de Mean Look/Block/Spider
+  Web/Jaw Lock/Spirit Shackle/Thousand Waves/Octolock/Fairy Lock/No Retreat (M1l-f), **Baton Pass/Shed Tail**
+  (copia de volátiles no modelada; los `noCopy` de Encore/Disable/Torment/Imprison/Yawn/Destiny Bond no se usan),
+  `partialtrappinglock` (no existe en Gen 9), la inmunidad Ghost de trampas parciales se limita a `IsTrapped`, y
+  el criterio de Showdown de ganador en KO simultáneo de equipos completos (el motor v0 deja `Winner() == -1`);
+  los eventos `Failed`/`Volatile`/`Activate` de M1l-b son trazas del motor, no protocolo literal de Showdown
+  (`-immune`/`-block`/`-activate ... move: ...`/`-start`/`-end`). Los objetos de main que interactúan con
+  Protect/Sustituto (Protective Pads, Unseen Fist/Infiltrator no modelados; Covert Cloak no filtra los
+  secundarios lanzados contra un sustituto; King's Rock/Razor Fang sí consumen su tirada contra el sub sin
+  aplicar flinch; Big Root multiplica el drenaje con daño capeado; Banda Focus tira Random(10) también en
+  retroceso al sub).
 - **Serialización y restauración (M1n-a):** `Battle::Serialize()` / `Battle::Restore(data, json, rng[, allowDataMismatch])`
   con esquema JSON `cellzero.battle` v1 (claves ordenadas, `CcJson::JsonToString` compacto o `pretty`, determinista;
   `engine.showdown` == `CcData::showdownVersion` leído de `meta.json`, y `dataHash` cuando exista — pendiente de
-  M1n-b). Incluye todo el estado mutable de `Battle`/`SideConds`/`BattlePokemon` (equipos, activos, `chosen`,
-  turno, ganador, clima/terreno con turnos, trampas con capas y orden, pantallas con turnos, pivote pendiente de
-  Chilly Reception, `pendingMove`/`turnMoveResult`/`actionSelfSwitch`, y los 36 campos de cada Pokémon con los
-  flags de M1g2/M1h2–M1h5) y el estado del RNG externo (`Prng`: estado de 64 bits en hex de 16; `ScriptedRng`:
-  cola restante + overdraws; un `IBattleRng` sin `Get/SetRngState` hace fallar `Serialize` con «RNG no
-  serializable»). `events` no se serializa (`Events()` vacío tras `Restore`). Validación estricta con
-  `std::runtime_error` (`SaveState v1: ruta: motivo`): formato/versión, motor, coherencia de ganador/PS/orden,
-  rangos e ids existentes en `CcData`; campos desconocidos ignorados; campos nuevos opcionales con valor por
-  defecto para no romper v1; RNG externo intacto si falla. Tests: `json_dump_roundtrip`, `prng_state_get_set`,
+  M1n-b). Incluye todo el estado mutable de `Battle`/`SideConds`/`BattlePokemon`: equipos, activos, `chosen`
+  (kind/index + gimmick Mega/Z/Tera/Dynamax y teraType), `pendingGimmick[2]`, cupos `megaUsed`/`dynamaxUsed`/
+  `teraUsed`/`zMoveUsed`, turno, ganador, clima (incl. climas extremos persistentes `desolateland`/`primordialsea`/
+  `deltastream` con `extremeWeatherSource` y `weatherTurns` 0) y terreno con turnos, trampas con capas y orden
+  (incl. `gmaxsteelsurge`), pantallas con turnos, efectos G-Max por lado (`gmaxwildfire`/`gmaxvinelash`/
+  `gmaxcannonade`/`gmaxvolcalith`, `gmaxsteelsurge`, `healreplacement`, `tailwindTurns`), pivote pendiente con
+  `pivotRemaining` como `{side,index,activeMove}` (se serializa el `ActiveMove` completo — `MoveData` con copia
+  modificada Z/Max/Tera/Sheer Force — y se acepta también el formato v1 anterior `[side,slot]`), `pendingMove`/
+  `turnMoveResult` (0..3, con 3 = NOT_FAIL)/`actionSelfSwitch`, y los **78 campos de cada Pokémon**: 25 base + 11
+  de M1g2/M1h3/M1h4 + 12 de M1l-a (`sub`=subHp, `protectKind` incluido `maxguard`, `stallTurns`/`stallCounter`,
+  `lastMoveId`, `activeTurns`, `leechSeed`, `partialTrap*`) + 11 de M1l-b (`cursed`, `tauntTurns`, `encoreMoveId`/
+  `encoreTurns`, `disableMoveId`/`disableTurns`, `torment`, `imprison`, `perishTurns`, `yawnTurns`, `destinyBond`)
+  + 19 de M1k (`baseSpeciesId`, `megaFormId`, `teraType`/`teraTypeActive`/`terastallized`, `megad`, `primal`,
+  `gigantamaxFactor`, `dynamaxed`/`dynamaxTurns`/`dynamaxLevel`/`baseMaxHp`, `stellarBoosted[19]`,
+  `gmaxChiStrikeLayers`, `followMe`, `tailwind`, `lastMoveBaseId`/`lastMoveWasZ`/`lastMoveWasMax`), más el estado
+  del RNG externo (`Prng`: estado de 64 bits en hex de 16; `ScriptedRng`: cola restante + overdraws; un
+  `IBattleRng` sin `Get/SetRngState` hace fallar `Serialize` con «RNG no serializable»). `events` no se serializa
+  (`Events()` vacío tras `Restore`). Todos los campos nuevos se leen como **opcionales con default** (compatibilidad
+  v1; un Pokémon normal sin gimmick reconstruye `baseSpeciesId`/`teraType`/`baseMaxHp`/`dynamaxLevel` por defecto).
+  Validación estricta con `std::runtime_error` (`SaveState v1: ruta: motivo`): formato/versión, motor, coherencia
+  de ganador/PS/orden/stall/tera/dynamax/baseMaxHp/extremeWeatherSource/pivot, rangos e ids existentes en
+  `CcData` (especies, movimientos, habilidades, objetos, tipos Tera, escudos, `protectKind`, etc.); campos
+  desconocidos ignorados; RNG externo intacto si falla. Tests: `json_dump_roundtrip`, `prng_state_get_set`,
   `rng_state_roundtrip`, `save_initial_and_determinism`, `save_roundtrip_prng_continues_identically`,
   `save_roundtrip_scripted_continues_identically`, `save_roundtrip_preserves_all_fields`,
-  `save_roundtrip_mid_choice_and_replacement`, `save_roundtrip_probe_pivot`, `save_roundtrip_after_end` y
-  `save_restore_rejects_invalid` (120 tests, 7.015 comprobaciones; 11 nuevos). `--roundtrip` del arnés ya
+  `save_roundtrip_mid_choice_and_replacement`, `save_roundtrip_probe_pivot`, `save_roundtrip_after_end`,
+  `save_roundtrip_m1l_substitute_and_protect`, `save_roundtrip_m1k_gimmicks` (Mega Garchomp, Z Psychic, Tera
+  Charizard, G-Max Wildfire + Dynamax + Max Guard, Groudon-Primal/Desolate Land + Tailwind) y
+  `save_restore_rejects_invalid` (156 tests, 10.117 comprobaciones; 13 nuevos). `--roundtrip` del arnés ya
   disponible. Esquema, inventario y decisiones en `docs/superpowers/plans/2026-12-22-m1n-serializacion.md`.
 - `game/tools/core_tests/.gitignore` ignora `bin/`; `game/tools/parity/.gitignore` ignora `.cache/`
   (la sonda instala `pokemon-showdown@0.11.11` ahí si no se le pasa `SD_CACHE`).
@@ -663,10 +840,15 @@ node game/tools/build_data/check_data.mjs
 - 19 tipos (tabla de daño ya convertida a multiplicadores), **1.416 especies** (sin CAP/Custom;
   `nfe: true` en las 489 que pueden evolucionar, para Mineral Evolución),
   **951 movimientos** (con `sideCondition` en las 15 trampas/pantallas, `weather` en los 6 movimientos de
-  clima, `terrain` en los 4 de terreno, `selfSwitch` en 9 y `breaksScreens` en Brick Break/Psychic Fangs/
-  Raging Bull; el motor modela las 4 trampas, las 3 pantallas, los 5 climas, los 4 terrenos y Chilly
-  Reception), **317 habilidades** (flags en `moves.json`: `contact` 277, `bullet` 26, `sound` 33, `punch` 24,
-  `bite` 10, `pulse` 7, `slicing` 26 y `powder` 8, cargados en `MoveData` para M1g2 y validados en `check_data`),
+  clima, `terrain` en los 4 de terreno, `selfSwitch` en 9, `breaksScreens` en Brick Break/Psychic Fangs/
+  Raging Bull, `stallingMove` en 11 —Protect, Detect, Baneful Bunker, King's Shield, Spiky Shield, Obstruct,
+  Burning Bulwark, Silk Trap, Endure, Max Guard y Mat Block—, `breaksProtect` en Feint/Phantom Force/
+  Shadow Force/Hyperspace Fury/Hole y `nonGhostTarget` en Curse; el motor modela las 4 trampas, las 3
+  pantallas, los 5 climas, los 4 terrenos, Chilly Reception y la familia Protect/Endure/Max Guard/Feint/Sustituto),
+  **317 habilidades** (flags en `moves.json`: `contact` 277, `bullet` 26, `sound` 33, `punch` 24,
+  `bite` 10, `pulse` 7, `slicing` 26 y `powder` 8, cargados en `MoveData` para M1g2 y validados en
+  `check_data`; `protect` y `bypasssub` se cargan además para M1l-a y `stallingMove`/`breaksProtect`/
+  `nonGhostTarget` se exportan y validan),
   **25 naturalezas**, **581 objetos** (`isBerry` 77, `isGem` 18, `boosts` 13 e `itemUser`), **1.416 learnsets** (set completo por herencia) y **1.416 learnLevels**
   (niveles de subida; 0 = evolución); `growthRate` y `baseExp` Gen 9 en todas las especies.
 - Nombres EN + ES en todo; `meta.json` lleva `esFallbacks`: 0 especies base sin ES, 47 formas

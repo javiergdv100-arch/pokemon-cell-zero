@@ -2,10 +2,12 @@
 
 - **Fecha:** 22/12/2026
 - **Estado:** implementado (motor + tests + `--roundtrip` del arnés)
-- **Rama / worktree:** `feat/m1n-serializacion` / `.worktrees/m1n-serializacion` (base `main` en `ae3ab33`)
+- **Rama / worktree:** `feat/m1n-serializacion` / `.worktrees/m1n-serializacion` (base `ae3ab33`; merge final con
+  `main` `3cf4c5a` = M1l-a + M1k + revisión L1 + fixes de objetos + M1l-b)
 - **Spec:** `docs/superpowers/specs/2026-12-22-m1n-exp-serializacion-paridad.md` (§3, adaptada al estado real de `main`)
 - **Ficheros:**
-  - `game/CellZero/Source/CellZeroCore/CcBattleSerialization.cpp` (nuevo: `Battle::Serialize/Restore`, `Collect*/Apply*`)
+  - `game/CellZero/Source/CellZeroCore/CcBattleSerialization.cpp` (nuevo: `Battle::Serialize/Restore`, `Collect*/Apply*`;
+    incluye los campos M1l-a y `turnMoveResult` 0..3)
   - `game/CellZero/Source/CellZeroCore/CcBattle.h/.cpp` (`RngState`, RNG serializable, API de `Battle`)
   - `game/CellZero/Source/CellZeroCore/CcJson.h/.cpp` (`JsonToString`)
   - `game/CellZero/Source/CellZeroCore/CcData.h/.cpp` (`meta.json` → `showdownVersion`/`dataHash`)
@@ -139,7 +141,7 @@ Con `ScriptedRng`: `"rng":{"kind":"scripted","overdraws":0,"values":[0,23,15]}`.
 | `active[2]` | `active` | sí | array de 2 índices en `0..team[s].size()-1` |
 | `chosen[2]` (`Choice{kind,index}`) | `chosen` | sí | `kind`: `none`/`move`/`switch`; `index`: `-1` / `0..3` / `0..tamaño-1` |
 | `pendingMove[2]` | `pendingMove` | sí | 2 bools |
-| `turnMoveResult[2]` | `turnMoveResult` | sí | 2 enteros en `{0,1,2}` |
+| `turnMoveResult[2]` | `turnMoveResult` | sí | 2 enteros en `0..3` (0 sin definir, 1 éxito, 2 fallo, 3 NOT_FAIL de M1l-a: bloqueado por escudo, no fallido) |
 | `actionSelfSwitch` | `actionSelfSwitch` | no (def. `false`) | flag interno del último `ResolveAction` |
 | `pivotPending/pivotSide/pivotRemaining` | `pivot: {pending, side, remaining:[[side,slot]...]}` | no (def. `false/-1/[]`) | pausa de Chilly Reception; coherencia §4 |
 | `sides[2]` | `sides` | sí | array de 2 objetos; ver abajo |
@@ -163,9 +165,9 @@ Con `ScriptedRng`: `"rng":{"kind":"scripted","overdraws":0,"values":[0,23,15]}`.
 
 ### 3.2 Inventario `BattlePokemon` (`CollectPokemonState` / `ApplyPokemonState`)
 
-Los 25 campos del esquema v1 original son **obligatorios**; los 11 campos añadidos después por M1g2/M1h3/M1h4
-(sobre el ejemplo de la spec) son **opcionales con valor por defecto** en la lectura para no romper v1, pero
-`CollectPokemonState` los emite siempre y, si están presentes, se validan con el mismo rigor:
+Los 25 campos del esquema v1 original son **obligatorios**; los 23 campos añadidos después (11 de
+M1g2/M1h3/M1h4 y 12 de M1l-a) son **opcionales con valor por defecto** en la lectura para no romper v1, pero
+`CollectPokemonState` los emite siempre y, si están presentes, se validan con el mismo rigor (48 campos en total):
 
 | Campo | Clave JSON | Obligatorio | Validación |
 |---|---|---|---|
@@ -205,6 +207,18 @@ Los 25 campos del esquema v1 original son **obligatorios**; los 11 campos añadi
 | `mirrorHerbReady` | `mirrorHerbReady` | no (def. false) | bool |
 | `metronomeLastMove` | `metronomeLastMove` | no (def. `""`) | `""` o existe en `data.moves` |
 | `metronomeCount` | `metronomeCount` | no (def. 0) | 0..100000000 |
+| `subHp` | `sub` | no (def. −1) | −1 (sin sustituto) o 0..`stats.hp` (al crearse = floor(maxPS/4), que puede ser 0 con maxPS < 4) |
+| `protectKind` | `protectKind` | no (def. `""`) | `""`, `protect`, `banefulbunker`, `kingsshield`, `spikyshield`, `obstruct`, `burningbulwark`, `silktrap` o `endure` |
+| `stallTurns` | `stallTurns` | no (def. 0) | 0..1000000 |
+| `stallCounter` | `stallCounter` | no (def. 0) | 0..1000000; si `stallTurns == 0` debe ser 0; si `stallTurns > 0` debe ser 3, 9, 27, 81, 243 o 729 |
+| `lastMoveId` | `lastMoveId` | no (def. `""`) | `""` o existe en `data.moves` |
+| `activeTurns` | `activeTurns` | no (def. 0) | 0..100000000 |
+| `leechSeed` | `leechSeed` | no (def. false) | bool (placeholder M1l-b; se conserva igual) |
+| `partialTrapTurns` | `partialTrapTurns` | no (def. 0) | 0..1000000 |
+| `partialTrapMove` | `partialTrapMove` | no (def. `""`) | `""` o existe en `data.moves` |
+| `partialTrapDivisor` | `partialTrapDivisor` | no (def. 8) | 6 u 8 |
+| `partialTrapSourceSide` | `partialTrapSourceSide` | no (def. −1) | −1..1 |
+| `partialTrapSourceTeam` | `partialTrapSourceTeam` | no (def. −1) | −1..5 |
 
 Notas de inventario:
 - `boosts[StatHp]` y `mirrorHerbBoosts[StatHp]` (índice 0) son estado muerto en el motor actual: se inicializan
@@ -213,6 +227,13 @@ Notas de inventario:
 - `events` no se serializa (es la salida del último `Step()`, se limpia en el siguiente).
 - `pendingMove`, `turnMoveResult` y `actionSelfSwitch` se guardan aunque entre `Step()`s suelen ser
   `false/0/false` (o `actionSelfSwitch=true` mientras hay pivote pendiente); así el snapshot es exhaustivo.
+  `turnMoveResult=3` (NOT_FAIL de M1l-a) solo aparece dentro de `Step()`, pero el validador lo acepta (0..3)
+  por si se restaura una instantánea construida a mano; `4+` se rechaza.
+- **M1l-a (integrado desde `main` `150e638`):** los 12 campos nuevos (`sub`, `protectKind`, `stallTurns`,
+  `stallCounter`, `lastMoveId`, `activeTurns` y los placeholders de M1l-b `leechSeed`/`partialTrap*`) se emiten
+  siempre y se leen como opcionales con los valores por defecto de `BattlePokemon` (compatibilidad con
+  instantáneas v1 anteriores a M1l-a). No hay campos nuevos en `Battle`/`SideConds` (M1l-a solo añade el getter
+  `SubstituteHp(side)`); `EventType::Volatile`/`Activate` no son estado de batalla y no se serializan.
 
 ---
 
@@ -236,7 +257,9 @@ Notas de inventario:
    - `winner == -1` → no puede haber solo un bando agotado (ambos vivos, o ambos agotados como empate).
 7. `active`: 2 índices en rango; `chosen`: 2 objetos `{kind,index}` con las reglas de §3.1 (no se exige que la
    elección sea tácticamente válida: puede haber una elección parcial antes de `Step`); `pendingMove` 2 bools;
-   `turnMoveResult` 2 enteros en {0,1,2}.
+   `turnMoveResult` 2 enteros en {0,1,2,3} (3 = NOT_FAIL de M1l-a). Campos M1l-a de cada Pokémon según §3.2
+   (rango de `sub`, `protectKind` conocido, coherencia `stallTurns`/`stallCounter`, ids de `lastMoveId`/
+   `partialTrapMove` si no están vacíos, `partialTrapDivisor` 6 u 8, lados/equipos de origen en rango).
 8. `sides`: 2 objetos; capas de trampas en rango; `order` con ids conocidos, sin duplicados y con capas > 0;
    `screens` (si existe) con turnos 0..8; campos ausentes opcionales toman su valor por defecto.
 9. `pivot` (si existe): `pending` bool, `side` entero: si `pending=false` → `side == -1` y `remaining` vacío;
@@ -282,11 +305,14 @@ Notas de inventario:
   todos los campos de los activos a valores no por defecto (cada boost distinto, `mirrorHerbBoosts`,
   `status`/`statusCounter`, `confusionTime`, `flinch`, `timesAttacked`, habilidad/objeto/`choiceLockSlot`,
   flags de turno, felicidad, flags de una vez por batalla, `focusEnergy`/`gemActive`/`micleBerry*`,
-  `mirrorHerbReady`, `metronome*`, PP gastados, PS parciales en el vivo y debilitado con `hp=0`). Restaurar
-  compara campo a campo con `SameBattlePokemon` y los getters (`TurnCount`, `Winner`, `ActiveIndex`,
-  `CurrentWeather/WeatherTurnsLeft`, `CurrentTerrain/TerrainTurnsLeft`, `SideLayers`,
-  `SideConditionTurnsLeft`), el orden de trampas en el JSON, `Serialize()` byte a byte y que `Step()` no hace
-  nada con la batalla terminada.
+  `mirrorHerbReady`, `metronome*`, PP gastados, PS parciales en el vivo y debilitado con `hp=0`; y los campos
+  M1l-a: `sub=17`/`protectKind="kingsshield"`/`stallTurns=2`/`stallCounter=9`/`lastMoveId`/`activeTurns=5`/
+  `leechSeed=true`/`partialTrap*` rellenos (`bind`, divisor 6, origen 1/0) en el vivo, y `sub=0`/
+  `protectKind="endure"`/`stallTurns=1`/`stallCounter=3`/`partialTrap*` (`wrap`, divisor 8) en el debilitado).
+  Restaurar compara campo a campo con `SameBattlePokemon` y los getters (`TurnCount`, `Winner`, `ActiveIndex`,
+  `SubstituteHp`, `CurrentWeather/WeatherTurnsLeft`, `CurrentTerrain/TerrainTurnsLeft`, `SideLayers`,
+  `SideConditionTurnsLeft`), el orden de trampas en el JSON, claves M1l-a (`sub`, `protectKind`,
+  `partialTrapMove`), `Serialize()` byte a byte y que `Step()` no hace nada con la batalla terminada.
 - `save_roundtrip_mid_choice_and_replacement`: (a) `ChooseMove(0,…)` sin elegir el lado 1 → snapshot →
   restaurar → elegir lado 1 → `Step()` idéntico en ambos (eventos y `Serialize`); (b) KO del activo del lado 1
   con banca viva (`NeedsReplacement(1)`) → snapshot → restaurar → `ChooseSwitch(1,1)` → `Step()` idéntico.
@@ -298,6 +324,12 @@ Notas de inventario:
 - `save_roundtrip_after_end`: 1v1 ganado por el bando 0 (`winner=0`) y por el bando 1 (`winner=1`);
   restaurar conserva ganador, equipos y `Serialize`; `Step()` (sin elección o con `ChooseMove`) no cambia
   nada y `Events()` sigue vacío.
+- `save_roundtrip_m1l_substitute_and_protect` (añadido al integrar M1l-a): flujo real de `probe.cjs`
+  (`m1l_sub_cost`/`m1l_sub_psychic`/`m1l_protect_stall_rng`): Snorlax crea sustituto (235→177, sub 58),
+  Psychic de Mew lo deja en 10 y Protect pone stall (contador 3, duración 1 tras residual); snapshot con
+  `subHp=10`, `lastMoveId`, `activeTurns=3`, `stall*`; restaurar en `ScriptedRng({})` y continuar con un
+  Protect consecutivo (`Random(3)` raw 0 → contador 9) en original y restaurado: mismos eventos, campos,
+  `Serialize` y RNG (`Empty()`).
 - `save_restore_rejects_invalid`: más de 150 mutaciones corruptas con `RestoreThrows` (subcadena esperada en
   el mensaje) y comprobación de que el RNG externo queda intacto tras cada fallo: JSON inválido/raíz no
   objeto, `format`, `version` (2, 0, 1.5, cadena, ausente), `engine` (`showdown` ausente/distinto/no string,
@@ -305,12 +337,17 @@ Notas de inventario:
   canónicos, rangos, coherencia), lados (longitud, capas, `order` desconocido/duplicado/sin capas, pantallas),
   equipos (tamaño 0/7, campos de Pokémon: especie/nivel/naturaleza/movimientos/IV/EV/stats/PS/fainted/PP/
   estado/contador/etapas/confusión/flinch/`timesAttacked`/habilidad/objeto/`choiceLockSlot`/flags/felicidad),
-  campos M1g2/M1h3/M1h4 inválidos, `active`, `chosen`, `pendingMove`, `turnMoveResult`, `pivot`,
+  campos M1g2/M1h3/M1h4 inválidos, campos M1l-a inválidos (`sub` −2/>stats.hp/1.5/cadena, `protectKind`
+  desconocido/no cadena, `stallTurns`/`stallCounter` negativos o incoherentes/contador 5, `lastMoveId` y
+  `partialTrapMove` desconocidos/no cadena, `activeTurns`, `leechSeed`, `partialTrapTurns`,
+  `partialTrapDivisor` 5/7/1.5, `partialTrapSourceSide`/`Team` fuera de rango), `active`, `chosen`,
+  `pendingMove`, `turnMoveResult` (4 y 0.5 rechazados; 3 NOT_FAIL aceptado y round-trip), `pivot`,
   `actionSelfSwitch`, `rng` (`kind`, `state` inválido/cero/hex/no string, `scripted` values/overdraws),
   tipo de RNG cruzado (`prng`↔`scripted`) y RNG opaco; además campos desconocidos ignorados y campos
-  opcionales ausentes (compatibilidad v1) con sus valores por defecto.
+  opcionales ausentes (compatibilidad v1, incluidos los 12 de M1l-a) con sus valores por defecto.
 
-Resultado: **120 tests, 7.015 comprobaciones, 0 fallos** (`build.ps1`, 0 avisos de compilación en los tests).
+Resultado tras integrar `main` `3cf4c5a` (M1l-a + M1k + revisión L1 + fixes de objetos + M1l-b): **156 tests,
+10.117 comprobaciones, 0 fallos** (`build.ps1`; 143 de `main` + 13 de serialización).
 
 ---
 
@@ -331,20 +368,19 @@ Resultado: **120 tests, 7.015 comprobaciones, 0 fallos** (`build.ps1`, 0 avisos 
 - `build_runner.ps1` compila también `CcBattleSerialization.cpp`.
 - `check_data.mjs` y `probe.cjs` no cambian (se ejecutan al final para verificar que siguen OK).
 
-### 6.1 Verificación ejecutada
+### 6.1 Verificación ejecutada (tras integrar `main` `3cf4c5a` = M1l-a + M1k + revisión L1 + fixes + M1l-b)
 
-- `build.ps1`: 120 tests, 7.015 comprobaciones, 0 fallos.
+- `build.ps1`: **156 tests, 10.117 comprobaciones, 0 fallos** (143 de `main` + 13 de serialización; único aviso
+  C4505 de `CountEventsM1k`, heredado de `main`).
 - `build_runner.ps1`: OK.
-- `node game\tools\parity\random_battles.cjs --roundtrip` (con `SD_CACHE`):
-  - perfiles P0, P1, P2 y P3 con `--case 20261222`: 1/1 pass en cada uno; `roundtrip: ok` (5, 13, 5 y
-    61 comprobaciones Serialize/Restore respectivamente; P3 recorre 30 pasos y 90 tiradas).
+- `node game\tools\build_data\check_data.mjs`: OK.
+- `SD_CACHE=... node game\tools\parity\probe.cjs`: exit 0, **786 escenarios** (50 `m1k_*`, 29 `m1l_*`, 62 `m1lb_*`).
+- `node game\tools\parity\random_battles.cjs` (con `SD_CACHE`):
+  - P0 `--cases 10 --seed 20261222` (sin roundtrip): **10/10 pass**, 42 pasos, 216 tiradas.
+  - P0, P1 y P3 `--case 20261222 --roundtrip`: 1/1 pass cada uno; `roundtrip: ok` (5, 13 y 61 comprobaciones;
+    P3 30 pasos y 90 tiradas).
   - P3 `--cases 8 --seed 20261222 --roundtrip`: 8/8 pass, 222 pasos, 772 tiradas, **452** comprobaciones
     roundtrip OK.
-  - P2 `--cases 8 --seed 20261222 --roundtrip`: 7/8 pass, 291 comprobaciones roundtrip OK; el único fallo es
-    una divergencia de reglas preexistente con Showdown (`state_mismatch` en la seed 20261229, `team[1][1].hp`),
-    no de serialización (`roundtrip: ok`, sin fallos `roundtrip_*`).
-- `node game\tools\build_data\check_data.mjs`: OK.
-- `SD_CACHE=... node game\tools\parity\probe.cjs`: exit 0.
 
 ---
 
@@ -355,8 +391,12 @@ Resultado: **120 tests, 7.015 comprobaciones, 0 fallos** (`build.ps1`, 0 avisos 
   en `CollectBattleState` y `ApplyBattleState` (más `SideConds`). Un campo nuevo debe leerse como **opcional
   con valor por defecto** en `Apply*` para no romper instantáneas v1 anteriores; cambiar el formato/semántica
   de un campo existente o añadir uno obligatorio exige subir `kSaveVersion` y añadir migrador.
-- **Campos de otras ramas en vuelo:** M1l (`subHp` de Sustituto), M1k (Mega/Tera/Dinamax…), M1g3 (habilidades
-  L2) y M1m (dobles) deberán añadir sus campos nuevos como opcionales en `Apply*`/emisión en `Collect*`.
+- **M1l-a integrado (merge de `main` `150e638`):** los 12 campos nuevos de `BattlePokemon` ya están en el
+  inventario como opcionales; cuando M1l-b empiece a escribir `leechSeed`/`partialTrap*`/`lastMoveId`/
+  `activeTurns` no hará falta tocar la serialización (solo revisar si añade campos nuevos). `ClearSwitchVolatiles`
+  los limpia al salir/entrar y `ClearSwitchVolatiles` de `InitBattlePokemon` los inicializa a sus defaults.
+- **Campos de otras ramas en vuelo:** M1g3 (habilidades L2), M1m (dobles) y cualquier slice futura deberán
+  añadir sus campos nuevos como opcionales en `Apply*`/emisión en `Collect*` (M1k y M1l-b ya están cubiertos en §8).
 - **`winner` y KO mutuo:** la spec pedía "si winner == s, team[s] tiene algún vivo". El motor real puede
   declarar ganador en el primer KO y luego debilitar al ganador por Vidafera/retroceso (p. ej. 1v1 con Mew a
   ≤17 PS que debilita con Tackle y cae por Vidafera: `winner=0` con ambos equipos agotados). La validación
@@ -371,3 +411,45 @@ Resultado: **120 tests, 7.015 comprobaciones, 0 fallos** (`build.ps1`, 0 avisos 
 - **Riesgos:** olvidar un campo nuevo en `Collect*/Apply*` (mitigado con el test `preserves_all_fields` +
   `--roundtrip`); cambios de datos entre guardar y cargar (mitigado por `showdownVersion` y `dataHash` cuando
   exista); los `events` del último paso no se restauran (asumido).
+
+---
+
+## 8. Integración de `main` (M1l-a, M1k, revisión L1, fixes de objetos y M1l-b)
+
+Tras el primer merge (`150e638`, M1l-a) la rama ha integrado `main` en dos merges más (`941d8f6` = M1k +
+revisión L1 + docs; `3cf4c5a` = M1l-b + fix de objetos `b9b5e38`). Inventario ampliado (todo opcional al leer,
+con default que reproduce un Pokémon normal sin gimmick/volátil; se emite siempre):
+
+- **`BattlePokemon` M1l-b (11 campos):** `cursed` (false), `tauntTurns` (0, 0..4), `encoreMoveId` (`""` o
+  movimiento existente; coherencia: requerido si `encoreTurns>0` y debe estar vacío si `encoreTurns==0`),
+  `encoreTurns` (0, 0..4), `disableMoveId` (igual con `disableTurns`), `disableTurns` (0, 0..5), `torment`,
+  `imprison`, `destinyBond` (false), `perishTurns` (0, 0..4), `yawnTurns` (0, 0..2).
+- **`BattlePokemon` M1k (19 campos):** `baseSpeciesId` (default `speciesId`; si no, especie existente),
+  `megaFormId` (`""` o especie existente), `teraType` (default primer tipo de `baseSpeciesId`; si está, tipo Tera
+  válido de los 19), `teraTypeActive` (`""` o tipo Tera válido; coherencia con `terastallized`: true ⇔ no vacío),
+  `terastallized`, `megad`, `primal`, `gigantamaxFactor`, `dynamaxed` (false), `dynamaxTurns` (0, 0..3; 0 si no
+  `dynamaxed`), `dynamaxLevel` (10, 0..10), `baseMaxHp` (default `stats.hp`; 1..`stats.hp`; si no `dynamaxed`
+  debe coincidir con `stats.hp`), `stellarBoosted` (array de 19 bools, default false), `gmaxChiStrikeLayers`
+  (0, 0..3), `followMe`, `tailwind`, `lastMoveBaseId` (`""` o movimiento existente), `lastMoveWasZ`,
+  `lastMoveWasMax` (false).
+- **`Battle`/`SideConds`/`Choice` M1k:** `chosen[i]` añade `mega/zmove/tera/dynamax` (false) y `teraType`
+  (`""` o tipo Tera válido); `pendingGimmick[2]` (`{mega,zmove,tera,dynamax,teraType}`, default sin gimmick);
+  `megaUsed`/`dynamaxUsed`/`teraUsed`/`zMoveUsed` (arrays de 2 bools, false); `extremeWeatherSource` (−1; 0/1
+  si el clima es extremo, −1 si no); `weather` admite `desolateland`/`primordialsea`/`deltastream` (persistentes:
+  `weatherTurns == 0`); `pivot.remaining[i]` pasa a objeto `{side,index,activeMove}` con el `ActiveMove` completo
+  (se serializa también su `MoveData` completo — 66 campos, incluidos `failEncore` de M1l-b, `secondary` y
+  `secondaries[]` — porque puede ser una copia modificada Z/Max/Tera/Sheer Force); se sigue aceptando el formato
+  v1 anterior `[side,slot]` reconstruyendo un `ActiveMove` normal desde `CcData`. `sides[i]` añade
+  `gmaxwildfire`/`gmaxvinelash`/`gmaxcannonade`/`gmaxvolcalith` (0, 0..4), `gmaxsteelsurge` (false; admitido en
+  `order` con capas 1), `healreplacement` (false) y `tailwindTurns` (0, 0..4). `protectKind` admite `maxguard`.
+- **`events` M1l-b/M1k:** `Volatile`, `Activate`, `FormeChange`, `Mega`, `UltraBurst`, `Primal`, `Terastallize`,
+  `ZPower`, `DynamaxStart/End`, `ZBroken`, `ClearNegativeBoost`, `HealReplacement`, `ClearAllBoosts`, `MaxMove`
+  son salida del último `Step()` y no se serializan.
+- **Tests:** `save_roundtrip_preserves_all_fields` cubre los 78 campos (incluidos los 19 M1k: Tera activo,
+  Dynamax con PS efectivos 284/base 154, `stellarBoosted`, `gmaxChiStrikeLayers`, `followMe`, `tailwind`,
+  `lastMoveBase*` y los 11 M1l-b); nuevo `save_roundtrip_m1k_gimmicks` con flujos reales (Mega Garchomp, Z
+  Shattered Psyche, Tera Fuego de Charizard, G-Max Wildfire + Dynamax + Max Guard, Groudon-Primal con Desolate
+  Land + Tailwind) y continuación tras restaurar; `save_restore_rejects_invalid` añade corrupción M1k/M1l-b
+  (incluido `activeMove` inválido, `pivot` formato viejo, climas extremos, `pendingGimmick`, cupos, `sides`
+  G-Max) y comprueba los defaults al omitir todos los campos opcionales. `save_roundtrip_m1l_substitute_and_protect`
+  ajusta `activeTurns` al criterio de M1l-b (iniciales = 1 + turnos).

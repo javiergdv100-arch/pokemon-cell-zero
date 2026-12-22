@@ -156,4 +156,3 @@ Syrup con flags persistentes por batalla. `Skill Link` se resuelve antes del nº
   atacante/defensor y objeto mantiene el orden existente (defensor → atacante → objeto → pantallas), que
   coincide con Showdown en lo probado porque las sondas L1 evitan combo de dos modificadores no exactos;
   los shuffles de Showdown por empates de handlers no se replican.
-
