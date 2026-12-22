@@ -74,7 +74,10 @@ struct MoveData {
     bool bite = false;                 // flags.bite (Strong Jaw)
     bool pulse = false;                // flags.pulse (Mega Launcher)
     bool slicing = false;              // flags.slicing (Sharpness)
-    bool powder = false;               // flags.powder (inmunidad natural de tipo Planta, Safety Goggles)
+    bool powder = false;               // flags.powder (inmunidad natural de tipo Planta, Overcoat, Safety Goggles)
+    bool wind = false;                 // flags.wind (Wind Rider)
+    bool heal = false;                 // flags.heal (Triage)
+    bool sheerForceActive = false;     // transitorio: Sheer Force elimino secondaries/self del movimiento actual
     SecondaryData secondary;           // bloque secondary (respaldo; Showdown usa secondaries[])
     std::vector<SecondaryData> secondaries; // secondaries[] (Fire Fang, Triple Arrows...): una tirada Random(100) por entrada
     std::string shortDescEn;

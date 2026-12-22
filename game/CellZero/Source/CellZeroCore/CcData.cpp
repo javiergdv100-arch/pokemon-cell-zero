@@ -209,6 +209,8 @@ CcData LoadCcData(const std::string& dataDir) {
             m.pulse = flag("pulse");
             m.slicing = flag("slicing");
             m.powder = flag("powder");
+            m.wind = flag("wind");
+            m.heal = flag("heal");
         }
         auto parseSecondary = [](const Json& sec, SecondaryData& out) {
             out.chance = OptInt(sec, "chance", 100); // sin chance en los datos = siempre (Showdown)

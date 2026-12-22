@@ -3488,6 +3488,581 @@ const SCENARIOS = {
       { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
       { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
     ]],
+
+  // ================= M1g3: habilidades L2 =================
+  m1g3_analytic_slow: [{ p1: [{"species":"Snorlax","level":50,"ability":"Analytic","moves":["tackle"]}], p2: [{"species":"Mew","level":50,"ability":"Run Away","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  m1g3_analytic_base: [{ p1: [{"species":"Snorlax","level":50,"ability":"Run Away","moves":["tackle"]}], p2: [{"species":"Mew","level":50,"ability":"Run Away","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  m1g3_analytic_fast: [{ p1: [{"species":"Mew","level":50,"ability":"Analytic","moves":["tackle"]}], p2: [{"species":"Snorlax","level":50,"ability":"Run Away","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  m1g3_darkaura_pulse: [{ p1: [{"species":"Mew","level":50,"ability":"Dark Aura","moves":["darkpulse"]}], p2: [{"species":"Snorlax","level":50,"ability":"Run Away","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [99, 23, 15, 99] },
+  ]],
+  m1g3_darkaura_base: [{ p1: [{"species":"Mew","level":50,"ability":"Run Away","moves":["darkpulse"]}], p2: [{"species":"Snorlax","level":50,"ability":"Run Away","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [99, 23, 15, 99] },
+  ]],
+  m1g3_aurabreak_dark: [{ p1: [{"species":"Mew","level":50,"ability":"Dark Aura","moves":["darkpulse"]}], p2: [{"species":"Snorlax","level":50,"ability":"Aura Break","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [99, 23, 15, 99] },
+  ]],
+  m1g3_fairyaura_moonblast: [{ p1: [{"species":"Mew","level":50,"ability":"Fairy Aura","moves":["moonblast"]}], p2: [{"species":"Snorlax","level":50,"ability":"Run Away","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [99, 23, 15, 99] },
+  ]],
+  m1g3_tablets: [{ p1: [{"species":"Snorlax","level":50,"ability":"Run Away","moves":["tackle"]}], p2: [{"species":"Snorlax","level":50,"ability":"Tablets of Ruin","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0, 0, 0, 0, 0, 23, 15, 0, 0, 0, 0, 0, 0, 0] },
+  ]],
+  m1g3_tablets_base: [{ p1: [{"species":"Snorlax","level":50,"ability":"Run Away","moves":["tackle"]}], p2: [{"species":"Snorlax","level":50,"ability":"Run Away","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0, 0, 0, 0, 0, 23, 15, 0, 0, 0, 0, 0, 0, 0] },
+  ]],
+  m1g3_tablets_both: [{ p1: [{"species":"Snorlax","level":50,"ability":"Tablets of Ruin","moves":["tackle"]}], p2: [{"species":"Snorlax","level":50,"ability":"Tablets of Ruin","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0, 0, 0, 0, 0, 23, 0, 15, 0, 0, 0, 0, 0, 0, 0] },
+  ]],
+  m1g3_sword: [{ p1: [{"species":"Snorlax","level":50,"ability":"Sword of Ruin","moves":["tackle"]}], p2: [{"species":"Snorlax","level":50,"ability":"Run Away","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0, 0, 0, 0, 0, 23, 15, 0, 0, 0, 0, 0, 0, 0] },
+  ]],
+  m1g3_beads: [{ p1: [{"species":"Mew","level":50,"ability":"Beads of Ruin","moves":["psychic"]}], p2: [{"species":"Snorlax","level":50,"ability":"Run Away","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [99, 23, 15, 99] },
+  ]],
+  m1g3_beads_base: [{ p1: [{"species":"Mew","level":50,"ability":"Run Away","moves":["psychic"]}], p2: [{"species":"Snorlax","level":50,"ability":"Run Away","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [99, 23, 15, 99] },
+  ]],
+  m1g3_vessel: [{ p1: [{"species":"Mew","level":50,"ability":"Run Away","moves":["psychic"]}], p2: [{"species":"Snorlax","level":50,"ability":"Vessel of Ruin","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [99, 23, 15, 99] },
+  ]],
+  m1g3_heavymetal_lowkick: [{ p1: [{"species":"Mew","level":50,"ability":"Run Away","moves":["lowkick"]}], p2: [{"species":"Charizard","level":50,"ability":"Heavy Metal","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0, 0, 0, 0, 0, 23, 15, 0, 0, 0, 0, 0, 0, 0] },
+  ]],
+  m1g3_heavymetal_base: [{ p1: [{"species":"Mew","level":50,"ability":"Run Away","moves":["lowkick"]}], p2: [{"species":"Charizard","level":50,"ability":"Run Away","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0, 0, 0, 0, 0, 23, 15, 0, 0, 0, 0, 0, 0, 0] },
+  ]],
+  m1g3_lightmetal_lowkick: [{ p1: [{"species":"Mew","level":50,"ability":"Run Away","moves":["lowkick"]}], p2: [{"species":"Gyarados","level":50,"ability":"Light Metal","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  m1g3_lightmetal_base: [{ p1: [{"species":"Mew","level":50,"ability":"Run Away","moves":["lowkick"]}], p2: [{"species":"Gyarados","level":50,"ability":"Run Away","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  m1g3_longreach_helmet: [{ p1: [{"species":"Mew","level":50,"ability":"Long Reach","moves":["tackle"]}], p2: [{"species":"Snorlax","level":50,"ability":"Run Away","item":"Rocky Helmet","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  m1g3_longreach_base: [{ p1: [{"species":"Mew","level":50,"ability":"Run Away","moves":["tackle"]}], p2: [{"species":"Snorlax","level":50,"ability":"Run Away","item":"Rocky Helmet","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  m1g3_orichalcum_tackle: [{ p1: [{"species":"Snorlax","level":50,"ability":"Orichalcum Pulse","moves":["tackle"]}], p2: [{"species":"Snorlax","level":50,"ability":"Run Away","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0, 0, 0, 0, 0, 23, 15, 0, 0, 0, 0, 0, 0, 0, 0, 0] },
+  ]],
+  m1g3_punkrock_att: [{ p1: [{"species":"Mew","level":50,"ability":"Punk Rock","moves":["hypervoice"]}], p2: [{"species":"Snorlax","level":50,"ability":"Run Away","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  m1g3_punkrock_def: [{ p1: [{"species":"Mew","level":50,"ability":"Run Away","moves":["hypervoice"]}], p2: [{"species":"Snorlax","level":50,"ability":"Punk Rock","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  m1g3_punkrock_both: [{ p1: [{"species":"Mew","level":50,"ability":"Punk Rock","moves":["hypervoice"]}], p2: [{"species":"Snorlax","level":50,"ability":"Punk Rock","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  m1g3_punkrock_base: [{ p1: [{"species":"Mew","level":50,"ability":"Run Away","moves":["hypervoice"]}], p2: [{"species":"Snorlax","level":50,"ability":"Run Away","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  m1g3_reckless_doubleedge: [{ p1: [{"species":"Snorlax","level":50,"ability":"Reckless","moves":["doubleedge"]}], p2: [{"species":"Snorlax","level":50,"ability":"Run Away","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0, 0, 0, 0, 0, 23, 15, 0, 0, 0, 0, 0, 0, 0] },
+  ]],
+  m1g3_reckless_doubleedge_base: [{ p1: [{"species":"Snorlax","level":50,"ability":"Run Away","moves":["doubleedge"]}], p2: [{"species":"Snorlax","level":50,"ability":"Run Away","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0, 0, 0, 0, 0, 23, 15, 0, 0, 0, 0, 0, 0, 0] },
+  ]],
+  m1g3_reckless_hjk: [{ p1: [{"species":"Mew","level":50,"ability":"Reckless","moves":["highjumpkick"]}], p2: [{"species":"Snorlax","level":50,"ability":"Run Away","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  m1g3_reckless_hjk_base: [{ p1: [{"species":"Mew","level":50,"ability":"Run Away","moves":["highjumpkick"]}], p2: [{"species":"Snorlax","level":50,"ability":"Run Away","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  m1g3_serenegrace_59: [{ p1: [{"species":"Snorlax","level":50,"ability":"Serene Grace","moves":["bodyslam"]}], p2: [{"species":"Snorlax","level":50,"ability":"Run Away","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0, 0, 0, 0, 59, 23, 15, 59, 0, 0, 0, 3] },
+  ]],
+  m1g3_serenegrace_60: [{ p1: [{"species":"Snorlax","level":50,"ability":"Serene Grace","moves":["bodyslam"]}], p2: [{"species":"Snorlax","level":50,"ability":"Run Away","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0, 0, 0, 0, 60, 23, 15, 60, 0, 0, 0, 0, 0, 0, 0] },
+  ]],
+  m1g3_sheerforce_lo: [{ p1: [{"species":"Snorlax","level":50,"ability":"Sheer Force","item":"Life Orb","moves":["bodyslam"]}], p2: [{"species":"Snorlax","level":50,"ability":"Run Away","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0, 0, 0, 0, 0, 23, 15, 0, 0, 0, 0, 0, 0, 0] },
+  ]],
+  m1g3_sheerforce_lo_base: [{ p1: [{"species":"Snorlax","level":50,"ability":"Run Away","item":"Life Orb","moves":["bodyslam"]}], p2: [{"species":"Snorlax","level":50,"ability":"Run Away","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0, 0, 0, 0, 0, 23, 15, 0, 0, 0, 0, 3] },
+  ]],
+  m1g3_stench_9: [{ p1: [{"species":"Mew","level":50,"ability":"Stench","moves":["tackle"]}], p2: [{"species":"Snorlax","level":50,"ability":"Run Away","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [9, 23, 15, 9] },
+  ]],
+  m1g3_stench_10: [{ p1: [{"species":"Mew","level":50,"ability":"Stench","moves":["tackle"]}], p2: [{"species":"Snorlax","level":50,"ability":"Run Away","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [10, 23, 15, 10] },
+  ]],
+  m1g3_stakeout_switch: [{ p1: [{"species":"Snorlax","level":50,"ability":"Stakeout","moves":["tackle","splash"]}], p2: [{"species":"Mew","level":50,"ability":"Run Away","moves":["splash"]},{"species":"Snorlax","level":50,"ability":"Run Away","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "switch 2"]], queue: [0, 0, 0, 0, 23, 15, 0, 0, 0, 0] },
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0, 0, 0, 0, 0, 23, 15, 0, 0, 0, 0, 0, 0, 0] },
+  ]],
+  m1g3_supremeoverlord: [{ p1: [{"species":"Magikarp","level":1,"ability":"Run Away","moves":["splash"]},{"species":"Snorlax","level":50,"ability":"Supreme Overlord","moves":["tackle","splash"]}], p2: [{"species":"Mew","level":50,"ability":"Run Away","moves":["tackle","splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0, 23, 15] },
+    { choices: [["p1", "switch 2"],["p2", "move 2"]], queue: [] },
+    { choices: [["p1", "move 1"],["p2", "move 2"]], queue: [0, 23, 15] },
+  ]],
+  m1g3_static_2: [{ p1: [{"species":"Mew","level":50,"ability":"Run Away","moves":["tackle"]}], p2: [{"species":"Snorlax","level":50,"ability":"Static","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0, 23, 15, 2] },
+  ]],
+  m1g3_static_3: [{ p1: [{"species":"Mew","level":50,"ability":"Run Away","moves":["tackle"]}], p2: [{"species":"Snorlax","level":50,"ability":"Static","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0, 23, 15, 3] },
+  ]],
+  m1g3_effectspore_10: [{ p1: [{"species":"Mew","level":50,"ability":"Run Away","moves":["tackle"]}], p2: [{"species":"Snorlax","level":50,"ability":"Effect Spore","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [10, 23, 15, 10, 0] },
+  ]],
+  m1g3_effectspore_11: [{ p1: [{"species":"Mew","level":50,"ability":"Run Away","moves":["tackle"]}], p2: [{"species":"Snorlax","level":50,"ability":"Effect Spore","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [11, 23, 15, 11] },
+  ]],
+  m1g3_effectspore_20: [{ p1: [{"species":"Mew","level":50,"ability":"Run Away","moves":["tackle"]}], p2: [{"species":"Snorlax","level":50,"ability":"Effect Spore","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [20, 23, 15, 20] },
+  ]],
+  m1g3_effectspore_21: [{ p1: [{"species":"Mew","level":50,"ability":"Run Away","moves":["tackle"]}], p2: [{"species":"Snorlax","level":50,"ability":"Effect Spore","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [21, 23, 15, 21] },
+  ]],
+  m1g3_effectspore_29: [{ p1: [{"species":"Mew","level":50,"ability":"Run Away","moves":["tackle"]}], p2: [{"species":"Snorlax","level":50,"ability":"Effect Spore","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [29, 23, 15, 29] },
+  ]],
+  m1g3_effectspore_30: [{ p1: [{"species":"Mew","level":50,"ability":"Run Away","moves":["tackle"]}], p2: [{"species":"Snorlax","level":50,"ability":"Effect Spore","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [30, 23, 15, 30] },
+  ]],
+  m1g3_effectspore_grass: [{ p1: [{"species":"Bulbasaur","level":50,"ability":"Run Away","moves":["tackle"]}], p2: [{"species":"Snorlax","level":50,"ability":"Effect Spore","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  m1g3_shielddust: [{ p1: [{"species":"Snorlax","level":50,"ability":"Run Away","moves":["bodyslam"]}], p2: [{"species":"Mew","level":50,"ability":"Shield Dust","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  m1g3_shielddust_base: [{ p1: [{"species":"Snorlax","level":50,"ability":"Run Away","moves":["bodyslam"]}], p2: [{"species":"Mew","level":50,"ability":"Run Away","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0, 23, 15, 0] },
+  ]],
+  m1g3_roughskin_helmet: [{ p1: [{"species":"Mew","level":50,"ability":"Run Away","moves":["tackle"]}], p2: [{"species":"Snorlax","level":50,"ability":"Rough Skin","item":"Rocky Helmet","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  m1g3_aftermath_ko: [{ p1: [{"species":"Snorlax","level":50,"ability":"Run Away","moves":["tackle"]}], p2: [{"species":"Snorlax","level":1,"ability":"Aftermath","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  m1g3_aftermath_nocontact: [{ p1: [{"species":"Snorlax","level":50,"ability":"Run Away","moves":["earthquake"]}], p2: [{"species":"Snorlax","level":1,"ability":"Aftermath","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  m1g3_gooey_ko: [{ p1: [{"species":"Mew","level":50,"ability":"Run Away","moves":["tackle"]}], p2: [{"species":"Snorlax","level":1,"ability":"Gooey","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  m1g3_stamina_alive: [{ p1: [{"species":"Mew","level":50,"ability":"Run Away","moves":["tackle"]}], p2: [{"species":"Snorlax","level":50,"ability":"Stamina","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  m1g3_stamina_ko: [{ p1: [{"species":"Mew","level":50,"ability":"Run Away","moves":["tackle"]}], p2: [{"species":"Snorlax","level":1,"ability":"Stamina","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  m1g3_synchronize_flamebody: [{ p1: [{"species":"Snorlax","level":50,"ability":"Synchronize","moves":["tackle"]}], p2: [{"species":"Snorlax","level":50,"ability":"Flame Body","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0, 0, 0, 0, 0, 23, 15, 0, 0, 0, 0, 0, 0, 0, 0, 0] },
+  ]],
+  m1g3_toxicdebris: [{ p1: [{"species":"Mew","level":50,"ability":"Run Away","moves":["tackle"]}], p2: [{"species":"Snorlax","level":50,"ability":"Toxic Debris","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0, 23, 15] },
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0, 23, 15] },
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  m1g3_sandspit: [{ p1: [{"species":"Mew","level":50,"ability":"Run Away","moves":["tackle"]}], p2: [{"species":"Snorlax","level":50,"ability":"Sand Spit","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  m1g3_corrosion_toxic: [{ p1: [{"species":"Snorlax","level":50,"ability":"Corrosion","moves":["toxic"]}], p2: [{"species":"Aron","level":50,"ability":"Run Away","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] },
+  ]],
+  m1g3_corrosion_base: [{ p1: [{"species":"Snorlax","level":50,"ability":"Run Away","moves":["toxic"]}], p2: [{"species":"Aron","level":50,"ability":"Run Away","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0] },
+  ]],
+  m1g3_poisonheal: [{ p1: [{"species":"Mew","level":50,"ability":"Run Away","moves":["tackle","toxic","splash"]}], p2: [{"species":"Snorlax","level":50,"ability":"Poison Heal","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0, 23, 15] },
+    { choices: [["p1", "move 2"],["p2", "move 1"]], queue: [0] },
+    { choices: [["p1", "move 3"],["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 3"],["p2", "move 1"]], queue: [] },
+  ]],
+  m1g3_earlybird_runaway: [{ p1: [{"species":"Mew","level":50,"ability":"Run Away","moves":["splash"]}], p2: [{"species":"Snorlax","level":50,"ability":"Run Away","moves":["spore","splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0, 0] },
+    { choices: [["p1", "move 1"],["p2", "move 2"]], queue: [] },
+  ]],
+  m1g3_earlybird: [{ p1: [{"species":"Mew","level":50,"ability":"Early Bird","moves":["splash"]}], p2: [{"species":"Snorlax","level":50,"ability":"Run Away","moves":["spore","splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0, 0] },
+    { choices: [["p1", "move 1"],["p2", "move 2"]], queue: [] },
+  ]],
+  m1g3_quickfeet_runaway: [{ p1: [{"species":"Mew","level":50,"ability":"Run Away","moves":["tackle","splash"]}], p2: [{"species":"Blastoise","level":50,"ability":"Run Away","moves":["thunderwave","tackle"]}] }, [
+    { choices: [["p1", "move 2"],["p2", "move 1"]], queue: [0] },
+    { choices: [["p1", "move 1"],["p2", "move 2"]], queue: [0, 23, 15, 3, 0, 23, 15] },
+  ]],
+  m1g3_quickfeet: [{ p1: [{"species":"Mew","level":50,"ability":"Quick Feet","moves":["tackle","splash"]}], p2: [{"species":"Blastoise","level":50,"ability":"Run Away","moves":["thunderwave","tackle"]}] }, [
+    { choices: [["p1", "move 2"],["p2", "move 1"]], queue: [0] },
+    { choices: [["p1", "move 1"],["p2", "move 2"]], queue: [3, 0, 23, 15, 0, 23, 15] },
+  ]],
+  m1g3_slowstart: [{ p1: [{"species":"Mew","level":50,"ability":"Slow Start","moves":["tackle","splash"]}], p2: [{"species":"Snorlax","level":50,"ability":"Run Away","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0, 23, 15] },
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0, 23, 15] },
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0, 23, 15] },
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0, 23, 15] },
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0, 23, 15] },
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0, 23, 15] },
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  m1g3_truant: [{ p1: [{"species":"Mew","level":50,"ability":"Truant","moves":["splash"]}], p2: [{"species":"Snorlax","level":50,"ability":"Run Away","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [] },
+  ]],
+  m1g3_liquidooze: [{ p1: [{"species":"Mew","level":50,"ability":"Run Away","moves":["gigadrain"]}], p2: [{"species":"Snorlax","level":50,"ability":"Liquid Ooze","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  m1g3_liquidooze_base: [{ p1: [{"species":"Mew","level":50,"ability":"Run Away","moves":["gigadrain"]}], p2: [{"species":"Snorlax","level":50,"ability":"Run Away","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  m1g3_leafguard_sun: [{ p1: [{"species":"Snorlax","level":50,"ability":"Leaf Guard","moves":["splash"]}], p2: [{"species":"Ninetales","level":50,"ability":"Drought","moves":["willowisp"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0] },
+  ]],
+  m1g3_leafguard_nosun: [{ p1: [{"species":"Snorlax","level":50,"ability":"Leaf Guard","moves":["splash"]}], p2: [{"species":"Ninetales","level":50,"ability":"Run Away","moves":["willowisp"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0] },
+  ]],
+  m1g3_innerfocus_fakeout: [{ p1: [{"species":"Snorlax","level":50,"ability":"Inner Focus","moves":["tackle"]}], p2: [{"species":"Mew","level":50,"ability":"Run Away","moves":["fakeout"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0, 23, 15, 0, 0, 23, 15] },
+  ]],
+  m1g3_innerfocus_fakeout_base: [{ p1: [{"species":"Snorlax","level":50,"ability":"Run Away","moves":["tackle"]}], p2: [{"species":"Mew","level":50,"ability":"Run Away","moves":["fakeout"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0, 23, 15, 0] },
+  ]],
+  m1g3_sturdy_survive: [{ p1: [{"species":"Mew","level":50,"ability":"Run Away","moves":["tackle"]}], p2: [{"species":"Snorlax","level":1,"ability":"Sturdy","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  m1g3_unnerve_sitrus: [{ p1: [{"species":"Snorlax","level":50,"ability":"Run Away","item":"Sitrus Berry","moves":["splash"]}], p2: [{"species":"Mew","level":50,"ability":"Unnerve","item":"Choice Band","moves":["tackle"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0, 23, 15] },
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0, 23, 15] },
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0, 23, 15] },
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  m1g3_unnerve_sitrus_base: [{ p1: [{"species":"Snorlax","level":50,"ability":"Run Away","item":"Sitrus Berry","moves":["splash"]}], p2: [{"species":"Mew","level":50,"ability":"Run Away","item":"Choice Band","moves":["tackle"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0, 23, 15] },
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0, 23, 15] },
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0, 23, 15] },
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  m1g3_unburden_sitrus: [{ p1: [{"species":"Snorlax","level":50,"ability":"Unburden","item":"Sitrus Berry","moves":["splash"]}], p2: [{"species":"Mew","level":50,"ability":"Run Away","item":"Choice Band","moves":["tackle"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0, 23, 15] },
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0, 23, 15] },
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0, 23, 15] },
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  m1g3_klutz_choiceband: [{ p1: [{"species":"Mew","level":50,"ability":"Klutz","item":"Choice Band","moves":["tackle"]}], p2: [{"species":"Snorlax","level":50,"ability":"Run Away","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  m1g3_klutz_choiceband_base: [{ p1: [{"species":"Mew","level":50,"ability":"Run Away","item":"Choice Band","moves":["tackle"]}], p2: [{"species":"Snorlax","level":50,"ability":"Run Away","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  m1g3_synch_lum_order: [{ p1: [{"species":"Snorlax","level":50,"ability":"Synchronize","item":"Lum Berry","moves":["splash"]}], p2: [{"species":"Mew","level":50,"ability":"Run Away","moves":["willowisp"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0] },
+  ]],
+  m1g3_angerpoint_crit: [{ p1: [{"species":"Mew","level":50,"ability":"Run Away","moves":["tackle"]}], p2: [{"species":"Snorlax","level":50,"ability":"Anger Point","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0, 0, 15] },
+  ]],
+  m1g3_angerpoint_nocrit: [{ p1: [{"species":"Mew","level":50,"ability":"Run Away","moves":["tackle"]}], p2: [{"species":"Snorlax","level":50,"ability":"Anger Point","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  m1g3_angershell: [{ p1: [{"species":"Mew","level":50,"ability":"Run Away","moves":["closecombat"]}], p2: [{"species":"Snorlax","level":50,"ability":"Anger Shell","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0, 23, 0, 0] },
+  ]],
+  m1g3_berserk: [{ p1: [{"species":"Mew","level":50,"ability":"Run Away","moves":["closecombat"]}], p2: [{"species":"Snorlax","level":50,"ability":"Berserk","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0, 23, 0, 0] },
+  ]],
+  m1g3_baddreams: [{ p1: [{"species":"Mew","level":50,"ability":"Bad Dreams","moves":["spore"]}], p2: [{"species":"Snorlax","level":50,"ability":"Run Away","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0, 0] },
+  ]],
+  m1g3_moody: [{ p1: [{"species":"Snorlax","level":50,"ability":"Moody","moves":["splash"]}], p2: [{"species":"Mew","level":50,"ability":"Run Away","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0, 0] },
+  ]],
+  m1g3_damp_aftermath: [{ p1: [{"species":"Snorlax","level":50,"ability":"Damp","moves":["tackle"]}], p2: [{"species":"Snorlax","level":1,"ability":"Aftermath","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  m1g3_flashfire_immune: [{ p1: [{"species":"Mew","level":50,"ability":"Run Away","moves":["flamethrower","tackle"]}], p2: [{"species":"Snorlax","level":50,"ability":"Flash Fire","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 2"],["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  m1g3_flashfire_boost: [{ p1: [{"species":"Mew","level":50,"ability":"Run Away","moves":["flamethrower","splash"]}], p2: [{"species":"Snorlax","level":50,"ability":"Flash Fire","moves":["splash","flamethrower"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 2"],["p2", "move 2"]], queue: [99, 23, 15, 99] },
+  ]],
+  m1g3_flashfire_base: [{ p1: [{"species":"Mew","level":50,"ability":"Run Away","moves":["splash"]}], p2: [{"species":"Snorlax","level":50,"ability":"Run Away","moves":["flamethrower"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [99, 23, 15, 99] },
+  ]],
+  m1g3_flowerveil: [{ p1: [{"species":"Meganium","level":50,"ability":"Flower Veil","moves":["splash"]}], p2: [{"species":"Snorlax","level":50,"ability":"Run Away","moves":["toxic","growl"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0] },
+    { choices: [["p1", "move 1"],["p2", "move 2"]], queue: [0] },
+  ]],
+  m1g3_goodasgold: [{ p1: [{"species":"Mew","level":50,"ability":"Run Away","moves":["thunderwave","tackle"]}], p2: [{"species":"Snorlax","level":50,"ability":"Good as Gold","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 2"],["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  m1g3_goodasgold_sr: [{ p1: [{"species":"Mew","level":50,"ability":"Run Away","moves":["stealthrock"]}], p2: [{"species":"Snorlax","level":50,"ability":"Good as Gold","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [] },
+  ]],
+  m1g3_windrider: [{ p1: [{"species":"Mew","level":50,"ability":"Run Away","moves":["gust","tackle"]}], p2: [{"species":"Snorlax","level":50,"ability":"Wind Rider","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 2"],["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  m1g3_overcoat_spore: [{ p1: [{"species":"Mew","level":50,"ability":"Run Away","moves":["spore","tackle"]}], p2: [{"species":"Snorlax","level":50,"ability":"Overcoat","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 2"],["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  m1g3_poisonpoint_2: [{ p1: [{"species":"Mew","level":50,"ability":"Run Away","moves":["tackle"]}], p2: [{"species":"Snorlax","level":50,"ability":"Poison Point","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0, 23, 15, 2] },
+  ]],
+  m1g3_poisonpoint_3: [{ p1: [{"species":"Mew","level":50,"ability":"Run Away","moves":["tackle"]}], p2: [{"species":"Snorlax","level":50,"ability":"Poison Point","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0, 23, 15, 3] },
+  ]],
+  m1g3_poisontouch_2: [{ p1: [{"species":"Mew","level":50,"ability":"Poison Touch","moves":["tackle"]}], p2: [{"species":"Snorlax","level":50,"ability":"Run Away","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0, 23, 15, 2] },
+  ]],
+  m1g3_poisontouch_3: [{ p1: [{"species":"Mew","level":50,"ability":"Poison Touch","moves":["tackle"]}], p2: [{"species":"Snorlax","level":50,"ability":"Run Away","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0, 23, 15, 3] },
+  ]],
+  m1g3_poisontouch_shielddust: [{ p1: [{"species":"Mew","level":50,"ability":"Poison Touch","moves":["tackle"]}], p2: [{"species":"Snorlax","level":50,"ability":"Shield Dust","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  m1g3_toxicchain_2: [{ p1: [{"species":"Mew","level":50,"ability":"Toxic Chain","moves":["tackle"]}], p2: [{"species":"Snorlax","level":50,"ability":"Run Away","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0, 23, 15, 2] },
+  ]],
+  m1g3_mummy: [{ p1: [{"species":"Mew","level":50,"ability":"Run Away","moves":["tackle"]}], p2: [{"species":"Snorlax","level":50,"ability":"Mummy","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  m1g3_lingeringaroma: [{ p1: [{"species":"Mew","level":50,"ability":"Run Away","moves":["tackle"]}], p2: [{"species":"Snorlax","level":50,"ability":"Lingering Aroma","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  m1g3_wanderingspirit: [{ p1: [{"species":"Mew","level":50,"ability":"Huge Power","moves":["tackle"]}], p2: [{"species":"Snorlax","level":50,"ability":"Wandering Spirit","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  m1g3_rattled_bite: [{ p1: [{"species":"Mew","level":50,"ability":"Run Away","moves":["bite"]}], p2: [{"species":"Snorlax","level":50,"ability":"Rattled","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [99, 23, 15, 99] },
+  ]],
+  m1g3_rattled_intimidate: [{ p1: [{"species":"Mew","level":50,"ability":"Rattled","moves":["splash"]}], p2: [{"species":"Snorlax","level":50,"ability":"Intimidate","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [] },
+  ]],
+  m1g3_justified: [{ p1: [{"species":"Mew","level":50,"ability":"Run Away","moves":["bite"]}], p2: [{"species":"Snorlax","level":50,"ability":"Justified","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [99, 23, 15, 99] },
+  ]],
+  m1g3_steamengine: [{ p1: [{"species":"Mew","level":50,"ability":"Run Away","moves":["watergun"]}], p2: [{"species":"Snorlax","level":50,"ability":"Steam Engine","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  m1g3_watercompaction: [{ p1: [{"species":"Mew","level":50,"ability":"Run Away","moves":["watergun"]}], p2: [{"species":"Snorlax","level":50,"ability":"Water Compaction","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  m1g3_weakarmor: [{ p1: [{"species":"Mew","level":50,"ability":"Run Away","moves":["tackle"]}], p2: [{"species":"Snorlax","level":50,"ability":"Weak Armor","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  m1g3_cottondown: [{ p1: [{"species":"Mew","level":50,"ability":"Run Away","moves":["tackle"]}], p2: [{"species":"Snorlax","level":50,"ability":"Cotton Down","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  m1g3_tanglinghair: [{ p1: [{"species":"Mew","level":50,"ability":"Run Away","moves":["tackle"]}], p2: [{"species":"Snorlax","level":50,"ability":"Tangling Hair","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  m1g3_steadfast: [{ p1: [{"species":"Snorlax","level":50,"ability":"Steadfast","moves":["tackle"]}], p2: [{"species":"Mew","level":50,"ability":"Run Away","moves":["fakeout"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0, 23, 15, 0] },
+  ]],
+  m1g3_moxie_last: [{ p1: [{"species":"Mew","level":50,"ability":"Moxie","moves":["tackle"]}], p2: [{"species":"Snorlax","level":1,"ability":"Run Away","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  m1g3_moxie: [{ p1: [{"species":"Mew","level":50,"ability":"Moxie","moves":["tackle"]}], p2: [{"species":"Snorlax","level":1,"ability":"Run Away","moves":["splash"]},{"species":"Mew","level":50,"ability":"Run Away","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  m1g3_grimneigh: [{ p1: [{"species":"Mew","level":50,"ability":"Grim Neigh","moves":["tackle"]}], p2: [{"species":"Snorlax","level":1,"ability":"Run Away","moves":["splash"]},{"species":"Mew","level":50,"ability":"Run Away","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  m1g3_chillingneigh: [{ p1: [{"species":"Mew","level":50,"ability":"Chilling Neigh","moves":["tackle"]}], p2: [{"species":"Snorlax","level":1,"ability":"Run Away","moves":["splash"]},{"species":"Mew","level":50,"ability":"Run Away","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  m1g3_beastboost: [{ p1: [{"species":"Mew","level":50,"ability":"Beast Boost","moves":["tackle"]}], p2: [{"species":"Snorlax","level":1,"ability":"Run Away","moves":["splash"]},{"species":"Mew","level":50,"ability":"Run Away","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  m1g3_soulheart: [{ p1: [{"species":"Mew","level":50,"ability":"Soul-Heart","moves":["tackle"]}], p2: [{"species":"Snorlax","level":1,"ability":"Run Away","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  m1g3_armortail: [{ p1: [{"species":"Mew","level":50,"ability":"Run Away","moves":["quickattack","tackle"]}], p2: [{"species":"Snorlax","level":50,"ability":"Armor Tail","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 2"],["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  m1g3_dazzling: [{ p1: [{"species":"Mew","level":50,"ability":"Run Away","moves":["quickattack","tackle"]}], p2: [{"species":"Snorlax","level":50,"ability":"Dazzling","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 2"],["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  m1g3_queenlymajesty: [{ p1: [{"species":"Mew","level":50,"ability":"Run Away","moves":["quickattack","tackle"]}], p2: [{"species":"Snorlax","level":50,"ability":"Queenly Majesty","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 2"],["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  m1g3_galewings: [{ p1: [{"species":"Snorlax","level":50,"ability":"Gale Wings","moves":["aerialace","splash"]}], p2: [{"species":"Mew","level":50,"ability":"Run Away","moves":["splash","tackle"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [23, 15] },
+    { choices: [["p1", "move 2"],["p2", "move 2"]], queue: [0, 23, 15] },
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [23, 15] },
+  ]],
+  m1g3_gorillatactics: [{ p1: [{"species":"Snorlax","level":50,"ability":"Gorilla Tactics","moves":["tackle"]}], p2: [{"species":"Mew","level":50,"ability":"Run Away","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  m1g3_gorillatactics_base: [{ p1: [{"species":"Snorlax","level":50,"ability":"Run Away","moves":["tackle"]}], p2: [{"species":"Mew","level":50,"ability":"Run Away","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  m1g3_noguard_inferno: [{ p1: [{"species":"Snorlax","level":50,"ability":"No Guard","moves":["inferno"]}], p2: [{"species":"Mew","level":50,"ability":"Run Away","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [23, 15, 99] },
+  ]],
+  m1g3_noguard_hypnosis: [{ p1: [{"species":"Mew","level":50,"ability":"Run Away","moves":["hypnosis"]}], p2: [{"species":"Snorlax","level":50,"ability":"No Guard","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0] },
+  ]],
+  m1g3_prankster_twave: [{ p1: [{"species":"Snorlax","level":50,"ability":"Prankster","moves":["thunderwave"]}], p2: [{"species":"Mew","level":50,"ability":"Run Away","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0, 3] },
+  ]],
+  m1g3_prankster_dark: [{ p1: [{"species":"Snorlax","level":50,"ability":"Prankster","moves":["thunderwave"]}], p2: [{"species":"Umbreon","level":50,"ability":"Run Away","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [] },
+  ]],
+  m1g3_quickdraw_2: [{ p1: [{"species":"Snorlax","level":50,"ability":"Quick Draw","moves":["tackle"]}], p2: [{"species":"Mew","level":50,"ability":"Run Away","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [2, 0, 23, 15] },
+  ]],
+  m1g3_quickdraw_3: [{ p1: [{"species":"Snorlax","level":50,"ability":"Quick Draw","moves":["tackle"]}], p2: [{"species":"Mew","level":50,"ability":"Run Away","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [3, 0, 23, 15] },
+  ]],
+  m1g3_stall: [{ p1: [{"species":"Mew","level":50,"ability":"Stall","moves":["tackle"]}], p2: [{"species":"Snorlax","level":50,"ability":"Run Away","moves":["tackle"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0, 23, 15, 0, 23, 15] },
+  ]],
+  m1g3_tangledfeet_29: [{ p1: [{"species":"Mew","level":50,"ability":"Run Away","moves":["confuseray","hypnosis"]}], p2: [{"species":"Snorlax","level":50,"ability":"Tangled Feet","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0, 0, 99] },
+    { choices: [["p1", "move 2"],["p2", "move 1"]], queue: [29, 0] },
+  ]],
+  m1g3_tangledfeet_30: [{ p1: [{"species":"Mew","level":50,"ability":"Run Away","moves":["confuseray","hypnosis"]}], p2: [{"species":"Snorlax","level":50,"ability":"Tangled Feet","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0, 0, 99] },
+    { choices: [["p1", "move 2"],["p2", "move 1"]], queue: [30] },
+  ]],
+  m1g3_triage: [{ p1: [{"species":"Snorlax","level":50,"ability":"Triage","moves":["gigadrain"]}], p2: [{"species":"Mew","level":50,"ability":"Run Away","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  m1g3_wonderskin_49: [{ p1: [{"species":"Snorlax","level":50,"ability":"Run Away","moves":["thunderwave"]}], p2: [{"species":"Mew","level":50,"ability":"Wonder Skin","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [49] },
+  ]],
+  m1g3_wonderskin_50: [{ p1: [{"species":"Snorlax","level":50,"ability":"Run Away","moves":["thunderwave"]}], p2: [{"species":"Mew","level":50,"ability":"Wonder Skin","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [50] },
+  ]],
+  m1g3_airlock_sand: [{ p1: [{"species":"Snorlax","level":50,"ability":"Air Lock","moves":["splash"]},{"species":"Mew","level":50,"ability":"Run Away","moves":["splash"]}], p2: [{"species":"Snorlax","level":50,"ability":"Sand Stream","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] },
+    { choices: [["p1", "switch 2"],["p2", "move 1"]], queue: [0, 0, 0, 0] },
+  ]],
+  m1g3_cloudnine_sand: [{ p1: [{"species":"Snorlax","level":50,"ability":"Cloud Nine","moves":["splash"]},{"species":"Mew","level":50,"ability":"Run Away","moves":["splash"]}], p2: [{"species":"Snorlax","level":50,"ability":"Sand Stream","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] },
+    { choices: [["p1", "switch 2"],["p2", "move 1"]], queue: [0, 0, 0, 0] },
+  ]],
+  m1g3_bigpecks: [{ p1: [{"species":"Mew","level":50,"ability":"Big Pecks","moves":["splash"]}], p2: [{"species":"Snorlax","level":50,"ability":"Run Away","moves":["tailwhip","growl"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0] },
+    { choices: [["p1", "move 1"],["p2", "move 2"]], queue: [0] },
+  ]],
+  m1g3_hypercutter: [{ p1: [{"species":"Mew","level":50,"ability":"Hyper Cutter","moves":["splash"]}], p2: [{"species":"Snorlax","level":50,"ability":"Run Away","moves":["growl"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0] },
+  ]],
+  m1g3_clearbody: [{ p1: [{"species":"Mew","level":50,"ability":"Clear Body","moves":["splash","closecombat"]}], p2: [{"species":"Snorlax","level":50,"ability":"Run Away","moves":["growl","splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0] },
+    { choices: [["p1", "move 2"],["p2", "move 2"]], queue: [0, 23, 15, 0] },
+  ]],
+  m1g3_whitesmoke: [{ p1: [{"species":"Mew","level":50,"ability":"White Smoke","moves":["splash"]}], p2: [{"species":"Snorlax","level":50,"ability":"Run Away","moves":["growl"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0] },
+  ]],
+  m1g3_fullmetalbody: [{ p1: [{"species":"Mew","level":50,"ability":"Full Metal Body","moves":["splash"]}], p2: [{"species":"Snorlax","level":50,"ability":"Run Away","moves":["growl"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0] },
+  ]],
+  m1g3_keeneye_evasion: [{ p1: [{"species":"Mew","level":50,"ability":"Keen Eye","moves":["tackle","splash"]}], p2: [{"species":"Snorlax","level":50,"ability":"Run Away","moves":["doubleteam","splash"]}] }, [
+    { choices: [["p1", "move 2"],["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 1"],["p2", "move 2"]], queue: [80, 23, 15] },
+  ]],
+  m1g3_keeneye_evasion_base: [{ p1: [{"species":"Mew","level":50,"ability":"Run Away","moves":["tackle","splash"]}], p2: [{"species":"Snorlax","level":50,"ability":"Run Away","moves":["doubleteam","splash"]}] }, [
+    { choices: [["p1", "move 2"],["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 1"],["p2", "move 2"]], queue: [80] },
+  ]],
+  m1g3_keeneye_sandattack: [{ p1: [{"species":"Mew","level":50,"ability":"Keen Eye","moves":["splash"]}], p2: [{"species":"Snorlax","level":50,"ability":"Run Away","moves":["sandattack"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0] },
+  ]],
+  m1g3_mindseye_tackle: [{ p1: [{"species":"Mew","level":50,"ability":"Mind's Eye","moves":["tackle"]}], p2: [{"species":"Gengar","level":50,"ability":"Run Away","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  m1g3_scrappy_tackle: [{ p1: [{"species":"Mew","level":50,"ability":"Scrappy","moves":["tackle"]}], p2: [{"species":"Gengar","level":50,"ability":"Run Away","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  m1g3_scrappy_base: [{ p1: [{"species":"Mew","level":50,"ability":"Run Away","moves":["tackle"]}], p2: [{"species":"Gengar","level":50,"ability":"Run Away","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [] },
+  ]],
+  m1g3_mindseye_intimidate: [{ p1: [{"species":"Mew","level":50,"ability":"Mind's Eye","moves":["splash"]}], p2: [{"species":"Snorlax","level":50,"ability":"Intimidate","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [] },
+  ]],
+  m1g3_download_snorlax: [{ p1: [{"species":"Mew","level":50,"ability":"Download","moves":["splash"]}], p2: [{"species":"Snorlax","level":50,"ability":"Run Away","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [] },
+  ]],
+  m1g3_download_cloyster: [{ p1: [{"species":"Mew","level":50,"ability":"Download","moves":["splash"]}], p2: [{"species":"Cloyster","level":50,"ability":"Run Away","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [] },
+  ]],
+  m1g3_contrary_swords: [{ p1: [{"species":"Mew","level":50,"ability":"Contrary","moves":["swordsdance","tackle"]}], p2: [{"species":"Snorlax","level":50,"ability":"Run Away","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 2"],["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  m1g3_contrary_base: [{ p1: [{"species":"Mew","level":50,"ability":"Run Away","moves":["swordsdance","tackle"]}], p2: [{"species":"Snorlax","level":50,"ability":"Run Away","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 2"],["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  m1g3_contrary_intimidate: [{ p1: [{"species":"Mew","level":50,"ability":"Contrary","moves":["splash"]}], p2: [{"species":"Snorlax","level":50,"ability":"Intimidate","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [] },
+  ]],
+  m1g3_simple_swords: [{ p1: [{"species":"Mew","level":50,"ability":"Simple","moves":["swordsdance","tackle"]}], p2: [{"species":"Snorlax","level":50,"ability":"Run Away","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 2"],["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  m1g3_defiant_growl: [{ p1: [{"species":"Mew","level":50,"ability":"Defiant","moves":["splash"]}], p2: [{"species":"Snorlax","level":50,"ability":"Run Away","moves":["growl"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0] },
+  ]],
+  m1g3_competitive_growl: [{ p1: [{"species":"Mew","level":50,"ability":"Competitive","moves":["splash"]}], p2: [{"species":"Snorlax","level":50,"ability":"Run Away","moves":["growl"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0] },
+  ]],
+  m1g3_defiant_intimidate: [{ p1: [{"species":"Mew","level":50,"ability":"Defiant","moves":["splash"]}], p2: [{"species":"Snorlax","level":50,"ability":"Intimidate","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [] },
+  ]],
+  m1g3_defiant_selfdrop: [{ p1: [{"species":"Mew","level":50,"ability":"Defiant","moves":["closecombat"]}], p2: [{"species":"Snorlax","level":50,"ability":"Run Away","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0, 23, 15, 0] },
+  ]],
+  m1g3_guarddog_intimidate: [{ p1: [{"species":"Mew","level":50,"ability":"Guard Dog","moves":["splash"]}], p2: [{"species":"Snorlax","level":50,"ability":"Intimidate","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [] },
+  ]],
+  m1g3_mirrorarmor_growl: [{ p1: [{"species":"Mew","level":50,"ability":"Mirror Armor","moves":["splash"]}], p2: [{"species":"Snorlax","level":50,"ability":"Run Away","moves":["growl"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [0] },
+  ]],
+  m1g3_opportunist_swords: [{ p1: [{"species":"Mew","level":50,"ability":"Opportunist","moves":["splash"]}], p2: [{"species":"Snorlax","level":50,"ability":"Run Away","moves":["swordsdance"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [] },
+  ]],
+  m1g3_unaware_attacker: [{ p1: [{"species":"Mew","level":50,"ability":"Unaware","moves":["swordsdance","tackle"]}], p2: [{"species":"Snorlax","level":50,"ability":"Unaware","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 2"],["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  m1g3_unaware_attacker_base: [{ p1: [{"species":"Mew","level":50,"ability":"Run Away","moves":["swordsdance","tackle"]}], p2: [{"species":"Snorlax","level":50,"ability":"Unaware","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 2"],["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  m1g3_unaware_defender: [{ p1: [{"species":"Mew","level":50,"ability":"Run Away","moves":["splash","tackle"]}], p2: [{"species":"Snorlax","level":50,"ability":"Unaware","moves":["irondefense","splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 2"],["p2", "move 2"]], queue: [0, 23, 15] },
+  ]],
+  m1g3_unaware_defender_base: [{ p1: [{"species":"Mew","level":50,"ability":"Run Away","moves":["splash","tackle"]}], p2: [{"species":"Snorlax","level":50,"ability":"Run Away","moves":["irondefense","splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 2"],["p2", "move 2"]], queue: [0, 23, 15] },
+  ]],
+  m1g3_unaware_attacker: [{ p1: [{"species":"Mew","level":50,"ability":"Unaware","moves":["splash","tackle"]}], p2: [{"species":"Snorlax","level":50,"ability":"Run Away","moves":["irondefense","splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 2"],["p2", "move 2"]], queue: [0, 23, 15] },
+  ]],
+  m1g3_unaware_attacker_base: [{ p1: [{"species":"Mew","level":50,"ability":"Run Away","moves":["splash","tackle"]}], p2: [{"species":"Snorlax","level":50,"ability":"Run Away","moves":["irondefense","splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 2"],["p2", "move 2"]], queue: [0, 23, 15] },
+  ]],
+  m1g3_unaware_defender: [{ p1: [{"species":"Mew","level":50,"ability":"Run Away","moves":["swordsdance","tackle"]}], p2: [{"species":"Snorlax","level":50,"ability":"Unaware","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 2"],["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  m1g3_unaware_defender_base: [{ p1: [{"species":"Mew","level":50,"ability":"Run Away","moves":["swordsdance","tackle"]}], p2: [{"species":"Snorlax","level":50,"ability":"Run Away","moves":["splash"]}] }, [
+    { choices: [["p1", "move 1"],["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 2"],["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
 };
 
 if (require.main === module) {

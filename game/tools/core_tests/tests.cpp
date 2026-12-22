@@ -9705,6 +9705,177 @@ TEST(m1h5_species_items) {
 }
 
 
+// ================================================================ M1g3: habilidades L2 (lote A: dano y stats)
+
+TEST(m1g3_abilities_a_damage_stats) {
+    CcData& d = D();
+    auto run1 = [&](BattlePokemon a, BattlePokemon b, std::vector<int> q) {
+        ScriptedRng rng(q);
+        Battle bt(d, std::vector<BattlePokemon>{a}, std::vector<BattlePokemon>{b}, rng);
+        bt.Start();
+        bt.ChooseMove(0, 0);
+        bt.ChooseMove(1, 0);
+        bt.Step();
+        CHECK(rng.Empty());
+        return bt;
+    };
+    auto hasFailed = [](const Battle& b, const char* text, int side) {
+        for (const Event& e : b.Events()) {
+            if (e.type == EventType::Failed && e.text == text && e.side == side) return true;
+        }
+        return false;
+    };
+    // Sondas m1g3_analytic_slow (Snorlax Analytic Tackle 33 -> Mew 142) / _base (25 -> 150) / _fast (Mew primero: 22 -> 213).
+    {
+        CHECK(run1(MonAb("snorlax", 50, "analytic", {"tackle"}), Mon("mew", 50, {"splash"}), {0, 23, 15}).Get(1).hp == 142);
+        CHECK(run1(MonAb("snorlax", 50, "", {"tackle"}), Mon("mew", 50, {"splash"}), {0, 23, 15}).Get(1).hp == 150);
+        CHECK(run1(MonAb("mew", 50, "analytic", {"tackle"}), Mon("snorlax", 50, {"splash"}), {0, 23, 15}).Get(1).hp == 213);
+        // CalcDamage directo: analyticActive controla el boost 5325/4096.
+        BattlePokemon a = MonAb("snorlax", 50, "analytic", {"tackle"});
+        BattlePokemon b = Mon("mew", 50, {"splash"});
+        InitBattlePokemon(d, a); InitBattlePokemon(d, b);
+        const MoveData& tackle = d.Move("tackle");
+        FieldMods f;
+        f.analyticActive = true;
+        const int dmgOn = CalcDamage(d, a, b, tackle, false, 15, -1, Weather::None, f);
+        f.analyticActive = false;
+        const int dmgOff = CalcDamage(d, a, b, tackle, false, 15, -1, Weather::None, f);
+        CHECK(dmgOn == 33 && dmgOff == 25);
+    }
+    // Sondas darkaura (_pulse 38 de dano -> Sn 197; _base 28 -> 207; _aurabreak 22 -> 213) y fairyaura_moonblast (45 -> 190).
+    {
+        CHECK(run1(MonAb("mew", 50, "darkaura", {"darkpulse"}), Mon("snorlax", 50, {"splash"}), {99, 23, 15, 99}).Get(1).hp == 197);
+        CHECK(run1(MonAb("mew", 50, "", {"darkpulse"}), Mon("snorlax", 50, {"splash"}), {99, 23, 15, 99}).Get(1).hp == 207);
+        CHECK(run1(MonAb("mew", 50, "darkaura", {"darkpulse"}), MonAb("snorlax", 50, "aurabreak", {"splash"}), {99, 23, 15, 99}).Get(1).hp == 213);
+        CHECK(run1(MonAb("mew", 50, "fairyaura", {"moonblast"}), Mon("snorlax", 50, {"splash"}), {99, 23, 15, 99}).Get(1).hp == 190);
+    }
+    // Ruin: tablets (Sn 208 vs base 201 y ambos Tablets 201), sword (189), beads (172 vs base 187), vessel (199).
+    {
+        // Mismo Snorlax en ambos bandos: el desempate de velocidad consume primero Random(2) (raw 0 -> actua p1).
+        CHECK(run1(Mon("snorlax", 50, {"tackle"}), MonAb("snorlax", 50, "tabletsofruin", {"splash"}), {0, 0, 23, 15}).Get(1).hp == 208);
+        CHECK(run1(Mon("snorlax", 50, {"tackle"}), Mon("snorlax", 50, {"splash"}), {0, 0, 23, 15}).Get(1).hp == 201);
+        CHECK(run1(MonAb("snorlax", 50, "tabletsofruin", {"tackle"}), MonAb("snorlax", 50, "tabletsofruin", {"splash"}), {0, 0, 23, 15}).Get(1).hp == 201);
+        CHECK(run1(MonAb("snorlax", 50, "swordofruin", {"tackle"}), Mon("snorlax", 50, {"splash"}), {0, 0, 23, 15}).Get(1).hp == 189);
+        CHECK(run1(MonAb("mew", 50, "beadsofruin", {"psychic"}), Mon("snorlax", 50, {"splash"}), {99, 23, 15, 99}).Get(1).hp == 172);
+        CHECK(run1(MonAb("mew", 50, "", {"psychic"}), Mon("snorlax", 50, {"splash"}), {99, 23, 15, 99}).Get(1).hp == 187);
+        CHECK(run1(MonAb("mew", 50, "", {"psychic"}), MonAb("snorlax", 50, "vesselofruin", {"splash"}), {99, 23, 15, 99}).Get(1).hp == 199);
+        // Misma Ruin en atacante y defensor: no se aplica (Sword vs Sword: 201 como base).
+        CHECK(run1(MonAb("snorlax", 50, "swordofruin", {"tackle"}), MonAb("snorlax", 50, "swordofruin", {"splash"}), {0, 0, 23, 15}).Get(1).hp == 201);
+    }
+    // Peso: Heavy Metal (Low Kick BP 100: Charizard 130 vs base 134) y Light Metal (Gyarados 147 vs base 142).
+    // Mew y Charizard empatan a velocidad (120): desempate raw 0 -> actua Mew. Gyarados (101) es mas lento.
+    {
+        CHECK(run1(Mon("mew", 50, {"lowkick"}), MonAb("charizard", 50, "heavymetal", {"splash"}), {0, 0, 23, 15}).Get(1).hp == 130);
+        CHECK(run1(Mon("mew", 50, {"lowkick"}), Mon("charizard", 50, {"splash"}), {0, 0, 23, 15}).Get(1).hp == 134);
+        CHECK(run1(Mon("mew", 50, {"lowkick"}), MonAb("gyarados", 50, "lightmetal", {"splash"}), {0, 23, 15}).Get(1).hp == 147);
+        CHECK(run1(Mon("mew", 50, {"lowkick"}), Mon("gyarados", 50, {"splash"}), {0, 23, 15}).Get(1).hp == 142);
+    }
+    // Long Reach: sin dano de Casco Dentado (Mew 175) vs base (Mew 146).
+    {
+        Battle lr = run1(MonAb("mew", 50, "longreach", {"tackle"}), MonIt("snorlax", 50, "", "rockyhelmet", {"splash"}), {0, 23, 15});
+        CHECK(lr.Get(0).hp == 175 && lr.Get(1).hp == 213);
+        Battle base = run1(Mon("mew", 50, {"tackle"}), MonIt("snorlax", 50, "", "rockyhelmet", {"splash"}), {0, 23, 15});
+        CHECK(base.Get(0).hp == 146 && base.Get(1).hp == 213);
+        // Long Reach tambien apaga Tough Claws (Tackle con Tough Claws 28 vs 22 de Mew sin habilidad).
+        Battle tc = run1(MonAb("mew", 50, "toughclaws", {"tackle"}), Mon("snorlax", 50, {"splash"}), {0, 23, 15});
+        CHECK(tc.Get(1).hp == 207); // 22 * 1.3 = 28.6 -> 28
+    }
+    // Orichalcum Pulse: activa sol al entrar y Atk x5461/4096 (Tackle 46: Sn 189), clima Sun con 4 turnos tras T1.
+    // Snorlax vs Snorlax: desempate de velocidad primero (raw 0).
+    {
+        Battle op = run1(MonAb("snorlax", 50, "orichalcumpulse", {"tackle"}), Mon("snorlax", 50, {"splash"}), {0, 0, 23, 15});
+        CHECK(op.Get(1).hp == 189);
+        CHECK(op.CurrentWeather() == Weather::Sun && op.WeatherTurnsLeft() == 4);
+        // Con Roca Calor dura 8 (7 tras el residual de T1).
+        Battle oph = run1(MonIt("snorlax", 50, "orichalcumpulse", "heatrock", {"tackle"}), Mon("snorlax", 50, {"splash"}), {0, 0, 23, 15});
+        CHECK(oph.CurrentWeather() == Weather::Sun && oph.WeatherTurnsLeft() == 7);
+    }
+    // Punk Rock: sonido propio x5325/4096, recibido x0.5 (Hyper Voice: base 32 -> Sn 203; atacante PR 41 -> 194;
+    // defensor PR 16 -> 219; ambos 20 -> 215).
+    {
+        CHECK(run1(MonAb("mew", 50, "", {"hypervoice"}), Mon("snorlax", 50, {"splash"}), {0, 23, 15}).Get(1).hp == 203);
+        CHECK(run1(MonAb("mew", 50, "punkrock", {"hypervoice"}), Mon("snorlax", 50, {"splash"}), {0, 23, 15}).Get(1).hp == 194);
+        CHECK(run1(MonAb("mew", 50, "", {"hypervoice"}), MonAb("snorlax", 50, "punkrock", {"splash"}), {0, 23, 15}).Get(1).hp == 219);
+        CHECK(run1(MonAb("mew", 50, "punkrock", {"hypervoice"}), MonAb("snorlax", 50, "punkrock", {"splash"}), {0, 23, 15}).Get(1).hp == 215);
+    }
+    // Reckless: Double-Edge (Snorlax 111/194 vs base 132/201) y High Jump Kick con hasCrashDamage (Mew: Sn 69 vs 97).
+    // Snorlax vs Snorlax: desempate de velocidad primero (raw 0).
+    {
+        Battle de = run1(MonAb("snorlax", 50, "reckless", {"doubleedge"}), Mon("snorlax", 50, {"splash"}), {0, 0, 23, 15});
+        CHECK(de.Get(1).hp == 111 && de.Get(0).hp == 194);
+        Battle deb = run1(Mon("snorlax", 50, {"doubleedge"}), Mon("snorlax", 50, {"splash"}), {0, 0, 23, 15});
+        CHECK(deb.Get(1).hp == 132 && deb.Get(0).hp == 201);
+        CHECK(run1(MonAb("mew", 50, "reckless", {"highjumpkick"}), Mon("snorlax", 50, {"splash"}), {0, 23, 15}).Get(1).hp == 69);
+        CHECK(run1(Mon("mew", 50, {"highjumpkick"}), Mon("snorlax", 50, {"splash"}), {0, 23, 15}).Get(1).hp == 97);
+    }
+    // Serene Grace: Body Slam 30% -> 60% (raw 59 paralysis / 60 no) y no toca self sin chance.
+    {
+        Battle sg1 = run1(MonAb("snorlax", 50, "serenegrace", {"bodyslam"}), Mon("snorlax", 50, {"splash"}), {0, 59, 23, 15, 59, 3});
+        CHECK(sg1.Get(1).hp == 160 && sg1.Get(1).status == Status::Paralysis);
+        Battle sg2 = run1(MonAb("snorlax", 50, "serenegrace", {"bodyslam"}), Mon("snorlax", 50, {"splash"}), {0, 60, 23, 15, 60});
+        CHECK(sg2.Get(1).hp == 160 && sg2.Get(1).status == Status::None);
+    }
+    // Sheer Force + Vidasfera: Body Slam 125 de dano (Sn 110), sin paralisis, sin retroceso (Snorlax 235) y sin 100 extra;
+    // con Run Away + Vidasfera: 97 (Sn 138), paralisis y retroceso 23 (Snorlax 212).
+    {
+        Battle sf = run1(MonIt("snorlax", 50, "sheerforce", "lifeorb", {"bodyslam"}), Mon("snorlax", 50, {"splash"}), {0, 0, 23, 15});
+        CHECK(sf.Get(1).hp == 110 && sf.Get(0).hp == 235 && sf.Get(1).status == Status::None);
+        Battle sfb = run1(MonIt("snorlax", 50, "", "lifeorb", {"bodyslam"}), Mon("snorlax", 50, {"splash"}), {0, 0, 23, 15, 0, 3});
+        CHECK(sfb.Get(1).hp == 138 && sfb.Get(0).hp == 212 && sfb.Get(1).status == Status::Paralysis);
+        // Sheer Force + Electro Shot (hasSheerForceBoost sin secondaries): +1.3 BP aunque no tenga secondaries.
+        BattlePokemon a = MonAb("mew", 50, "sheerforce", {"electroshot"});
+        BattlePokemon b = Mon("snorlax", 50, {"splash"});
+        InitBattlePokemon(d, a); InitBattlePokemon(d, b);
+        BattlePokemon a2 = a; a2.abilityId.clear();
+        const MoveData& es = d.Move("electroshot");
+        const int sfDmg = CalcDamage(d, a, b, es, false, 15, -1, Weather::None, {});
+        const int baseDmg = CalcDamage(d, a2, b, es, false, 15, -1, Weather::None, {});
+        CHECK(sfDmg > baseDmg && baseDmg > 0);
+    }
+    // Stench: Tackle anade flinch 10% (consume 100 extra): raw 9 flinchea (Failed flinch p2), raw 10 no.
+    {
+        Battle st9 = run1(MonAb("mew", 50, "stench", {"tackle"}), Mon("snorlax", 50, {"splash"}), {9, 23, 15, 9});
+        CHECK(st9.Get(1).hp == 213 && hasFailed(st9, "flinch", 1));
+        Battle st10 = run1(MonAb("mew", 50, "stench", {"tackle"}), Mon("snorlax", 50, {"splash"}), {10, 23, 15, 10});
+        CHECK(st10.Get(1).hp == 213 && !hasFailed(st10, "flinch", 1));
+    }
+    // Stakeout: dobla contra el rival que cambio voluntariamente este turno (T1 69: Sn 166) y no en T2 (34: 132).
+    {
+        ScriptedRng rng({0, 23, 15, 0, 0, 23, 15});
+        Battle b(d, std::vector<BattlePokemon>{MonAb("snorlax", 50, "stakeout", {"tackle"})},
+                 std::vector<BattlePokemon>{Mon("mew", 50, {"splash"}), Mon("snorlax", 50, {"splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseSwitch(1, 1);
+        b.Step();
+        CHECK(b.Get(1).speciesId == "snorlax" && b.Get(1).hp == 166);
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).hp == 132);
+        CHECK(rng.Empty());
+    }
+    // Supreme Overlord: fallen se captura al entrar (1 aliado debilitado -> 4506/4096: Mew 148 vs 150 base).
+    {
+        ScriptedRng rng({0, 23, 15, 0, 23, 15});
+        Battle b(d, std::vector<BattlePokemon>{Mon("magikarp", 1, {"splash"}), MonAb("snorlax", 50, "supremeoverlord", {"tackle"})},
+                 std::vector<BattlePokemon>{Mon("mew", 50, {"tackle", "splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(0).fainted);
+        b.ChooseSwitch(0, 1);
+        b.Step();
+        CHECK(b.Get(0).speciesId == "snorlax" && b.Get(0).supremeOverlordFallen == 1);
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 1);
+        b.Step();
+        CHECK(b.Get(1).hp == 148);
+        CHECK(rng.Empty());
+    }
+}
+
 int main(int argc, char** argv) {
     if (argc < 2) {
         std::printf("Uso: CellZeroCoreTests <ruta a game/CellZero/Data>\n");

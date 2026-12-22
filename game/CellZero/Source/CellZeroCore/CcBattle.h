@@ -43,6 +43,7 @@ struct FieldMods {
     bool reflect = false;     // Reflect activo en el lado del defensor
     bool lightScreen = false; // Light Screen activo en el lado del defensor
     bool auroraVeil = false;  // Aurora Veil activa en el lado del defensor
+    bool analyticActive = false; // Analytic: ningun otro activo va a moverse despues en el turno
 };
 
 // Indices de stat (mismo orden que stats[]/iv[]/ev[]). Las etapas (boosts[]) incluyen
@@ -94,6 +95,15 @@ struct BattlePokemon {
     bool mirrorHerbReady = false;
     std::string metronomeLastMove; // objeto Metronome: ultimo movimiento usado
     int metronomeCount = 0;        // usos consecutivos con exito (tabla 4096..8192)
+    // Habilidades L2 (M1g3):
+    bool flashFire = false;        // volatil flashfire (Flash Fire); se pierde al cambiar
+    bool truantSkip = false;       // Truant: alterna turno de descanso; se limpia al cambiar
+    bool unburdenActive = false;   // volatil unburden (Unburden); se activa al consumir objeto; se limpia al cambiar
+    int slowStartTurns = 0;        // Slow Start: contador de turnos restantes (5 al entrar)
+    int supremeOverlordFallen = 0; // Supreme Overlord: aliados debilitados al entrar (0..5)
+    bool opportunistReady = false; // Opportunist: boosts positivos del rival acumulados por aplicar
+    int opportunistBoosts[BoostCount] = {0, 0, 0, 0, 0, 0, 0, 0};
+    bool healBerryBlock = false;   // Berserk/Anger Shell: bloquea bayas curativas en el Update tras el golpe
 };
 
 // RNG con la misma semantica que el PRNG de Showdown: random(from) -> [0,from);
@@ -236,9 +246,10 @@ private:
     bool IsValidChoice(int side, const Choice& c) const;
     void SwitchIn(int side, int teamIndex, bool runEntryAbility = true, bool runHazards = true, bool runUpdate = true);
     void ResolveAction(int side, int moveIndex);
-    bool ApplyStatus(int targetSide, Status st, bool quiet = false);
+    bool ApplyStatus(int targetSide, Status st, bool quiet = false, int sourceSide = -1,
+                     const std::string& effectId = "", const std::string& effectKind = "move");
     bool ApplyBoosts(int targetSide, const std::map<std::string, int>& boosts, const std::string& moveId, int sourceSide);
-    bool ApplyVolatileConfusion(int targetSide);
+    bool ApplyVolatileConfusion(int targetSide, bool allowLum = true);
     void ApplyEndOfTurn();
     void ApplyIntimidate(int side);
     void ApplyEntryAbility(int side);  // clima/terreno de habilidad al entrar + Intimidate + entrada L1
@@ -246,8 +257,14 @@ private:
     void RunUpdateCures();             // onUpdate/onAnySwitchIn L1: cura brn/psn/tox al activo (Water Bubble, Thermal Exchange, Pastel Veil)
     bool SetWeather(Weather w, int duration, int sourceSide, const std::string& moveId = "");
     void WeatherAbilityTick(int side); // onWeather de habilidades (Dry Skin, Rain Dish, Ice Body, Solar Power)
-    int IndirectDamage(int side, int amount, const std::string& source);
+    int IndirectDamage(int side, int amount, const std::string& source, bool checkWinner = true);
     int HealMon(int side, int amount, const std::string& source);
+    Weather EffectiveWeather() const;          // clima efectivo (None si Air Lock/Cloud Nine activo)
+    bool OpponentUnnerve(int side) const;      // el rival activo vivo tiene Unnerve (no puede comer bayas)
+    void OnAnyFaint(int faintedSide);          // onAnyFaint de habilidades activas (Soul-Heart)
+    void OnSourceAfterFaint(int sourceSide);   // onSourceAfterFaint: Moxie/Chilling Neigh/Grim Neigh/Beast Boost
+    void ApplyOpportunist(int side);           // onAnyAfterMove/onResidual de Opportunist
+    void ResetAbilityState(int side);          // limpia estado volatil ligado a la habilidad al cambiarla
     bool ApplySideCondition(int targetSide, const std::string& cond, int userSide, const std::string& moveId);
     bool RemoveSideCondition(int side, const std::string& cond, const std::string& moveId);
     bool RemoveAllHazards(int side, const std::string& moveId); // orden Spikes, TSpikes, Stealth Rock, Sticky Web
