@@ -85,6 +85,7 @@ struct BattlePokemon {
     bool focusEnergy = false;      // volatil focusenergy (Lansat Berry / Focus Energy); se pierde al cambiar
     bool gemActive = false;        // volatil gem (gema consumida): potencia el movimiento actual; se limpia al final del turno
     bool micleBerry = false;       // volatil micleberry (Micle Berry); se pierde al usarse o al cambiar
+    int micleBerryTurns = 0;       // duracion restante del volatil micleberry (duration 2 en Showdown)
     int mirrorHerbBoosts[BoostCount] = {0, 0, 0, 0, 0, 0, 0, 0};
     bool mirrorHerbReady = false;
     std::string metronomeLastMove; // objeto Metronome: ultimo movimiento usado
@@ -231,7 +232,7 @@ private:
     bool IsValidChoice(int side, const Choice& c) const;
     void SwitchIn(int side, int teamIndex, bool runEntryAbility = true, bool runHazards = true, bool runUpdate = true);
     void ResolveAction(int side, int moveIndex);
-    bool ApplyStatus(int targetSide, Status st);
+    bool ApplyStatus(int targetSide, Status st, bool quiet = false);
     bool ApplyBoosts(int targetSide, const std::map<std::string, int>& boosts, const std::string& moveId, int sourceSide);
     bool ApplyVolatileConfusion(int targetSide);
     void ApplyEndOfTurn();
