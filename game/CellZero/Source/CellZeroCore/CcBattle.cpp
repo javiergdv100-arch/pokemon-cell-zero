@@ -122,6 +122,10 @@ void InitBattlePokemon(const CcData& data, BattlePokemon& p) {
     p.confusionTime = 0;
     p.flinch = false;
     p.timesAttacked = 0;
+    p.newlySwitched = false; // los iniciales no cuentan como recien cambiados (sonda payback_t1)
+    p.hurtThisTurn = false;
+    p.hitByFoeThisTurn = false;
+    p.lastTurnMoveFailed = false;
     for (int i = 0; i < 4; ++i) {
         p.pp[i] = p.moveIds[i].empty() ? 0 : data.Move(p.moveIds[i]).pp;
     }
@@ -291,9 +295,18 @@ double MultiAccuracyPerHit(int accuracy, int accStage, int evaStage, bool ignore
     return acc;
 }
 
-// Potencia efectiva de los movimientos de potencia variable implementados (M1d/M1e); el resto usa move.basePower.
+// Contexto por uso de movimiento para EffectiveBasePower (potencia variable).
+struct MoveContext {
+    int hitNumber = 1;               // golpe actual 1-based (Triple Kick/Axel * hit)
+    int faintedAllies = 0;           // aliados debilitados del usuario (Last Respects)
+    int movePp = 0;                  // PP restante del movimiento tras descontar este uso (Trump Card)
+    bool targetNewlySwitched = false; // objetivo recien cambiado este turno (Bolt Beak, Fishious Rend, Payback)
+    bool targetWillMove = false;      // al objetivo le queda movimiento por resolver (willMove)
+};
+
+// Potencia efectiva de los movimientos de potencia variable implementados (M1d/M1e/M1f); el resto usa move.basePower.
 int EffectiveBasePower(const CcData& data, const BattlePokemon& att, const BattlePokemon& def, const MoveData& mv,
-                       int hitNumber, int faintedAllies) {
+                       const MoveContext& ctx) {
     if (mv.id == "lowkick" || mv.id == "grassknot") {
         const int w = SpeciesWeightHg(data, def);
         if (w >= 2000) return 120;
@@ -367,13 +380,51 @@ int EffectiveBasePower(const CcData& data, const BattlePokemon& att, const Battl
         if (power > 200) power = 200;
         return power;
     }
-    if (mv.id == "lastrespects") return 50 + 50 * faintedAllies;
+    if (mv.id == "lastrespects") return 50 + 50 * ctx.faintedAllies;
     if (mv.id == "ragefist") {
         int power = 50 + 50 * att.timesAttacked;
         if (power > 350) power = 350;
         return power;
     }
-    if (mv.id == "triplekick" || mv.id == "tripleaxel") return mv.basePower * hitNumber;
+    if (mv.id == "triplekick" || mv.id == "tripleaxel") return mv.basePower * ctx.hitNumber;
+    // --- M1f: estado de turno y felicidad ---
+    if (mv.id == "boltbeak" || mv.id == "fishiousrend") {
+        return (ctx.targetNewlySwitched || ctx.targetWillMove) ? mv.basePower * 2 : mv.basePower;
+    }
+    if (mv.id == "payback") {
+        return (ctx.targetNewlySwitched || ctx.targetWillMove) ? mv.basePower : mv.basePower * 2;
+    }
+    if (mv.id == "avalanche" || mv.id == "revenge") {
+        return att.hitByFoeThisTurn ? mv.basePower * 2 : mv.basePower;
+    }
+    if (mv.id == "assurance") return def.hurtThisTurn ? mv.basePower * 2 : mv.basePower;
+    if (mv.id == "stompingtantrum" || mv.id == "temperflare") {
+        return att.lastTurnMoveFailed ? mv.basePower * 2 : mv.basePower;
+    }
+    if (mv.id == "return" || mv.id == "pikapapow" || mv.id == "veeveevolley") {
+        int h = att.happiness;
+        if (h < 0) h = 0;
+        if (h > 255) h = 255;
+        const int bp = (h * 10) / 25;
+        return bp < 1 ? 1 : bp;
+    }
+    if (mv.id == "frustration") {
+        int h = att.happiness;
+        if (h < 0) h = 0;
+        if (h > 255) h = 255;
+        const int bp = ((255 - h) * 10) / 25;
+        return bp < 1 ? 1 : bp;
+    }
+    if (mv.id == "trumpcard") {
+        // Showdown mira el PP que queda en la ranura despues de descontar este uso.
+        switch (ctx.movePp) {
+            case 0: return 200;
+            case 1: return 80;
+            case 2: return 60;
+            case 3: return 50;
+            default: return 40;
+        }
+    }
     return mv.basePower;
 }
 
@@ -500,12 +551,22 @@ void Battle::SwitchIn(int side, int teamIndex) {
         out.confusionTime = 0;
         out.flinch = false;
     }
+    out.newlySwitched = false;
+    out.hurtThisTurn = false;
+    out.hitByFoeThisTurn = false;
+    out.lastTurnMoveFailed = false;
     active[side] = teamIndex;
     BattlePokemon& in = team[side][active[side]];
     for (int i = 0; i < BoostCount; ++i) in.boosts[i] = 0;
     in.confused = false;
     in.confusionTime = 0;
     in.flinch = false;
+    // clearVolatile de Showdown: el que entra cuenta como recien cambiado y limpia el estado de turno.
+    // timesAttacked NO se reinicia al cambiar (Showdown 0.11.11 no lo hace).
+    in.newlySwitched = true;
+    in.hurtThisTurn = false;
+    in.hitByFoeThisTurn = false;
+    in.lastTurnMoveFailed = false;
     Event e;
     e.type = EventType::Switched;
     e.side = side;
@@ -616,6 +677,16 @@ void Battle::ResolveAction(int side, int idx) {
     const int foe = 1 - side;
     BattlePokemon& def = team[foe][active[foe]];
     if (def.fainted) return;
+    // Se intenta un movimiento: hasta que acierte/obre efecto cuenta como fallo (moveThisTurnResult = false).
+    turnMoveResult[side] = 2;
+    auto emitCured = [&](int who, Status st, const std::string& moveId) {
+        Event e;
+        e.type = EventType::StatusCured;
+        e.side = who;
+        e.status = st;
+        e.moveId = moveId;
+        Emit(e);
+    };
 
     // --- Antes de moverse, en prioridad Showdown: sueno/congelacion (10) -> flinch (8) -> confusion (3) -> paralisis (1) ---
     if (att.status == Status::Sleep) {
@@ -630,11 +701,13 @@ void Battle::ResolveAction(int side, int idx) {
             return;
         }
         att.status = Status::None; // se despierta y actua este turno
+        emitCured(side, Status::Sleep, "");
     }
     if (att.status == Status::Freeze) {
         // Un movimiento con flags.defrost (Scald, Rueda Fuego...) siempre puede usarse y descongela; si no, 20 %.
         if (mv.defrost || rng.RandomChance(1, 5)) {
             att.status = Status::None;
+            emitCured(side, Status::Freeze, "");
         } else {
             Event e;
             e.type = EventType::Failed;
@@ -673,6 +746,7 @@ void Battle::ResolveAction(int side, int idx) {
             cd.moveId = "confusion";
             cd.value = cdamg;
             Emit(cd);
+            att.hurtThisTurn = true; // el autogolpe cuenta para Assurance
             if (att.hp == 0) {
                 att.fainted = true;
                 Event f;
@@ -763,8 +837,11 @@ void Battle::ResolveAction(int side, int idx) {
             fd.moveId = mv.id;
             fd.value = dmg;
             Emit(fd);
+            def.hurtThisTurn = true;
+            def.hitByFoeThisTurn = true;
             // El dano fijo tambien cuenta como golpe recibido para Rage Fist (Showdown hitStepMoveHitLoop).
             def.timesAttacked++;
+            turnMoveResult[side] = 1;
             if (def.hp == 0) {
                 def.fainted = true;
                 Event f;
@@ -780,8 +857,13 @@ void Battle::ResolveAction(int side, int idx) {
         for (const BattlePokemon& p : team[side]) {
             if (p.fainted) ++faintedAllies;
         }
-        if (EffectiveBasePower(data, att, def, mv, 1, faintedAllies) <= 0) {
-            // Potencia variable aun no soportada (Beat Up, Spit Up, Trump Card...): falla sin critico ni tirada de dano
+        MoveContext mctx;
+        mctx.faintedAllies = faintedAllies;
+        mctx.movePp = att.pp[idx];
+        mctx.targetNewlySwitched = def.newlySwitched;
+        mctx.targetWillMove = pendingMove[foe] && !def.fainted;
+        if (EffectiveBasePower(data, att, def, mv, mctx) <= 0) {
+            // Potencia variable aun no soportada (Beat Up, Spit Up, Fling...): falla sin critico ni tirada de dano
             // (la tirada de precision ya se hizo, como en Showdown antes del calculo de potencia).
             Event e;
             e.type = EventType::Failed;
@@ -852,7 +934,8 @@ void Battle::ResolveAction(int side, int idx) {
                     break;
                 }
             }
-            const int bp = EffectiveBasePower(data, att, def, mv, h + 1, faintedAllies);
+            mctx.hitNumber = h + 1;
+            const int bp = EffectiveBasePower(data, att, def, mv, mctx);
             // Critico como Showdown getDamage: willCrit definido -> ese valor sin tirada;
             // si no, critRatio > 0 -> randomChance(1, critMult[critRatio]) con critMult gen 7+.
             bool crit = false;
@@ -895,12 +978,20 @@ void Battle::ResolveAction(int side, int idx) {
             d.moveId = mv.id;
             d.value = dmg;
             Emit(d);
-            // Veces que le han acertado ataques (Rage Fist), una por golpe como Showdown.
+            // Veces que le han acertado ataques (Rage Fist), una por golpe como Showdown; dano del rival este turno.
             def.timesAttacked++;
+            def.hurtThisTurn = true;
+            def.hitByFoeThisTurn = true;
+            turnMoveResult[side] = 1;
             // onHit de Wake-Up Slap (despierta) y Smelling Salts (cura paralisis) tras el golpe y antes del secundario.
             if (def.hp > 0) {
-                if (mv.id == "wakeupslap" && def.status == Status::Sleep) def.status = Status::None;
-                else if (mv.id == "smellingsalts" && def.status == Status::Paralysis) def.status = Status::None;
+                if (mv.id == "wakeupslap" && def.status == Status::Sleep) {
+                    def.status = Status::None;
+                    emitCured(foe, Status::Sleep, mv.id);
+                } else if (mv.id == "smellingsalts" && def.status == Status::Paralysis) {
+                    def.status = Status::None;
+                    emitCured(foe, Status::Paralysis, mv.id);
+                }
             }
             // Self de nivel superior (Close Combat, Overheat, Diamond Storm...): Showdown tira Random(100)
             // siempre que exista self.boosts; con self.chance solo se aplica si la tirada < chance.
@@ -912,7 +1003,10 @@ void Battle::ResolveAction(int side, int idx) {
             if (def.hp == 0) break; // el multi-golpe se corta al debilitar al objetivo
         }
         // Descongelar al objetivo DESPUES del secundario (Showdown onDamagingHit): tipo Fuego o thawsTarget (Scald...).
-        if (def.hp > 0 && (mv.type == "fire" || mv.thawsTarget) && def.status == Status::Freeze) def.status = Status::None;
+        if (def.hp > 0 && (mv.type == "fire" || mv.thawsTarget) && def.status == Status::Freeze) {
+            def.status = Status::None;
+            emitCured(foe, Status::Freeze, mv.id);
+        }
         if (def.hp == 0) {
             def.fainted = true;
             Event f;
@@ -956,6 +1050,7 @@ void Battle::ResolveAction(int side, int idx) {
             rc.moveId = mv.id;
             rc.value = recoil;
             Emit(rc);
+            att.hurtThisTurn = true; // el retroceso es dano recibido este turno (Showdown damage())
             if (att.hp == 0) {
                 att.fainted = true;
                 Event f;
@@ -982,6 +1077,7 @@ void Battle::ResolveAction(int side, int idx) {
     }
 
     bool didSomething = false;
+    bool statusMoveFailed = false;
     if (!mv.boosts.empty()) {
         if (ApplyBoosts(tgt, mv.boosts, mv.id, side)) didSomething = true;
     }
@@ -1022,9 +1118,20 @@ void Battle::ResolveAction(int side, int idx) {
         const Status st = StatusFromCode(mv.status);
         if (st != Status::None) {
             if (ApplyStatus(tgt, st)) didSomething = true;
+            else statusMoveFailed = true;
         }
     }
-    if (!didSomething) {
+    // Movimientos de estado con efectos que el motor modela (etapas, curación, confusión/flinch, estado primario).
+    const bool hasModeledEffect = !mv.boosts.empty() || mv.healNum > 0 ||
+                                  mv.volatileStatus == "confusion" || mv.volatileStatus == "flinch" ||
+                                  !mv.status.empty();
+    if (!hasModeledEffect) {
+        // Sin efectos modelados (Splash, Celebrate, Protect, Sustituto...): en Showdown no cuentan como
+        // movimiento fallido para Stomping Tantrum/Temper Flare (sondas con Splash y Protect).
+        turnMoveResult[side] = 1;
+    } else if (!didSomething || statusMoveFailed) {
+        // Si el estado primario falla, Showdown da el movimiento por fallido aunque las etapas se apliquen
+        // (Toxic Thread: baja Velocidad y luego falla el veneno -> moveThisTurnResult = false).
         Event e;
         e.type = EventType::Failed;
         e.side = side;
@@ -1032,6 +1139,8 @@ void Battle::ResolveAction(int side, int idx) {
         e.moveId = mv.id;
         e.text = "noeffect";
         Emit(e);
+    } else {
+        turnMoveResult[side] = 1;
     }
 }
 
@@ -1085,6 +1194,7 @@ void Battle::ApplyEndOfTurn() {
         if (dmg < 1) dmg = 1;
         p.hp -= dmg;
         if (p.hp < 0) p.hp = 0;
+        p.hurtThisTurn = true;
         Event e;
         e.type = EventType::StatusDamage;
         e.side = tk.side;
@@ -1112,8 +1222,14 @@ void Battle::Step() {
         const Choice c[2] = {chosen[0], chosen[1]};
         chosen[0] = Choice{};
         chosen[1] = Choice{};
+        pendingMove[0] = pendingMove[1] = false;
         for (int s = 0; s < 2; ++s) {
-            if (NeedsReplacement(s)) SwitchIn(s, c[s].index);
+            if (NeedsReplacement(s)) {
+                SwitchIn(s, c[s].index);
+                // En Showdown el reemplazo ocurre antes del endTurn, que limpia newlySwitched: en el turno
+                // siguiente el que entro por reemplazo NO cuenta como recien cambiado (sonda payback_after_replacement).
+                team[s][active[s]].newlySwitched = false;
+            }
         }
         return;
     }
@@ -1121,6 +1237,8 @@ void Battle::Step() {
     const Choice c[2] = {chosen[0], chosen[1]};
     chosen[0] = Choice{};
     chosen[1] = Choice{};
+    pendingMove[0] = pendingMove[1] = false;
+    turnMoveResult[0] = turnMoveResult[1] = 0;
 
     // --- Fase 1: cambios voluntarios (siempre antes que los movimientos) ---
     struct Swap {
@@ -1149,6 +1267,7 @@ void Battle::Step() {
         if (c[s].kind != ChoiceKind::Move || !IsValidMoveChoice(s, c[s].index)) continue;
         if (team[s][active[s]].fainted) continue;
         acts[s] = true;
+        pendingMove[s] = true; // aun tiene su movimiento por resolver (queue.willMove)
         const BattlePokemon& p = team[s][active[s]];
         prio[s] = data.Move(p.moveIds[c[s].index]).priority;
         speed[s] = BoostedStat(data, p, StatSpe);
@@ -1170,12 +1289,24 @@ void Battle::Step() {
     }
     for (int k = 0; k < n; ++k) {
         if (winner >= 0) break;
-        ResolveAction(order[k], c[order[k]].index);
+        const int s = order[k];
+        ResolveAction(s, c[s].index);
+        pendingMove[s] = false;
     }
 
     if (winner < 0) ApplyEndOfTurn();
-    // El flinch solo dura el turno en que se aplica.
-    for (int s = 0; s < 2; ++s) team[s][active[s]].flinch = false;
+    // Limpieza de fin de turno (como endTurn de Showdown): el flinch solo dura el turno en que se aplica;
+    // moveLastTurnResult recibe el resultado de este turno; se limpian los estados "de este turno".
+    for (int s = 0; s < 2; ++s) {
+        BattlePokemon& p = team[s][active[s]];
+        p.flinch = false;
+        p.newlySwitched = false;
+        p.hurtThisTurn = false;
+        p.hitByFoeThisTurn = false;
+        p.lastTurnMoveFailed = (turnMoveResult[s] == 2);
+        turnMoveResult[s] = 0;
+        pendingMove[s] = false;
+    }
     turnCount++;
 
     Event end;

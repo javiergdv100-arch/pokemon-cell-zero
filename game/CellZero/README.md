@@ -58,14 +58,14 @@ en el otro monitor, usar el script o moverla cuando ya esté colocada.
 - `../../game/tools/launch_test_arena.ps1` — lanzador de la arena (opcionalmente en el monitor 2 o
   con captura).
 
-## CellZeroCore (M1a–M1e — C++ puro, sin Unreal)
+## CellZeroCore (M1a–M1f — C++ puro, sin Unreal)
 
 `game/CellZero/Source/CellZeroCore/` es el núcleo de reglas en C++20 estándar (sin headers de UE):
 `CcJson` (parser JSON mínimo), `CcData` (carga `Data/*.json`), `CcBattle` (estadísticas Gen 9, tipos,
 daño y combates individuales con equipos y cambios; RNG inyectable y eventos).
 
 ```powershell
-# Compilar y pasar los tests (55 tests, 539 comprobaciones; usa MSVC via vcvars64)
+# Compilar y pasar los tests (61 tests, 664 comprobaciones; usa MSVC via vcvars64)
 .\game\tools\core_tests\build.ps1
 
 # Sonda de paridad con Showdown real (RNG guionizado): saca los números dorados
@@ -137,10 +137,26 @@ node game\tools\parity\probe.cjs
     nadie lleva objeto: siempre 110 BP); Punishment `60 + 20×` etapas positivas del rival (tope 200);
     Last Respects `50 + 50×` aliados debilitados; Rage Fist `50 + 50×` veces golpeado (`timesAttacked`,
     una por golpe recibido, también de daño fijo; persiste al cambiar como en Showdown 0.11.11, tope
-    350); los 27
-    movimientos dañinos con `basePower: 0` aún sin soporte (Beat Up, Spit Up, Trump Card,
-    Return/Frustration, OHKO, Counter/Mirror Coat, Endeavor, Super Fang…) fallan con `Failed "nobp"`
-    tras la precisión y sin crítico ni tirada de daño.
+    350);
+  - **estado de turno, felicidad y Trump Card (M1f):** Bolt Beak/Fishious Rend ×2 si el objetivo entró
+    este turno (`newlySwitched`) o aún no ha movido (`willMove`); Payback ×2 si NO se cumple ninguna
+    de las dos; Avalanche/Revenge ×2 si el rival hizo daño al usuario este turno (`hitByFoeThisTurn`);
+    Assurance ×2 si el objetivo ya recibió daño este turno (`hurtThisTurn`, incluido el autogolpe de
+    confusión o el retroceso); Stomping Tantrum/Temper Flare ×2 si el movimiento del turno anterior
+    falló (`lastTurnMoveFailed`: fallo antes de moverse, precisión, inmunidad, estado fallido, etc.);
+    Return/PikaPapow/VeeveeVolley `max(1, floor(felicidad×10/25))` y Frustration
+    `max(1, floor((255−felicidad)×10/25))` (felicidad por defecto 255); Trump Card según el PP restante
+    tras gastar el uso (0→200, 1→80, 2→60, 3→50, resto→40). Los iniciales no cuentan como
+    `newlySwitched`, ni tampoco el que entra por reemplazo tras un debilitamiento (Showdown lo limpia
+    en el `endTurn` de ese reemplazo); al cambiar se limpian los estados de turno; `timesAttacked` no.
+    Los movimientos de estado sin efectos modelados (Splash, Celebrate, Protect, Sustituto…) se tratan
+    como éxito sin efecto y no cuentan como movimiento fallido para Stomping Tantrum/Temper Flare; si
+    un movimiento de estado con estado primario falla al aplicarlo (Toxic Thread sobre un objetivo ya
+    envenenado, tras bajar Velocidad), cuenta como fallido aunque las etapas se apliquen. Los 22
+    movimientos dañinos con `basePower: 0` aún sin soporte (Beat Up, Spit Up, OHKO, Counter/Mirror Coat,
+    Endeavor, Super Fang…) fallan con `Failed "nobp"` tras la precisión y sin crítico ni tirada de daño;
+  - **evento `StatusCured`** al despertar, descongelarse (natural, `defrost`, Fuego/`thawsTarget`) o
+    curarse con Smelling Salts/Wake-Up Slap.
 - **Paridad:** los números de daño/turno de los tests salen de `probe.cjs` ejecutando Showdown
   `0.11.11` real con cola de tiradas guionizada (p. ej. Pikachu L50 Trueno→Blastoise L50: 60 con roll
   15, 72 con roll 0, 90 crítico; Surf→Pikachu 76/91; Tackle de Snorlax quemado 15 vs 31; Mew Aerial
@@ -160,20 +176,28 @@ node game\tools\parity\probe.cjs
   cura parálisis; Wake-Up Slap 140→87 y despierta; Facade 70→132 y quemado 140→90 (sin reducir por
   quemadura); Flail/Reversal 100 BP→181/127; Crush Grip/Wring Out 94 BP→134/151; Gyro Ball 61 BP→149
   y 150 BP→113; Electro Ball 80 BP→207 y 40 BP→164; Acrobatics 110 BP→176; Punishment 100 BP→93; Last
-  Respects con 1 aliado caído 100 BP→130; Rage Fist 50 BP→134 y con 2 golpes recibidos 150 BP→51).
-- **Aún fuera (M1f+):** habilidades, objetos, clima/terreno/trampas, Mega/Tera/Z/Dinamax, crítico que
+  Respects con 1 aliado caído 100 BP→130; Rage Fist 50 BP→134 y con 2 golpes recibidos 150 BP→51;
+  Payback 100 BP→Mew 93 (también en turno 1 si el objetivo ya movió) y 50 BP contra cambio (Blastoise
+  133); Bolt Beak 170→145 si el objetivo no ha movido, 85→140 si ya movió y 170→Blastoise 26 al entrar
+  cambiado; Fishious Rend 170→145; Avalanche 60→150 y 120→125 tras recibir Tackle; Revenge 60→163 y
+  120→150; Assurance 60→125 y 120→59 tras el autogolpe de confusión; Stomping Tantrum 150 BP→155 tras
+  fallo/inmunidad/flinch y 75 BP→173 tras acierto; Temper Flare 150 BP→155 tras fallo;
+  Return/Frustration 102 BP→180/234 con felicidad 255/0; PikaPapow 102→199; VeeveeVolley 1 BP→234;
+  Trump Card 40/50/60/80/200 BP→220/202/180/152/82; Payback tras reemplazo 100 BP→Blastoise 113 y
+  Bolt Beak 85 BP→84 (el reemplazo no queda `newlySwitched`); Splash o Protect y Stomping Tantrum →
+  195 (75 BP), Swords Dance y Stomping Tantrum →155; Toxic Thread fallido (Vel −1, veneno falla) y
+  Stomping Tantrum 150 BP→Blastoise 43; Scald usado congelado (defrost) se autodescongela→Snorlax
+  207; eventos `StatusCured` al despertar/descongelar/curar con su `moveId`).
+- **Aún fuera (M1g+):** habilidades, objetos, clima/terreno/trampas, Mega/Tera/Z/Dinamax, crítico que
   ignora boosts, STAB Tera, dobles, y el envoltorio Unreal (módulo `CellZeroCore` + tests de
-  automatización). En v0 aún no se calculan: callbacks de potencia que dependen de estado de turno o
-  multi-turno (Bolt Beak, Fishious Rend, Payback, Avalanche, Revenge, Stomping Tantrum, Temper Flare,
-  Assurance, Fury Cutter, Rollout, Ice Ball, Echoed Voice, Round, Pursuit, Beat Up…, y los basados en
-  felicidad Return/Frustration/PikaPapow/VeeveeVolley; Weather Ball/Terrain Pulse usan 50 BP fijo,
-  Rising Voltage 70 fijo, Terablast 80 fijo); los 27 movimientos dañinos con `basePower: 0` listados
+  automatización). En v0 aún no se calculan: callbacks multi-turno o de campo (Fury Cutter, Rollout,
+  Ice Ball, Echoed Voice, Spit Up, Pursuit, Beat Up; Round usa 60 BP fijo en individuales porque solo
+  dobla si otro Round lo llama en el mismo turno; Weather Ball/Terrain Pulse usan 50 BP fijo, Rising
+  Voltage 70 fijo, Terablast 80 fijo); los 22 movimientos dañinos con `basePower: 0` listados
   arriba; efectos `onHit`/`onTry` no implementados (salvo curar/despertar de Smelling Salts/Wake-Up
   Slap; p. ej. Clangorous Soul no pierde PS, Dream Eater no exige rival dormido), efectos de
   secundarios con `volatileStatus` distinto de confusión/flinch (Protección, Sustituto, Trampa…),
-  `secondaries[]` con `onHit` propio, otros `onBasePower`/condiciones no listados, eventos de
-  presentación de curación de estado (despertares, descongelaciones y curaciones de Smelling
-  Salts/Wake-Up Slap no emiten evento propio), modificadores de
+  `secondaries[]` con `onHit` propio, otros `onBasePower`/condiciones no listados, modificadores de
   peso por habilidad/objeto, ni el reinicio de etapa de tóxico al salir está validado contra Showdown;
   drenaje y retroceso no se aplican si el golpe decide el combate (regla del plan M1c; Showdown sí
   los aplica).

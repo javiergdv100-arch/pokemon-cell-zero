@@ -1,10 +1,10 @@
 #pragma once
 
-// Motor de combate CellZeroCore (M1a-M1e): estadisticas Gen 9, tipos, dano, turnos
+// Motor de combate CellZeroCore (M1a-M1f): estadisticas Gen 9, tipos, dano, turnos
 // individuales con equipos, cambios, reemplazos, empates de velocidad, criticos con ratio,
 // estados (brn/par/psn/tox/slp/frz), confusion/flinch, multi-golpe, secondaries[],
-// potencia variable, etapas de precision/evasion en la tirada y efectos de movimiento basicos.
-// Sin habilidades/objetos/clima/trampas/Mega/Tera/Z/Dinamax (M1f+).
+// potencia variable, etapas de precision/evasion, callbacks de estado de turno y efectos basicos.
+// Sin habilidades/objetos/clima/trampas/Mega/Tera/Z/Dinamax (M1g+).
 
 #include "CcData.h"
 
@@ -48,6 +48,12 @@ struct BattlePokemon {
     int confusionTime = 0;
     bool flinch = false;   // volatil flinch (se limpia al final del turno y al cambiar)
     int timesAttacked = 0; // veces que le han acertado ataques (Rage Fist: 50 + 50 x veces, tope 350); no se reinicia al cambiar (como Showdown 0.11.11)
+    // Estado de turno (como Showdown):
+    bool newlySwitched = false;    // ha entrado al campo este turno (Bolt Beak, Fishious Rend, Payback)
+    bool hurtThisTurn = false;     // ha recibido dano este turno (Assurance)
+    bool hitByFoeThisTurn = false; // el rival le hizo dano este turno (Avalanche, Revenge)
+    bool lastTurnMoveFailed = false; // su movimiento del turno anterior fallo (Stomping Tantrum, Temper Flare)
+    int happiness = 255;           // 0..255 (Return, Frustration, PikaPapow, VeeveeVolley); no se toca al iniciar batalla
 };
 
 // RNG con la misma semantica que el PRNG de Showdown: random(from) -> [0,from);
@@ -99,7 +105,7 @@ int CalcDamage(const CcData& data, const BattlePokemon& attacker, const BattlePo
                const MoveData& move, bool crit, int roll, int basePower = -1);
 
 enum class EventType {
-    MoveUsed, Miss, Crit, Effectiveness, Damage, StatusApplied, Boost, BoostFailed,
+    MoveUsed, Miss, Crit, Effectiveness, Damage, StatusApplied, StatusCured, Boost, BoostFailed,
     StatusDamage, Faint, Winner, TurnEnd, Failed, Switched, Heal, Drain, Recoil,
 };
 
@@ -177,6 +183,9 @@ private:
     IBattleRng& rng;
     int turnCount = 0;
     int winner = -1;
+    // Estado de turno compartido:
+    bool pendingMove[2] = {false, false}; // al bando aun le queda su movimiento por resolver este turno (queue.willMove)
+    int turnMoveResult[2] = {0, 0};       // 0 = sin definir, 1 = exito, 2 = fallo (moveThisTurnResult)
     std::vector<Event> events;
 };
 
