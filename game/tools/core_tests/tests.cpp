@@ -2,6 +2,7 @@
 #include "CcBattle.h"
 #include "CcData.h"
 #include "CcJson.h"
+#include "CcProgress.h"
 
 #include <cstdio>
 #include <functional>
@@ -5397,6 +5398,255 @@ TEST(m1i_review_regressions) {
         CHECK(b.Get(1).hp == 13);
         CHECK(rng.Empty());
     }
+}
+
+// ---- M1n: EXP/niveles/learnsets ----
+
+TEST(progress_exp_tables) {
+    struct Row {
+        GrowthRate g;
+        const char* id;
+        int exp[11]; // niveles 1,2,5,10,15,25,36,50,68,98,100 (Bulbapedia Gen V+ / PokeAPI experience.csv)
+    };
+    const int keyLevels[11] = {1, 2, 5, 10, 15, 25, 36, 50, 68, 98, 100};
+    const Row rows[6] = {
+        {GrowthRate::Erratic, "erratic", {0, 15, 237, 1800, 5737, 23437, 59719, 125000, 257834, 583539, 600000}},
+        {GrowthRate::Fast, "fast", {0, 6, 100, 800, 2700, 12500, 37324, 100000, 251545, 752953, 800000}},
+        {GrowthRate::MediumFast, "mediumfast", {0, 8, 125, 1000, 3375, 15625, 46656, 125000, 314432, 941192, 1000000}},
+        {GrowthRate::MediumSlow, "mediumslow", {0, 9, 135, 560, 2035, 11735, 40007, 117360, 314618, 995030, 1059860}},
+        {GrowthRate::Slow, "slow", {0, 10, 156, 1250, 4218, 19531, 58320, 156250, 393040, 1176490, 1250000}},
+        {GrowthRate::Fluctuating, "fluctuating", {0, 4, 65, 540, 1957, 12187, 46656, 142500, 415050, 1524731, 1640000}},
+    };
+    for (const Row& r : rows) {
+        CHECK(std::string(GrowthRateId(r.g)) == r.id);
+        CHECK(GrowthRateFromId(r.id) == r.g);
+        for (int i = 0; i < 11; ++i) {
+            const int got = ExpForLevel(r.g, keyLevels[i]);
+            if (got != r.exp[i]) {
+                std::printf("  ExpForLevel(%s, %d) = %d, esperado %d\n", r.id, keyLevels[i], got, r.exp[i]);
+            }
+            CHECK(got == r.exp[i]);
+        }
+    }
+    bool threw = false;
+    try {
+        GrowthRateFromId("medium");
+    } catch (const std::exception&) {
+        threw = true;
+    }
+    CHECK(threw);
+    threw = false;
+    try {
+        GrowthRateFromId("");
+    } catch (const std::exception&) {
+        threw = true;
+    }
+    CHECK(threw);
+}
+
+TEST(progress_level_for_exp_roundtrip) {
+    const GrowthRate rates[6] = {GrowthRate::Erratic, GrowthRate::Fast, GrowthRate::MediumFast,
+                                 GrowthRate::MediumSlow, GrowthRate::Slow, GrowthRate::Fluctuating};
+    for (GrowthRate g : rates) {
+        int prev = -1;
+        for (int level = 1; level <= 100; ++level) {
+            const int e = ExpForLevel(g, level);
+            CHECK(e > prev); // estrictamente creciente
+            CHECK(LevelForExp(g, e) == level); // ida y vuelta exacta
+            if (level < 100) {
+                const int next = ExpForLevel(g, level + 1);
+                CHECK(ExpToNextLevel(g, level) == next - e);
+                CHECK(LevelForExp(g, next - 1) == level); // umbral superior
+                CHECK(LevelForExp(g, e + 1) == level);    // umbral inferior
+            }
+            prev = e;
+        }
+        CHECK(ExpForLevel(g, 1) == 0);
+        CHECK(ExpToNextLevel(g, 100) == 0);
+        CHECK(ExpToNextLevel(g, 150) == 0);
+        CHECK(ExpToNextLevel(g, 0) == ExpToNextLevel(g, 1));
+        CHECK(LevelForExp(g, -1) == 1);
+        CHECK(LevelForExp(g, ExpForLevel(g, 100)) == 100);
+        CHECK(LevelForExp(g, ExpForLevel(g, 100) + 123456) == 100);
+        CHECK(ExpForLevel(g, 0) == 0);
+        CHECK(ExpForLevel(g, -5) == 0);
+        CHECK(ExpForLevel(g, 101) == ExpForLevel(g, 100));
+    }
+}
+
+TEST(progress_exp_gain) {
+    // Formula oficial Gen VII-IX (escalada): floor(b*L/5) * ((2L+10)/(L+Lp+10))^2.5 + 1,
+    // redondeo mitad hacia abajo, sin x1.5 por entrenador ni reparto entre participantes.
+    CHECK(ExpGain(64, 5, 5) == 65);       // mismo nivel: 64 + 1
+    CHECK(ExpGain(64, 5, 10) == 38);      // ganador 5 niveles por encima
+    CHECK(ExpGain(64, 50, 10) == 1982);   // ganador muy por debajo del rival
+    CHECK(ExpGain(635, 50, 50) == 6351);  // Blissey L50 vs L50
+    CHECK(ExpGain(635, 75, 50) == 14567); // ceil con redondeo mitad hacia abajo
+    CHECK(ExpGain(267, 50, 50) == 2671);
+    CHECK(ExpGain(112, 20, 15) == 584);
+    CHECK(ExpGain(112, 20, 30) == 285);
+    CHECK(ExpGain(340, 70, 70) == 4761);
+    CHECK(ExpGain(64, 100, 1) == 6303);
+    CHECK(ExpGain(1, 1, 100) == 1); // base 0 + 1
+    CHECK(ExpGain(0, 50, 50) == 0);
+    CHECK(ExpGain(-10, 50, 50) == 0);
+    // Niveles fuera de rango se limitan a 1..100
+    CHECK(ExpGain(64, 0, 0) == ExpGain(64, 1, 1));
+    CHECK(ExpGain(64, 150, 50) == ExpGain(64, 100, 50));
+    CHECK(ExpGain(64, 50, 150) == ExpGain(64, 50, 100));
+
+    // Formula plana historica (alternativa): floor(b*L/7), /participantes, x1.5 entrenador.
+    CHECK(ExpGainFlat(64, 5, 1, false) == 45);
+    CHECK(ExpGainFlat(64, 5, 1, true) == 67);
+    CHECK(ExpGainFlat(64, 5, 3, false) == 15);
+    CHECK(ExpGainFlat(64, 5, 3, true) == 22);
+    CHECK(ExpGainFlat(112, 20, 2, false) == 160);
+    CHECK(ExpGainFlat(112, 20, 2, true) == 240);
+    CHECK(ExpGainFlat(112, 20, 4, false) == 80);
+    CHECK(ExpGainFlat(112, 20, 4, true) == 120);
+    CHECK(ExpGainFlat(64, 1, 10, false) == 0); // sin minimo artificial al repartir
+    CHECK(ExpGainFlat(64, 5, 0, false) == 45); // participantes < 1 -> 1
+    CHECK(ExpGainFlat(64, 5, -3, true) == 67);
+    CHECK(ExpGainFlat(0, 5, 1, true) == 0);
+    CHECK(ExpGainFlat(64, 0, 1, false) == 9);
+    CHECK(ExpGainFlat(64, 101, 1, false) == 914);
+}
+
+TEST(progress_species_growth_and_base_exp) {
+    Json root = ParseJson(ReadTextFile(gDataDir + "/species.json"));
+    CHECK(root.IsArray());
+    CHECK(root.AsArray().size() == 1416);
+    int counts[6] = {0, 0, 0, 0, 0, 0};
+    int badGrowth = 0;
+    int badExp = 0;
+    std::map<std::string, std::pair<std::string, int>> got;
+    for (const Json& o : root.AsArray()) {
+        const std::string id = o.At("id").AsString();
+        const Json* g = o.Find("growthRate");
+        const Json* b = o.Find("baseExp");
+        if (!g || !g->IsString()) {
+            ++badGrowth;
+            continue;
+        }
+        GrowthRate gr;
+        try {
+            gr = GrowthRateFromId(g->str);
+        } catch (const std::exception&) {
+            ++badGrowth;
+            continue;
+        }
+        ++counts[static_cast<int>(gr)];
+        if (!b || !b->IsNumber() || b->num <= 0 || static_cast<double>(b->AsInt()) != b->num) {
+            ++badExp;
+            continue;
+        }
+        got[id] = {g->str, b->AsInt()};
+    }
+    CHECK(badGrowth == 0);
+    CHECK(badExp == 0);
+    CHECK(counts[static_cast<int>(GrowthRate::Erratic)] == 35);
+    CHECK(counts[static_cast<int>(GrowthRate::Fast)] == 76);
+    CHECK(counts[static_cast<int>(GrowthRate::MediumFast)] == 572);
+    CHECK(counts[static_cast<int>(GrowthRate::MediumSlow)] == 330);
+    CHECK(counts[static_cast<int>(GrowthRate::Slow)] == 389);
+    CHECK(counts[static_cast<int>(GrowthRate::Fluctuating)] == 14);
+
+    // Valores Gen IX (Bulbapedia); p. ej. Charizard 267 (no 240), Blissey 635, Mewtwo 340.
+    const std::pair<const char*, std::pair<const char*, int>> expect[] = {
+        {"bulbasaur", {"mediumslow", 64}},
+        {"charmander", {"mediumslow", 62}},
+        {"charizard", {"mediumslow", 267}},
+        {"venusaur", {"mediumslow", 263}},
+        {"pikachu", {"mediumfast", 112}},
+        {"blissey", {"fast", 635}},
+        {"clefable", {"fast", 242}},
+        {"snorlax", {"slow", 189}},
+        {"mewtwo", {"slow", 340}},
+        {"mew", {"mediumslow", 300}},
+        {"magikarp", {"slow", 40}},
+        {"dragapult", {"slow", 300}},
+        {"sprigatito", {"mediumslow", 62}},
+        {"eevee", {"mediumfast", 65}},
+        {"charizardmegax", {"mediumslow", 317}},
+        {"charizardgmax", {"mediumslow", 267}},
+        {"clefablemega", {"fast", 242}},
+        {"pikachupartner", {"mediumfast", 151}},
+        {"pikachustarter", {"mediumfast", 86}},
+        {"eeveestarter", {"mediumfast", 87}},
+        {"venusaurmega", {"mediumslow", 313}},
+    };
+    for (const auto& e : expect) {
+        auto it = got.find(e.first);
+        if (it == got.end() || it->second.first != e.second.first || it->second.second != e.second.second) {
+            std::printf("  species %s: growthRate/baseExp inesperado\n", e.first);
+        }
+        CHECK(it != got.end() && it->second.first == e.second.first && it->second.second == e.second.second);
+    }
+}
+
+TEST(progress_learnsets) {
+    LearnsetTable t = LearnsetTable::Load(gDataDir);
+    CHECK(t.HasSpecies("pikachu"));
+    CHECK(t.HasSpecies("bulbasaur"));
+    CHECK(t.HasSpecies("charizardmegax"));
+    CHECK(!t.HasSpecies("especiequenoexiste"));
+
+    // Set completo (cualquier metodo/generacion); formas heredan de base/preevolucion.
+    CHECK(t.CanLearn("pikachu", "thunderbolt"));
+    CHECK(t.CanLearn("pikachu", "quickattack"));
+    CHECK(!t.CanLearn("pikachu", "flamethrower"));
+    CHECK(!t.CanLearn("pikachu", "noexiste"));
+    CHECK(t.CanLearn("bulbasaur", "growl"));
+    CHECK(t.CanLearn("bulbasaur", "solarbeam"));
+    CHECK(!t.CanLearn("bulbasaur", "flamethrower"));
+    CHECK(!t.CanLearn("especiequenoexiste", "tackle"));
+    CHECK(t.CanLearn("charizardmegax", "flamethrower")); // forma sin learnset propio
+    CHECK(t.CanLearn("metapod", "tackle"));             // preevolucion (Caterpie)
+    CHECK(t.CanLearn("metapod", "stringshot"));
+    CHECK(t.CanLearn("rotomheat", "thunderbolt"));      // cadena de forma (Rotom)
+    CHECK(t.CanLearn("rotomheat", "overheat"));
+
+    // Niveles por subida de nivel (Gen 9; 0 = movimiento de evolucion).
+    CHECK(t.LearnLevel("bulbasaur", "growl") == 1);
+    CHECK(t.LearnLevel("bulbasaur", "tackle") == 1);
+    CHECK(t.LearnLevel("bulbasaur", "vinewhip") == 3);
+    CHECK(t.LearnLevel("bulbasaur", "growth") == 6);
+    CHECK(t.LearnLevel("bulbasaur", "leechseed") == 9);
+    CHECK(t.LearnLevel("bulbasaur", "seedbomb") == 18);
+    CHECK(t.LearnLevel("bulbasaur", "powerwhip") == 33);
+    CHECK(t.LearnLevel("bulbasaur", "solarbeam") == 36);
+    CHECK(t.LearnLevel("bulbasaur", "flamethrower") == -1);
+    CHECK(t.LearnLevel("bulbasaur", "noexiste") == -1);
+    CHECK(t.LearnLevel("charmander", "ember") == 4);
+    CHECK(t.LearnLevel("charmander", "flamethrower") == 24);
+    CHECK(t.LearnLevel("charmander", "metalclaw") == -1); // codigo Gen 3 no cuenta en Gen 9
+    CHECK(t.LearnLevel("charizard", "airslash") == 0);    // movimiento de evolucion (9L0)
+    CHECK(t.LearnLevel("charizard", "flamethrower") == 30);
+    CHECK(t.LearnLevel("charizardmegax", "airslash") == 0); // heredado de Charizard
+    CHECK(t.LearnLevel("pikachu", "thunderbolt") == 36);
+    CHECK(t.LearnLevel("pikachu", "agility") == 24); // Gen 9 (no 7L45)
+    CHECK(t.LearnLevel("rotomheat", "discharge") == 50); // heredado de Rotom
+    CHECK(t.LearnLevel("metapod", "harden") == 0);       // fallback Gen 8
+    CHECK(t.LearnLevel("caterpie", "bugbite") == 9);
+    CHECK(t.LearnLevel("especiequenoexiste", "tackle") == -1);
+
+    CHECK((t.MovesLearnedAtLevel("bulbasaur", 1) == std::vector<std::string>{"growl", "tackle"}));
+    CHECK((t.MovesLearnedAtLevel("bulbasaur", 18) == std::vector<std::string>{"seedbomb"}));
+    CHECK((t.MovesLearnedAtLevel("bulbasaur", 0).empty()));
+    CHECK((t.MovesLearnedAtLevel("charizard", 0) == std::vector<std::string>{"airslash"}));
+    CHECK((t.MovesLearnedAtLevel("charizard", 1) == std::vector<std::string>{"dragonclaw", "ember", "growl", "heatwave", "scratch", "smokescreen"}));
+    CHECK(t.MovesLearnedAtLevel("bulbasaur", 101).empty());
+    CHECK(t.MovesLearnedAtLevel("especiequenoexiste", 1).empty());
+
+    const std::vector<std::pair<int, std::string>> betweenExpected = {
+        {1, "growl"}, {1, "tackle"}, {3, "vinewhip"}, {6, "growth"}, {9, "leechseed"}};
+    CHECK((t.MovesLearnedBetween("bulbasaur", 1, 9) == betweenExpected));
+    CHECK(t.MovesLearnedBetween("bulbasaur", 10, 1).empty());
+    CHECK(t.MovesLearnedBetween("especiequenoexiste", 1, 100).empty());
+    const auto withZero = t.MovesLearnedBetween("charizard", 0, 1);
+    CHECK(withZero.size() == 7);
+    CHECK(!withZero.empty() && withZero.front() == std::make_pair(0, std::string("airslash")));
+    CHECK((t.MovesLearnedBetween("bulbasaur", 0, 0).empty()));
 }
 
 int main(int argc, char** argv) {
