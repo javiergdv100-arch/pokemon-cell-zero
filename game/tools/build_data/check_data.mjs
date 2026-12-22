@@ -131,6 +131,14 @@ ok(M.sacredsword?.ignoreEvasion === true && M.tackle?.ignoreEvasion === undefine
 const ignoreDef = moves.filter((m) => m.ignoreDefensive === true).map((m) => m.id).sort();
 ok(JSON.stringify(ignoreDef) === JSON.stringify(["chipaway", "darkestlariat", "nihillight", "sacredsword"]), `ignoreDefensive = ${JSON.stringify(ignoreDef)}`);
 ok(M.sacredsword?.ignoreDefensive === true && M.tackle?.ignoreDefensive !== true, `sacredsword ignoreDefensive = ${JSON.stringify(M.sacredsword?.ignoreDefensive)}`);
+// M1i: clima y trampas de entrada (sideCondition / weather)
+const sideConds = moves.filter((m) => m.sideCondition !== undefined).map((m) => `${m.id}:${m.sideCondition}`).sort();
+ok(JSON.stringify(sideConds) === JSON.stringify(["auroraveil:auroraveil", "craftyshield:craftyshield", "lightscreen:lightscreen", "luckychant:luckychant", "matblock:matblock", "mist:mist", "quickguard:quickguard", "reflect:reflect", "safeguard:safeguard", "spikes:spikes", "stealthrock:stealthrock", "stickyweb:stickyweb", "tailwind:tailwind", "toxicspikes:toxicspikes", "wideguard:wideguard"]), `sideCondition = ${JSON.stringify(sideConds)}`);
+const weatherMoves = moves.filter((m) => m.weather !== undefined).map((m) => `${m.id}:${m.weather}`).sort();
+ok(JSON.stringify(weatherMoves) === JSON.stringify(["chillyreception:snowscape", "hail:hail", "raindance:RainDance", "sandstorm:Sandstorm", "snowscape:snowscape", "sunnyday:sunnyday"]), `weather moves = ${JSON.stringify(weatherMoves)}`);
+ok(M.defog?.target === "normal" && M.defog?.accuracy === true, `defog = ${JSON.stringify({ t: M.defog?.target, a: M.defog?.accuracy })}`);
+ok(M.rapidspin?.basePower === 50 && M.rapidspin?.secondaries?.[0]?.self?.boosts?.spe === 1, `rapidspin = ${JSON.stringify({ b: M.rapidspin?.basePower, s: M.rapidspin?.secondaries })}`);
+ok(M.thunder?.accuracy === 70 && M.hurricane?.accuracy === 70 && M.blizzard?.accuracy === 70, `thunder/hurricane/blizzard acc = ${JSON.stringify({ t: M.thunder?.accuracy, h: M.hurricane?.accuracy, b: M.blizzard?.accuracy })}`);
 ok(moves.every((m) => m.nameEn && m.nameEs), "hay movimientos sin nameEn/nameEs");
 ok(dupCount(moves.map((m) => m.id)) === 0, `moves: hay ${dupCount(moves.map((m) => m.id))} ids duplicados`);
 const hpVariants = moves.filter((m) => m.id.startsWith("hiddenpower"));
