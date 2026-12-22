@@ -136,6 +136,14 @@ const sideConds = moves.filter((m) => m.sideCondition !== undefined).map((m) => 
 ok(JSON.stringify(sideConds) === JSON.stringify(["auroraveil:auroraveil", "craftyshield:craftyshield", "lightscreen:lightscreen", "luckychant:luckychant", "matblock:matblock", "mist:mist", "quickguard:quickguard", "reflect:reflect", "safeguard:safeguard", "spikes:spikes", "stealthrock:stealthrock", "stickyweb:stickyweb", "tailwind:tailwind", "toxicspikes:toxicspikes", "wideguard:wideguard"]), `sideCondition = ${JSON.stringify(sideConds)}`);
 const weatherMoves = moves.filter((m) => m.weather !== undefined).map((m) => `${m.id}:${m.weather}`).sort();
 ok(JSON.stringify(weatherMoves) === JSON.stringify(["chillyreception:snowscape", "hail:hail", "raindance:RainDance", "sandstorm:Sandstorm", "snowscape:snowscape", "sunnyday:sunnyday"]), `weather moves = ${JSON.stringify(weatherMoves)}`);
+// M1j: terreno, autoconmutacion y rotura de pantallas
+const terrainMoves = moves.filter((m) => m.terrain !== undefined).map((m) => `${m.id}:${m.terrain}`).sort();
+ok(JSON.stringify(terrainMoves) === JSON.stringify(["electricterrain:electricterrain", "grassyterrain:grassyterrain", "mistyterrain:mistyterrain", "psychicterrain:psychicterrain"]), `terrain moves = ${JSON.stringify(terrainMoves)}`);
+const selfSwitchMoves = moves.filter((m) => m.selfSwitch).map((m) => m.id).sort();
+ok(JSON.stringify(selfSwitchMoves) === JSON.stringify(["batonpass", "chillyreception", "flipturn", "partingshot", "revivalblessing", "shedtail", "teleport", "uturn", "voltswitch"]), `selfSwitch = ${JSON.stringify(selfSwitchMoves)}`);
+const breakScreens = moves.filter((m) => m.breaksScreens === true).map((m) => m.id).sort();
+ok(JSON.stringify(breakScreens) === JSON.stringify(["brickbreak", "psychicfangs", "ragingbull"]), `breaksScreens = ${JSON.stringify(breakScreens)}`);
+ok(M.chillyreception?.weather === "snowscape" && M.chillyreception?.selfSwitch === true, `chillyreception = ${JSON.stringify({ w: M.chillyreception?.weather, s: M.chillyreception?.selfSwitch })}`);
 ok(M.defog?.target === "normal" && M.defog?.accuracy === true, `defog = ${JSON.stringify({ t: M.defog?.target, a: M.defog?.accuracy })}`);
 ok(M.rapidspin?.basePower === 50 && M.rapidspin?.secondaries?.[0]?.self?.boosts?.spe === 1, `rapidspin = ${JSON.stringify({ b: M.rapidspin?.basePower, s: M.rapidspin?.secondaries })}`);
 ok(M.thunder?.accuracy === 70 && M.hurricane?.accuracy === 70 && M.blizzard?.accuracy === 70, `thunder/hurricane/blizzard acc = ${JSON.stringify({ t: M.thunder?.accuracy, h: M.hurricane?.accuracy, b: M.blizzard?.accuracy })}`);

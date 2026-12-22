@@ -51,8 +51,11 @@ struct MoveData {
     std::vector<std::string> ignoreImmunityTypes; // tipos cuya inmunidad ignora (p. ej. "ground" en Thousand Arrows)
     std::string status; // estado primario que aplica ("brn","par","psn","tox","slp","frz") o ""
     std::string volatileStatus; // volatil primario que aplica (p. ej. "confusion") o ""
-    std::string sideCondition;  // trampa de entrada que pone al lado objetivo ("stealthrock","spikes","toxicspikes","stickyweb") o ""
+    std::string sideCondition;  // trampa/pantalla que pone al lado objetivo ("stealthrock","spikes","toxicspikes","stickyweb","reflect","lightscreen","auroraveil") o ""
     std::string weather;        // clima que pone (id Showdown en minusculas: "sunnyday","raindance","sandstorm","snowscape","hail") o ""
+    std::string terrain;        // terreno que pone (id Showdown: "electricterrain","grassyterrain","psychicterrain","mistyterrain") o ""
+    bool selfSwitch = false;    // autoconmutacion (Chilly Reception, U-turn, Volt Switch...); solo Chilly Reception se modela
+    bool breaksScreens = false; // rompe Reflect/Light Screen/Aurora Veil del lado objetivo antes del dano (Brick Break, Psychic Fangs, Raging Bull)
     std::map<std::string, int> boosts; // atk/def/spa/spd/spe/accuracy/evasion -> etapas
     std::map<std::string, int> selfBoosts; // move.self.boosts (al usuario tras golpear; p. ej. Close Combat, Overheat)
     int selfChance = -1;               // move.self.chance: -1 = sin campo (se tira Random(100) y se aplica siempre)
