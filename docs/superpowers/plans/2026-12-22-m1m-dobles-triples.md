@@ -193,3 +193,40 @@ dobles, más 42 sondas `m1m_*` y tests C++ con dorados.
   `getRandomTarget`) aunque el oráculo Gen 6 no; las sondas Gen 6 se usan para HP/posición/orden y los tests C++ añaden
   las llamadas extra. (4) `Costar` implementado como copia directa de boosts (lote B no exigido); documentado como
   parcial. (5) auto-centro/Shift/Ally Switch emiten `EventType::Swapped` (texto motivo) en vez de logs `-center`/`-swap`.
+
+## As-built — segunda fusión (main `4887011`)
+
+- **Merge:** `git merge main` en `feat/m1m-dobles-triples`; se conserva M1m y se integran M1l-b (`3cf4c5a`), revisión
+  M1l-a/be5ea74 (`be5ea74`), serialización M1n-a (`06361e3`) y M1l-d (`4887011`).
+- **Resolución:** `CcBattle.h` con `DamageContext.multi` + `hitSubstitute`, `EventType::Item`, API legacy y por ranura
+  de M1l-b, `RecordFoeDamage/AddStockpile/RemoveStockpile/EatFlingBerry` por `SlotRef`, `partyOrder`, `pivotSlot`
+  y declaraciones de serialización; `CcBattle.cpp` con `ResolveActionSlot` regenerado desde el `ResolveAction` actual de
+  main (+ Encore/objetivos/selfdestruct/Telepathy/M1m) y eventos con `slot/otherSlot` (se corrigieron dos sombreados
+  de `slot` en Encore/Disable que corrompían `turnMoveResult`/`otherSlot` en la ranura 1), `BeforeMoveChecksMulti`
+  con BeforeMove de M1l-b (Disable/Taunt/Imprison/Destiny Bond/Encore) y limpieza de `pendingGimmick` por ranura en
+  `StepMulti`/cambios; `probe.cjs` con 868 escenarios de main + 42 `m1m_*`; `CcBattleSerialization.cpp` adaptado.
+- **Multi-ranura M1l-b/M1l-d/be5ea74:** Leech Seed guarda lado/ranura de origen (`leechSeedSourceSide/Slot`); Curse,
+  trampas parciales, Taunt/Encore/Disable/Torment/Imprison/Yawn/Perish Song/Destiny Bond por ranura; `RecordFoeDamage`
+  y `lastFoeAttackerSide/Slot` por ranura (Counter/Mirror Coat/Metal Burst/Comeuppance se redirigen al último atacante
+  real); spread Explosion con `selfdestruct always` (el usuario cae antes de precisión y el daño resuelve a todos los
+  adyacentes, aliado incluido) y Destiny Bond contra daño spread; Beat Up con `partyOrder`; `lastTurnMoveSucceeded` por
+  ranura; `hitSubstitute`/`applySubMoveEffects`/`shieldContact`/`subHits`/Intimidate y Supersweet Syrup contra sustituto
+  por rival adyacente.
+- **Serialización M1n-a multi-ranura:** bloque opcional `multi` solo fuera de singles (`activePerHalf`, filas por ranura
+  de `active/chosen/pendingGimmick/pendingMove/turnMoveResult/replacementDone`, `partyOrder`, `pivotSlot`,
+  `actionSelfSwitchSide/Slot`, `queue`/`pivotQueue` con `ActiveMove` y `effectOrderCounter`); campos opcionales M1m/M1l-d
+  por Pokémon (objetivo del último movimiento, Helping Hand, Rage Powder/Follow Me, Ally Switch, `attackedByMask`,
+  `lastFoeAttacker*`, origen de Leech Seed, Stockpile/deudas, Counter/Mirror Coat, `lastDamagedBy*`, `flingPending`);
+  esquema singles v1 intacto y `Restore` legacy rellena defaults.
+- **Pruebas/verificación:** **186 tests, 11.064 comprobaciones, 0 fallos** (167 main + 19 M1m, incluidos
+  `m1m_doubles_m1lb_volatiles_by_slot`, `m1m_doubles_m1ld_counter_and_spread_destinybond`,
+  `m1m_doubles_be5ea74_intimidate_sub_and_subhits`, `m1m_doubles_serialization_roundtrip` (pivote a mitad de turno con
+  `pivotQueue`, Mega/Tera pendiente y volátiles) y `m1m_triples_serialization_roundtrip`); `check_data.mjs` OK;
+  `probe.cjs` 910 escenarios (868 main + 42 `m1m_*`), ejecución completa OK, `queueLeft` vacío en todos;
+  `build_runner.ps1` + `random_battles.cjs --profile p0 --cases 10 --seed 20261222 --roundtrip` OK (10/10, 94
+  comprobaciones Serialize/Restore).
+- **Riesgos/decisiones:** el bloque `multi` no aparece en singles para no romper `save_snapshot_schema`; los campos
+  nuevos de Pokémon son opcionales con defaults; los eventos de M1l-b/M1l-d/M1m son trazas del motor (no protocolo
+  literal); el orden de `Faint` del usuario de Explosion respecto al daño es la convención del motor M1l-d; G-Max
+  “a todos” sigue en individuales; los empates de handlers fuera de cola/reemplazo/residual y el resto del listado
+  “Pendiente/fuera de M1m” del README siguen fuera.

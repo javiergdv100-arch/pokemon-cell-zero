@@ -17,6 +17,7 @@ $srcs = @(
     (Join-Path $core "CcJson.cpp"),
     (Join-Path $core "CcData.cpp"),
     (Join-Path $core "CcBattle.cpp"),
+    (Join-Path $core "CcBattleSerialization.cpp"),
     (Join-Path $here "runner.cpp")
 ) | ForEach-Object { '"' + (& $fw $_) + '"' }
 
