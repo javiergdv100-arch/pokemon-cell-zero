@@ -74,6 +74,14 @@ const TEAMS = {
   },
 };
 
+// Helpers M1j: habilidad Run Away inerte por defecto (evita Static, Intimidate, etc. de la especie).
+const m1jMon = (species, ability, item, moves, extra = {}) => {
+  const m = { species, level: 50, ability, moves, ...extra };
+  if (item) m.item = item;
+  return m;
+};
+const m1j = (species, moves, extra = {}) => m1jMon(species, "Run Away", undefined, moves, extra);
+
 const SCENARIOS = {
   // Pikachu Thunderbolt -> Blastoise y Blastoise Surf -> Pikachu, sin critico, roll 15 / roll 0
   bolt_roll15: [TEAMS.bolt, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15, 99, 0, 23, 15] }]],
@@ -1715,6 +1723,476 @@ const SCENARIOS = {
     p2: [{ species: "Snorlax", level: 50, ability: "Run Away", moves: ["splash"] }],
   }, [
     { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+
+  // ---- M1j: terreno ----
+  // Mismo terreno falla (sin RNG); Stomping Tantrum del turno siguiente dobla (150 BP: Snorlax 235 -> 155)
+  m1j_terrain_same_fail_tantrum: [{
+    p1: [m1j("Mew", ["electricterrain", "stompingtantrum", "splash"])],
+    p2: [m1j("Snorlax", ["splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  // Otro terreno sustituye y reinicia duracion: EV T1 (termina T5), Grassy T3 (termina T7)
+  m1j_terrain_overwrite_expire: [{
+    p1: [m1j("Mew", ["electricterrain", "grassyterrain", "splash"])],
+    p2: [m1j("Snorlax", ["splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 3"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [] },
+    ...[0, 1, 2, 3, 4].map(() => ({ choices: [["p1", "move 3"], ["p2", "move 1"]], queue: [] })),
+  ]],
+  // Habilidades Surge al entrar: Blastoise (Electric Surge, 98) y Snorlax (Grassy Surge + Terrain Extender, 50):
+  // el lento sustituye -> Grassy Terrain 8 turnos (termina T8)
+  m1j_terrain_surge_leads_extender: [{
+    p1: [m1jMon("Snorlax", "Grassy Surge", "Terrain Extender", ["splash"])],
+    p2: [m1jMon("Blastoise", "Electric Surge", undefined, ["splash"])],
+  }, [
+    ...[0, 1, 2, 3, 4, 5, 6, 7].map(() => ({ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] })),
+  ]],
+  // Electric Surge con el mismo terreno activo no reinicia la duracion (EV puesto en T1 termina en T5)
+  m1j_terrain_surge_same_no_reset: [{
+    p1: [m1j("Mew", ["electricterrain", "splash"]), m1jMon("Raichu", "Electric Surge", undefined, ["splash"])],
+    p2: [m1j("Snorlax", ["splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "switch 2"], ["p2", "move 1"]], queue: [] },
+    ...[0, 1, 2, 3].map(() => ({ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] })),
+  ]],
+  // Terrain Extender en el movimiento: EV T1 dura 8 turnos (termina T8)
+  m1j_terrain_extender_move: [{
+    p1: [m1jMon("Mew", "Run Away", "Terrain Extender", ["electricterrain", "splash"])],
+    p2: [m1j("Snorlax", ["splash"])],
+  }, [
+    ...[0, 1, 2, 3, 4, 5, 6, 7].map((i) => ({ choices: [["p1", i === 0 ? "move 1" : "move 2"], ["p2", "move 1"]], queue: [] })),
+  ]],
+  // Electric Terrain: Spore bloqueado a grounded (sin tirada de duracion), permitido a Pidgeot volador;
+  // Thunderbolt de Mew grounded con boost x1.3
+  m1j_electric_terrain_sleep: [{
+    p1: [m1j("Mew", ["electricterrain", "spore", "thunderbolt", "splash"])],
+    p2: [m1j("Snorlax", ["splash"]), m1j("Pidgeot", ["splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0] },
+    { choices: [["p1", "move 3"], ["p2", "move 1"]], queue: [0, 23, 15, 99] },
+    { choices: [["p1", "move 4"], ["p2", "switch 2"]], queue: [] },
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0, 0] },
+  ]],
+  // Misty Terrain: Toxic y Confusion bloqueados a grounded (sin RNG de duracion), Dragon Pulse x0.5;
+  // Pidgeot (no grounded) recibe Toxic y Dragon Pulse normal
+  m1j_misty_terrain: [{
+    p1: [m1j("Mew", ["mistyterrain", "toxic", "confuseray", "dragonpulse"])],
+    p2: [m1j("Snorlax", ["splash"]), m1j("Pidgeot", ["splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0] },
+    { choices: [["p1", "move 3"], ["p2", "move 1"]], queue: [0] },
+    { choices: [["p1", "move 4"], ["p2", "move 1"]], queue: [0, 23, 15] },
+    { choices: [["p1", "move 2"], ["p2", "switch 2"]], queue: [0] },
+    { choices: [["p1", "move 4"], ["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  // Psychic Surge al inicio: Fake Out y Quick Attack bloqueados sin tiradas y cuentan como fallo (Stomping 150 BP -> 62)
+  m1j_psychic_terrain_priority: [{
+    p1: [m1jMon("Mew", "Psychic Surge", undefined, ["splash"])],
+    p2: [m1j("Snorlax", ["fakeout", "quickattack", "stompingtantrum", "splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 1"], ["p2", "move 2"]], queue: [] },
+    { choices: [["p1", "move 1"], ["p2", "move 3"]], queue: [0, 23, 15] },
+  ]],
+  // Psychic Terrain bloquea al objetivo grounded aunque el atacante sea volador; Mew grounded si golpea a Pidgeot volador
+  m1j_psychic_terrain_airborne: [{
+    p1: [m1jMon("Mew", "Psychic Surge", undefined, ["quickattack", "splash"])],
+    p2: [m1j("Pidgeot", ["quickattack", "splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  // Psychic Terrain boost x1.3 a movimientos Psiquicos de atacante grounded (Psychic con STAB) y caduca en T5
+  m1j_psychic_terrain_boost: [{
+    p1: [m1jMon("Mew", "Psychic Surge", undefined, ["psychic", "splash"])],
+    p2: [m1j("Snorlax", ["splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15, 99] },
+    ...[0, 1, 2, 3].map(() => ({ choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [] })),
+  ]],
+  // Grassy Terrain: Earthquake a la mitad, Energy Ball x1.3, curacion 1/16 antes de Restos y tambien el ultimo turno (T5)
+  m1j_grassy_heal_and_moves: [{
+    p1: [m1j("Mew", ["grassyterrain", "swordsdance", "earthquake", "energyball"])],
+    p2: [m1jMon("Snorlax", "Run Away", "Leftovers", ["splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 3"], ["p2", "move 1"]], queue: [0, 23, 15] },
+    { choices: [["p1", "move 4"], ["p2", "move 1"]], queue: [0, 23, 15, 99] },
+    { choices: [["p1", "move 4"], ["p2", "move 1"]], queue: [0, 23, 15, 99] },
+    { choices: [["p1", "move 4"], ["p2", "move 1"]], queue: [0, 23, 15, 99] },
+  ]],
+  // Grassy Terrain con maxPS 14: Tackle deja a Snorlax a 12 y la curacion es minimo 1 -> 13
+  m1j_grassy_lowhp_min1: [{
+    p1: [m1jMon("Mew", "Run Away", undefined, ["grassyterrain", "tackle"], { level: 1 })],
+    p2: [m1jMon("Snorlax", "Run Away", undefined, ["splash"], { level: 1 })],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  // Grassy Terrain no cura a Pidgeot (volador)
+  m1j_grassy_grounded_only: [{
+    p1: [m1j("Mew", ["grassyterrain", "tackle"])],
+    p2: [m1j("Pidgeot", ["splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  // Semillas: al poner el terreno (TerrainChange) las consumen ambos activos (Mew Electric Seed, Snorlax Grassy Seed);
+  // al cambiar a Pidgeot (volador) con Grassy activo no se consume; al poner Electric Terrain la consume tambien (sin grounded)
+  m1j_seeds_terrain_change: [{
+    p1: [m1jMon("Mew", "Run Away", "Electric Seed", ["electricterrain", "splash"])],
+    p2: [m1jMon("Snorlax", "Run Away", "Grassy Seed", ["grassyterrain", "splash"]), m1jMon("Pidgeot", "Run Away", "Electric Seed", ["splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 1"], ["p2", "switch 2"]], queue: [] },
+  ]],
+  // Semilla al entrar: Raichu (Electric Surge, 130) y Pidgeot @Electric Seed (121) cambian; Electric Surge pone terreno
+  // antes de que Pidgeot pise Stealth Rock y luego la semilla se consume tras las trampas
+  m1j_seed_entry_and_surge: [{
+    p1: [m1j("Mew", ["stealthrock", "splash"]), m1jMon("Raichu", "Electric Surge", undefined, ["splash"])],
+    p2: [m1j("Snorlax", ["splash"]), m1jMon("Pidgeot", "Run Away", "Electric Seed", ["splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "switch 2"], ["p2", "switch 2"]], queue: [] },
+  ]],
+  // Semilla con Def ya a +6: se consume igualmente y el boost no cambia (def 6)
+  m1j_seed_max_boost: [{
+    p1: [m1j("Mew", ["electricterrain", "splash"])],
+    p2: [m1jMon("Snorlax", "Run Away", "Electric Seed", ["irondefense", "splash"])],
+  }, [
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 1"], ["p2", "move 2"]], queue: [] },
+  ]],
+  // Rising Voltage: 70 BP sin terreno (Snorlax 210), x2 + x1.3 vs grounded (147), sin x2 vs Pidgeot volador (66)
+  m1j_rising_voltage: [{
+    p1: [m1j("Mew", ["electricterrain", "risingvoltage", "splash"])],
+    p2: [m1j("Snorlax", ["splash"]), m1j("Pidgeot", ["splash"])],
+  }, [
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0, 23, 15] },
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0, 23, 15] },
+    { choices: [["p1", "move 2"], ["p2", "switch 2"]], queue: [0, 23, 15] },
+  ]],
+  // Expanding Force: 80 BP sin terreno (193), x1.3 terreno x1.5 movimiento en Psychic Terrain (111)
+  m1j_expanding_force: [{
+    p1: [m1j("Mew", ["psychicterrain", "expandingforce", "splash"])],
+    p2: [m1j("Snorlax", ["splash"])],
+  }, [
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0, 23, 15] },
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  // Terrain Pulse: sin terreno Normal 50 BP (Snorlax 217), Electrico y Herboso 100 BP y x1.3 (172 y 155)
+  m1j_terrain_pulse: [{
+    p1: [m1j("Mew", ["terrainpulse", "electricterrain", "grassyterrain", "splash"])],
+    p2: [m1j("Snorlax", ["splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] },
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] },
+    { choices: [["p1", "move 3"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  // Terrain Pulse Psiquico (100 BP x1.3 y STAB) y Hada (100 BP sin boost)
+  m1j_terrain_pulse_psymist: [{
+    p1: [m1j("Mew", ["terrainpulse", "psychicterrain", "mistyterrain", "splash"])],
+    p2: [m1j("Snorlax", ["splash"])],
+  }, [
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] },
+    { choices: [["p1", "move 3"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  // Terrain Pulse con usuario volador: no dobla potencia ni cambia de tipo (sigue Normal 50 BP: Mew 153)
+  m1j_terrain_pulse_flying: [{
+    p1: [m1j("Mew", ["electricterrain", "splash"])],
+    p2: [m1j("Pidgeot", ["terrainpulse", "splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 2"]], queue: [] },
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  // Atacante volador no recibe el boost x1.3 de Electric Terrain (Pidgeot Thunderbolt a Mew)
+  m1j_terrain_flying_attacker: [{
+    p1: [m1j("Mew", ["electricterrain", "splash"])],
+    p2: [m1j("Pidgeot", ["thunderbolt", "splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 2"]], queue: [] },
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0, 23, 15, 99] },
+  ]],
+  // Misty Explosion en Misty Terrain: 100 BP x1.5 (Snorlax 183); el usuario cae por selfdestruct (Mew fnt)
+  m1j_misty_explosion: [{
+    p1: [m1j("Mew", ["mistyterrain", "mistyexplosion"])],
+    p2: [m1j("Snorlax", ["splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  // Misty Explosion sin terreno: 100 BP (Snorlax 200)
+  m1j_misty_explosion_no_terrain: [{
+    p1: [m1j("Mew", ["mistyexplosion"])],
+    p2: [m1j("Snorlax", ["splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  // Grassy Glide: sin terreno Blastoise (98) va antes que Snorlax (50); con Grassy Terrain Snorlax (+1 prioridad) va antes
+  m1j_grassy_glide_priority: [{
+    p1: [m1j("Blastoise", ["grassyterrain", "tackle", "splash"])],
+    p2: [m1j("Snorlax", ["grassyglide", "splash"])],
+  }, [
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0, 23, 15, 0, 23, 15] },
+    { choices: [["p1", "move 1"], ["p2", "move 2"]], queue: [] },
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0, 23, 15, 0, 23, 15] },
+  ]],
+  // Grassy Glide con usuario volador (Pidgey, 81 < Mew 120) no gana prioridad: Mew Tackle va primero
+  m1j_grassy_glide_flying: [{
+    p1: [m1j("Mew", ["grassyterrain", "tackle", "splash"])],
+    p2: [m1j("Pidgey", ["grassyglide", "splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 2"]], queue: [] },
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0, 23, 15, 0, 23, 15] },
+  ]],
+  // Steel Roller: falla sin terreno (sin tirada; Stomping Tantrum siguiente dobla: Snorlax 155); con terreno golpea 130 BP
+  // y lo limpia antes del residual; contra Shedinja (Wonder Guard) es inmune y deja el terreno
+  m1j_steel_roller: [{
+    p1: [m1j("Mew", ["steelroller", "grassyterrain", "stompingtantrum", "splash"])],
+    p2: [m1j("Snorlax", ["splash"]), m1jMon("Shedinja", "Wonder Guard", undefined, ["splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 3"], ["p2", "move 1"]], queue: [0, 23, 15] },
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] },
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 1"], ["p2", "switch 2"]], queue: [] },
+  ]],
+  // Steel Roller debilita a Blastoise L5 y aun asi limpia el terreno
+  m1j_steel_roller_ko: [{
+    p1: [m1j("Mew", ["grassyterrain", "steelroller"])],
+    p2: [m1jMon("Blastoise", "Run Away", undefined, ["splash"], { level: 5 })],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  // Psyblade: 80 BP sin terreno (Mew 158); x1.5 en Electric Terrain (Mew 133); tambien con usuario volador (Pidgeot: Mew 114)
+  m1j_psyblade: [{
+    p1: [m1j("Mew", ["electricterrain", "splash"])],
+    p2: [m1j("Snorlax", ["psyblade", "splash"]), m1j("Pidgeot", ["psyblade"])],
+  }, [
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0, 23, 15] },
+    { choices: [["p1", "move 1"], ["p2", "move 2"]], queue: [] },
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0, 23, 15] },
+    { choices: [["p1", "move 2"], ["p2", "switch 2"]], queue: [] },
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  // Magnitude: Random(100) antes de precision (raw 0 -> 10 BP: Snorlax 229); en Grassy Terrain 150 BP x0.5 -> 40 de dano;
+  // Bulldoze 60 BP x0.5 y baja Vel -1
+  m1j_magnitude_bulldoze: [{
+    p1: [m1j("Mew", ["grassyterrain", "magnitude", "bulldoze"])],
+    p2: [m1j("Snorlax", ["splash"])],
+  }, [
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0, 0, 23, 15] },
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [99, 0, 23, 15] },
+    { choices: [["p1", "move 3"], ["p2", "move 1"]], queue: [0, 23, 15, 0] },
+  ]],
+
+  // ---- M1j: pantallas ----
+  // Reflect (fisico x0.5) y Light Screen (especial x0.5): repetir falla; Reflect termina en T5 y LS en T7
+  m1j_screens_reflect_lightscreen: [{
+    p1: [m1j("Mew", ["reflect", "lightscreen", "splash"])],
+    p2: [m1j("Snorlax", ["tackle", "hypervoice", "splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] },
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] },
+    { choices: [["p1", "move 2"], ["p2", "move 2"]], queue: [0, 23, 15] },
+    { choices: [["p1", "move 3"], ["p2", "move 2"]], queue: [0, 23, 15] },
+    { choices: [["p1", "move 3"], ["p2", "move 1"]], queue: [0, 23, 15] },
+    { choices: [["p1", "move 3"], ["p2", "move 1"]], queue: [0, 23, 15] },
+    { choices: [["p1", "move 3"], ["p2", "move 1"]], queue: [0, 23, 15] },
+    { choices: [["p1", "move 3"], ["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  // Critico ignora Reflect (Tackle critico 39: Mew 163 -> 124)
+  m1j_screen_crit: [{
+    p1: [m1j("Mew", ["reflect", "splash"])],
+    p2: [m1j("Snorlax", ["tackle", "splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] },
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0, 0, 15] },
+  ]],
+  // Aurora Veil: falla sin nieve/hail; en nieve reduce fisico y especial; repetir falla; Brick Break la rompe antes del dano
+  m1j_aurora_veil: [{
+    p1: [m1j("Mew", ["snowscape", "auroraveil", "splash"])],
+    p2: [m1j("Snorlax", ["tackle", "hypervoice", "brickbreak", "splash"])],
+  }, [
+    { choices: [["p1", "move 2"], ["p2", "move 4"]], queue: [] },
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] },
+    { choices: [["p1", "move 2"], ["p2", "move 2"]], queue: [0, 23, 15] },
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0, 23, 15] },
+    { choices: [["p1", "move 3"], ["p2", "move 3"]], queue: [0, 23, 15] },
+  ]],
+  // Aurora Veil funciona con granizo (Hail)
+  m1j_aurora_veil_hail: [{
+    p1: [m1j("Mew", ["auroraveil", "splash"])],
+    p2: [m1j("Snorlax", ["hail", "splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 1"], ["p2", "move 2"]], queue: [] },
+  ]],
+  // Reflect + Aurora Veil coexisten sin apilar: fisico x0.5 (Tackle 12), especial x0.5 (Hyper Voice 18, AV);
+  // Brick Break rompe ambas antes del dano (15)
+  m1j_screens_reflect_av: [{
+    p1: [m1j("Mew", ["snowscape", "reflect", "auroraveil", "splash"])],
+    p2: [m1j("Snorlax", ["tackle", "hypervoice", "brickbreak", "splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 4"]], queue: [] },
+    { choices: [["p1", "move 2"], ["p2", "move 4"]], queue: [] },
+    { choices: [["p1", "move 3"], ["p2", "move 4"]], queue: [] },
+    { choices: [["p1", "move 4"], ["p2", "move 1"]], queue: [0, 23, 15] },
+    { choices: [["p1", "move 4"], ["p2", "move 2"]], queue: [0, 23, 15] },
+    { choices: [["p1", "move 4"], ["p2", "move 3"]], queue: [0, 23, 15] },
+  ]],
+  // Light Clay: Reflect (T2), Light Screen (T3) y Aurora Veil (T4) duran 8 turnos (terminan T9, T10, T11);
+  // Mew pasa a Pikachu en T5 (sin empate de velocidad con Snorlax) para no repetir movimientos
+  m1j_screens_lightclay: [{
+    p1: [m1jMon("Mew", "Run Away", "Light Clay", ["snowscape", "reflect", "lightscreen", "auroraveil"]), m1j("Pikachu", ["splash"])],
+    p2: [m1j("Snorlax", ["splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 3"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 4"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "switch 2"], ["p2", "move 1"]], queue: [] },
+    ...[0, 1, 2, 3, 4, 5].map(() => ({ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] })),
+  ]],
+  // Brick Break y Psychic Fangs rompen Reflect + Light Screen antes del dano
+  m1j_screens_break: [{
+    p1: [m1j("Mew", ["reflect", "lightscreen", "splash"])],
+    p2: [m1j("Snorlax", ["brickbreak", "psychicfangs", "splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 3"]], queue: [] },
+    { choices: [["p1", "move 2"], ["p2", "move 3"]], queue: [] },
+    { choices: [["p1", "move 3"], ["p2", "move 1"]], queue: [0, 23, 15] },
+    { choices: [["p1", "move 1"], ["p2", "move 3"]], queue: [] },
+    { choices: [["p1", "move 2"], ["p2", "move 3"]], queue: [] },
+    { choices: [["p1", "move 3"], ["p2", "move 2"]], queue: [0, 23, 15] },
+  ]],
+  // Brick Break que falla por precision (evasion +1, raw 99) no rompe Reflect; contra Gengar (Fantasma, inmune a Lucha) tampoco
+  m1j_brickbreak_miss_immune: [{
+    p1: [m1j("Mew", ["reflect", "doubleteam", "splash"]), m1j("Gengar", ["splash"])],
+    p2: [m1j("Snorlax", ["brickbreak", "splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 2"]], queue: [] },
+    { choices: [["p1", "move 2"], ["p2", "move 2"]], queue: [] },
+    { choices: [["p1", "move 3"], ["p2", "move 1"]], queue: [99] },
+    { choices: [["p1", "switch 2"], ["p2", "move 1"]], queue: [] },
+  ]],
+  // Raging Bull de Tauros-Paldea-Combat (tipo Lucha) rompe Reflect + Light Screen antes del dano (Blastoise 154 -> 99)
+  m1j_raging_bull: [{
+    p1: [m1j("Blastoise", ["reflect", "lightscreen", "splash"])],
+    p2: [m1j("Tauros-Paldea-Combat", ["ragingbull", "splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 2"]], queue: [] },
+    { choices: [["p1", "move 2"], ["p2", "move 2"]], queue: [] },
+    { choices: [["p1", "move 3"], ["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  // Defog quita Reflect/Light Screen/Aurora Veil y trampas del lado rival, la trampa propia y limpia el terreno;
+  // Defog con evasion -6 y solo Reflect/trampas/terreno falla (Stomping Tantrum dobla) pero limpia pantallas/terreno
+  m1j_defog_removes_screens_and_terrain: [{
+    p1: [m1j("Mew", ["stealthrock", "defog", "electricterrain", "splash"])],
+    p2: [m1j("Snorlax", ["reflect", "lightscreen", "splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 4"], ["p2", "move 2"]], queue: [] },
+    { choices: [["p1", "move 2"], ["p2", "move 3"]], queue: [] },
+    { choices: [["p1", "move 3"], ["p2", "move 3"]], queue: [] },
+    { choices: [["p1", "move 2"], ["p2", "move 3"]], queue: [] },
+  ]],
+  m1j_defog_fail_cases: [{
+    p1: [m1j("Mew", ["defog", "stompingtantrum", "electricterrain", "splash"])],
+    p2: [m1j("Snorlax", ["reflect", "splash"])],
+  }, [
+    ...[0, 1, 2, 3, 4, 5].map(() => ({ choices: [["p1", "move 1"], ["p2", "move 2"]], queue: [] })),
+    { choices: [["p1", "move 4"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 1"], ["p2", "move 2"]], queue: [] },
+    { choices: [["p1", "move 2"], ["p2", "move 2"]], queue: [0, 23, 15] },
+    { choices: [["p1", "move 3"], ["p2", "move 2"]], queue: [] },
+    { choices: [["p1", "move 1"], ["p2", "move 2"]], queue: [] },
+    { choices: [["p1", "move 2"], ["p2", "move 2"]], queue: [0, 23, 15] },
+  ]],
+  // Defog no quita las pantallas propias (Reflect de p1 sigue); quita las del rival y trampas de ambos lados
+  m1j_defog_own_screens: [{
+    p1: [m1j("Mew", ["reflect", "stealthrock", "defog", "splash"])],
+    p2: [m1j("Snorlax", ["stealthrock", "reflect", "splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 2"], ["p2", "move 2"]], queue: [] },
+    { choices: [["p1", "move 3"], ["p2", "move 3"]], queue: [] },
+  ]],
+
+  // ---- M1j: Chilly Reception ----
+  // Mas rapido (Blastoise 98 > Snorlax 50): pone nieve y pausa pidiendo cambio; Pikachu entra y recibe Tackle (110 -> 59)
+  m1j_chilly_faster_pivot: [{
+    p1: [m1j("Blastoise", ["chillyreception", "splash"]), m1j("Pikachu", ["splash"]), m1j("Snorlax", ["splash"])],
+    p2: [m1j("Snorlax", ["tackle", "splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "switch 2"]], queue: [0, 23, 15] },
+  ]],
+  // Mas lento (Slowbro 50? Rhydon 60): Rhydon pega primero (Slowbro 152), luego Chilly pide cambio; Pikachu entra y termina el turno
+  m1j_chilly_slower_pivot: [{
+    p1: [m1j("Slowbro", ["chillyreception", "splash"]), m1j("Pikachu", ["splash"])],
+    p2: [m1j("Rhydon", ["tackle", "splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] },
+    { choices: [["p1", "switch 2"]], queue: [] },
+  ]],
+  // Pivote contra trampas: Pikachu entra con Stealth Rock (110 -> 97) y luego recibe Tackle (46)
+  m1j_chilly_hazards: [{
+    p1: [m1j("Blastoise", ["chillyreception", "splash"]), m1j("Pikachu", ["splash"])],
+    p2: [m1j("Snorlax", ["stealthrock", "tackle", "splash"])],
+  }, [
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 1"], ["p2", "move 2"]], queue: [] },
+    { choices: [["p1", "switch 2"]], queue: [0, 23, 15] },
+  ]],
+  // Chilly Reception con Icy Rock (8 turnos) y Pikachu con Snow Warning al entrar: misma nieve, no reinicia (termina T8)
+  m1j_chilly_icyrock_snowwarning: [{
+    p1: [m1jMon("Blastoise", "Run Away", "Icy Rock", ["chillyreception", "splash"]), m1jMon("Pikachu", "Snow Warning", undefined, ["splash"])],
+    p2: [m1j("Snorlax", ["splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "switch 2"]], queue: [] },
+    ...[0, 1, 2, 3, 4, 5, 6, 7].map(() => ({ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] })),
+  ]],
+  // Chilly Reception con nieve ya activa y banca: el clima falla pero autoconmuta igual (sin fallo)
+  m1j_chilly_snow_already: [{
+    p1: [m1j("Blastoise", ["chillyreception", "snowscape", "splash"]), m1j("Pikachu", ["splash"])],
+    p2: [m1j("Snorlax", ["splash"])],
+  }, [
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "switch 2"]], queue: [] },
+  ]],
+  // Sin banca: nieve no activa -> pone nieve y no cambia (exito); Stomping normal; con nieve ya activa -> falla y Stomping dobla
+  m1j_chilly_nobench: [{
+    p1: [m1j("Blastoise", ["chillyreception", "stompingtantrum"])],
+    p2: [m1j("Snorlax", ["splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0, 23, 15] },
     { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
     { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0, 23, 15] },
   ]],
