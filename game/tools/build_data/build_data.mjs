@@ -17,6 +17,7 @@ const SD_VERSION = "0.11.11";
 const LANG_ES = "7";
 
 const POKEAPI_FILES = [
+  "pokemon_species.csv",
   "pokemon_species_names.csv",
   "pokemon_forms.csv",
   "pokemon_form_names.csv",
@@ -89,6 +90,57 @@ function readCsvObjects(file) {
 }
 
 const norm = (s) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
+
+// PokeAPI pokemon_species.csv (growth_rate_id) -> id de crecimiento del juego.
+const GROWTH_RATE_BY_ID = { 1: "slow", 2: "mediumfast", 3: "fast", 4: "mediumslow", 5: "erratic", 6: "fluctuating" };
+
+function loadGrowthRates() {
+  const out = new Map(); // num de especie (National Dex) -> growthRate
+  for (const r of readCsvObjects("pokemon_species.csv")) {
+    const g = GROWTH_RATE_BY_ID[r.growth_rate_id];
+    if (!g) throw new Error(`growth_rate_id desconocido: ${r.growth_rate_id} (species ${r.id})`);
+    out.set(Number(r.id), g);
+  }
+  return out;
+}
+
+// Base EXP Gen IX fijada en base_exp_gen9.csv (Bulbapedia, lista Gen IX; PokeAPI
+// pokemon.csv trae valores antiguos de Gen VII y no se usa para baseExp).
+function loadBaseExp() {
+  const text = fs.readFileSync(path.join(__dirname, "base_exp_gen9.csv"), "utf8");
+  const out = new Map(); // id Showdown -> baseExp
+  for (const line of text.split(/\r?\n/).slice(1)) {
+    if (!line.trim()) continue;
+    const [id, exp] = line.split(",");
+    const n = Number(exp);
+    if (!id || !Number.isInteger(n) || n <= 0) throw new Error(`base_exp_gen9.csv mal formado: ${line}`);
+    out.set(id, n);
+  }
+  return out;
+}
+
+// Movimientos por nivel de un learnset crudo de Showdown: elige la generacion mas alta
+// que tenga codigos "NL<n>" para esa especie y devuelve solo los de esa generacion
+// (nivel 0 = movimiento de evolucion).
+function levelMovesForGen(learnset) {
+  let bestGen = -1;
+  const parsed = [];
+  for (const [mv, codes] of Object.entries(learnset || {})) {
+    for (const code of codes) {
+      const m = /^(\d+)L(\d+)$/.exec(code);
+      if (!m) continue;
+      const gen = Number(m[1]);
+      parsed.push([gen, mv, Number(m[2])]);
+      if (gen > bestGen) bestGen = gen;
+    }
+  }
+  const out = new Map();
+  if (bestGen < 0) return out;
+  for (const [gen, mv, level] of parsed) {
+    if (gen === bestGen) out.set(mv, level);
+  }
+  return out;
+}
 
 function loadPokeapiNames() {
   const names = {
@@ -174,6 +226,8 @@ async function main() {
   const { Dex } = ensureShowdown();
   const dex = Dex.mod("gen9");
   const names = loadPokeapiNames();
+  const growthRates = loadGrowthRates();
+  const baseExpById = loadBaseExp();
 
   fs.mkdirSync(OUT, { recursive: true });
 
@@ -197,7 +251,6 @@ async function main() {
   });
 
   // ---- especies ----
-  const includedSpecies = new Set();
   const species = [];
   const fallbacks = { speciesBase: 0, speciesForms: 0, moves: 0, abilities: 0, items: 0 };
   for (const s of dex.species.all()) {
@@ -208,7 +261,10 @@ async function main() {
     if (!s.forme && !(num > 0 && names.speciesEs.has(num))) fallbacks.speciesBase++;
     const nameEs = s.forme ? formNameEs(s, baseEs, names) : baseEs;
     if (s.forme && !names.formByNorm.has(norm(s.id))) fallbacks.speciesForms++;
-    includedSpecies.add(s.id);
+    const growthRate = growthRates.get(num);
+    if (!growthRate) throw new Error(`Sin growthRate para ${s.id} (num ${num})`);
+    const baseExp = baseExpById.get(s.id);
+    if (!baseExp) throw new Error(`Sin baseExp en base_exp_gen9.csv para ${s.id}`);
     const o = {
       id: s.id,
       num,
@@ -219,6 +275,8 @@ async function main() {
       abilities: s.abilities,
       weightkg: s.weightkg,
       weighthg: s.weighthg,
+      growthRate,
+      baseExp,
       gen: s.gen,
     };
     if (s.forme) o.forme = s.forme;
@@ -316,15 +374,46 @@ async function main() {
   }
 
   // ---- learnsets ----
+  // Set completo de movimientos por especie: union de getFullLearnset (propia +
+  // preevoluciones + forma base si la forma no tiene learnset propio), todas las
+  // generaciones y metodos (L/M/T/E/R/S/V...).
   const learnsets = {};
   let learnCount = 0;
-  const rawLearnsets = dex.data.Learnsets || {};
-  for (const sid of Object.keys(rawLearnsets)) {
-    if (!includedSpecies.has(sid)) continue;
-    const ls = rawLearnsets[sid] && rawLearnsets[sid].learnset;
-    if (!ls) continue;
-    learnsets[sid] = Object.keys(ls).sort();
+  for (const s of species) {
+    const set = new Set();
+    for (const { learnset } of dex.species.getFullLearnset(s.id)) {
+      for (const mv of Object.keys(learnset)) set.add(mv);
+    }
+    if (!set.size) continue;
+    learnsets[s.id] = [...set].sort();
     learnCount++;
+  }
+
+  // ---- learnLevels ----
+  // {speciesId: {moveId: level}} con la subida de nivel (nivel 0 = movimiento de
+  // evolucion, codigos "NL0"). Para cada especie se usa su propia generacion mas alta
+  // con codigos L (Gen 9 si existe; si no, la ultima disponible, p. ej. Gen 8 para
+  // especies fuera de SV). Las formas sin codigos L propios (Megas, Rotom-Heat...)
+  // heredan de la primera especie de su cadena getFullLearnset con movimientos por nivel.
+  const learnLevels = {};
+  let learnLevelsCount = 0;
+  for (const s of species) {
+    let levels = levelMovesForGen(dex.data.Learnsets[s.id] && dex.data.Learnsets[s.id].learnset);
+    if (levels.size === 0) {
+      for (const { learnset } of dex.species.getFullLearnset(s.id)) {
+        const inherited = levelMovesForGen(learnset);
+        if (inherited.size > 0) {
+          levels = inherited;
+          break;
+        }
+      }
+    }
+    const o = {};
+    for (const mv of [...levels.keys()].sort()) o[mv] = levels.get(mv);
+    if (Object.keys(o).length) {
+      learnLevels[s.id] = o;
+      learnLevelsCount++;
+    }
   }
 
   const meta = {
@@ -338,10 +427,13 @@ async function main() {
       natures: natures.length,
       items: items.length,
       learnsets: learnCount,
+      learnLevels: learnLevelsCount,
     },
     sources: {
       showdown: `npm pokemon-showdown@${SD_VERSION} (Dex.mod('gen9'), MIT)`,
       names: "PokeAPI data/v2/csv (es = language id 7; en = 9)",
+      growthRate: "PokeAPI data/v2/csv pokemon_species.csv (growth_rate_id)",
+      baseExp: "Bulbapedia, List of Pokémon by effort value yield in Generation IX (cacheado en base_exp_gen9.csv)",
     },
     excluded: ["CAP", "Custom"],
     // Elementos sin nombre ES oficial en PokeAPI (caen a EN / composicion base+forma).
@@ -361,6 +453,7 @@ async function main() {
   write("natures.json", natures, true);
   write("items.json", items, false);
   write("learnsets.json", learnsets, false);
+  write("learnLevels.json", learnLevels, false);
   console.log("Datos generados en", OUT);
 }
 

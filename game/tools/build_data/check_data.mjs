@@ -11,7 +11,7 @@ const failures = [];
 const ok = (cond, msg) => { if (!cond) failures.push(msg); };
 const load = (name) => JSON.parse(fs.readFileSync(path.join(DATA, name), "utf8"));
 
-const files = ["meta.json", "types.json", "species.json", "moves.json", "abilities.json", "natures.json", "items.json", "learnsets.json"];
+const files = ["meta.json", "types.json", "species.json", "moves.json", "abilities.json", "natures.json", "items.json", "learnsets.json", "learnLevels.json"];
 for (const f of files) ok(fs.existsSync(path.join(DATA, f)), `falta ${f}`);
 if (failures.length) { console.error("FALLOS:\n- " + failures.join("\n- ")); process.exit(1); }
 
@@ -23,6 +23,7 @@ const abilities = load("abilities.json");
 const natures = load("natures.json");
 const items = load("items.json");
 const learnsets = load("learnsets.json");
+const learnLevels = load("learnLevels.json");
 
 // --- tipos ---
 ok(types.length === 19, `types: se esperaban 19, hay ${types.length}`);
@@ -68,6 +69,27 @@ if (cm) ok(typeof cm.nameEs === "string" && cm.nameEs.length > 0 && /Charizard/.
 ok(!species.some((s) => s.isNonstandard === "CAP" || s.isNonstandard === "Custom"), "hay especies CAP/Custom que se deben excluir");
 ok(species.every((s) => s.nameEn && s.nameEs), "hay especies sin nameEn/nameEs");
 ok(dupCount(species.map((s) => s.id)) === 0, `species: hay ${dupCount(species.map((s) => s.id))} ids duplicados`);
+// M1n: crecimiento y experiencia base (Gen IX)
+const growthRates = new Set(["fast", "mediumfast", "mediumslow", "slow", "erratic", "fluctuating"]);
+ok(species.every((s) => growthRates.has(s.growthRate)), "hay especies con growthRate invalido o ausente");
+ok(species.every((s) => Number.isInteger(s.baseExp) && s.baseExp > 0), "hay especies con baseExp invalido o ausente");
+ok(S.bulbasaur?.growthRate === "mediumslow" && S.bulbasaur?.baseExp === 64, `bulbasaur growth/baseExp = ${S.bulbasaur?.growthRate}/${S.bulbasaur?.baseExp}`);
+ok(S.charmander?.growthRate === "mediumslow" && S.charmander?.baseExp === 62, `charmander growth/baseExp = ${S.charmander?.growthRate}/${S.charmander?.baseExp}`);
+ok(S.charizard?.growthRate === "mediumslow" && S.charizard?.baseExp === 267, `charizard growth/baseExp = ${S.charizard?.growthRate}/${S.charizard?.baseExp}`);
+ok(S.venusaur?.growthRate === "mediumslow" && S.venusaur?.baseExp === 263, `venusaur growth/baseExp = ${S.venusaur?.growthRate}/${S.venusaur?.baseExp}`);
+ok(S.pikachu?.growthRate === "mediumfast" && S.pikachu?.baseExp === 112, `pikachu growth/baseExp = ${S.pikachu?.growthRate}/${S.pikachu?.baseExp}`);
+ok(S.blissey?.growthRate === "fast" && S.blissey?.baseExp === 635, `blissey growth/baseExp = ${S.blissey?.growthRate}/${S.blissey?.baseExp}`);
+ok(S.snorlax?.growthRate === "slow" && S.snorlax?.baseExp === 189, `snorlax growth/baseExp = ${S.snorlax?.growthRate}/${S.snorlax?.baseExp}`);
+ok(S.mewtwo?.growthRate === "slow" && S.mewtwo?.baseExp === 340, `mewtwo growth/baseExp = ${S.mewtwo?.growthRate}/${S.mewtwo?.baseExp}`);
+ok(S.mew?.growthRate === "mediumslow" && S.mew?.baseExp === 300, `mew growth/baseExp = ${S.mew?.growthRate}/${S.mew?.baseExp}`);
+ok(S.magikarp?.growthRate === "slow" && S.magikarp?.baseExp === 40, `magikarp growth/baseExp = ${S.magikarp?.growthRate}/${S.magikarp?.baseExp}`);
+ok(S.sprigatito?.growthRate === "mediumslow" && S.sprigatito?.baseExp === 62, `sprigatito growth/baseExp = ${S.sprigatito?.growthRate}/${S.sprigatito?.baseExp}`);
+ok(S.charizardmegax?.baseExp === 317 && S.venusaurmega?.baseExp === 313, `megas baseExp = ${S.charizardmegax?.baseExp}/${S.venusaurmega?.baseExp}`);
+ok(S.charizardgmax?.baseExp === 267 && S.clefablemega?.baseExp === 242, `formas heredadas baseExp = ${S.charizardgmax?.baseExp}/${S.clefablemega?.baseExp}`);
+ok(S.pikachupartner?.baseExp === 151 && S.pikachustarter?.baseExp === 86 && S.eeveestarter?.baseExp === 87, `partner/starter baseExp = ${S.pikachupartner?.baseExp}/${S.pikachustarter?.baseExp}/${S.eeveestarter?.baseExp}`);
+const grCounts = {};
+for (const s of species) grCounts[s.growthRate] = (grCounts[s.growthRate] || 0) + 1;
+ok(grCounts.fast === 76 && grCounts.mediumfast === 572 && grCounts.mediumslow === 330 && grCounts.slow === 389 && grCounts.erratic === 35 && grCounts.fluctuating === 14, `growthRate counts = ${JSON.stringify(grCounts)}`);
 
 // --- movimientos ---
 ok(moves.length >= 900, `moves: se esperaban >=900, hay ${moves.length}`);
@@ -171,7 +193,50 @@ ok(I.snorliumz?.zMove === "Pulverizing Pancake" && I.snorliumz?.zMoveFrom === "G
 // --- learnsets ---
 const lsKeys = Object.keys(learnsets);
 ok(lsKeys.length >= 1100, `learnsets: se esperaban >=1100 especies, hay ${lsKeys.length}`);
+ok(lsKeys.length === species.length, `learnsets: se esperaban ${species.length} especies (set completo), hay ${lsKeys.length}`);
+ok(lsKeys.every((id) => !!S[id]), "learnsets: hay especies desconocidas");
 ok(Array.isArray(learnsets.pikachu) && learnsets.pikachu.includes("thunderbolt"), "pikachu learnset no incluye thunderbolt");
+ok(learnsets.pikachu?.includes("quickattack") && !learnsets.pikachu?.includes("flamethrower"), `pikachu learnset quickattack/flamethrower = ${learnsets.pikachu?.includes("quickattack")}/${learnsets.pikachu?.includes("flamethrower")}`);
+ok(learnsets.charizardmegax?.includes("flamethrower"), "charizardmegax no hereda flamethrower");
+ok(learnsets.metapod?.includes("tackle") && learnsets.metapod?.includes("stringshot"), "metapod no hereda movimientos de preevolucion (tackle/stringshot)");
+ok(learnsets.rotomheat?.includes("overheat") && learnsets.rotomheat?.includes("thunderbolt"), "rotomheat no incluye overheat/thunderbolt");
+const badLearnMoves = [];
+let unsortedLearn = 0;
+for (const [sid, arr] of Object.entries(learnsets)) {
+  if (!Array.isArray(arr) || arr.length === 0) { badLearnMoves.push(`${sid}: vacio`); continue; }
+  for (let i = 0; i < arr.length; i++) {
+    if (!M[arr[i]]) badLearnMoves.push(`${sid}:${arr[i]}`);
+    if (i > 0 && !(arr[i - 1] < arr[i])) unsortedLearn++;
+  }
+}
+ok(badLearnMoves.length === 0, `learnsets con movimientos invalidos: ${badLearnMoves.slice(0, 5).join(", ")}`);
+ok(unsortedLearn === 0, `learnsets con listas no ordenadas/duplicadas: ${unsortedLearn}`);
+
+// --- learnLevels (M1n): speciesId -> moveId -> nivel (0 = movimiento de evolucion) ---
+const llKeys = Object.keys(learnLevels);
+ok(llKeys.length === species.length, `learnLevels: se esperaban ${species.length} especies, hay ${llKeys.length}`);
+ok(llKeys.every((id) => !!S[id]), "learnLevels: hay especies desconocidas");
+ok(meta.counts?.learnLevels === llKeys.length, `meta.counts.learnLevels = ${meta.counts?.learnLevels} (hay ${llKeys.length})`);
+ok(learnLevels.bulbasaur?.growl === 1 && learnLevels.bulbasaur?.growth === 6 && learnLevels.bulbasaur?.vinewhip === 3, `bulbasaur niveles 1 = ${JSON.stringify(learnLevels.bulbasaur && { growl: learnLevels.bulbasaur.growl, growth: learnLevels.bulbasaur.growth, vinewhip: learnLevels.bulbasaur.vinewhip })}`);
+ok(learnLevels.bulbasaur?.seedbomb === 18 && learnLevels.bulbasaur?.powerwhip === 33 && learnLevels.bulbasaur?.solarbeam === 36, `bulbasaur niveles 2 = ${JSON.stringify(learnLevels.bulbasaur && { seedbomb: learnLevels.bulbasaur.seedbomb, powerwhip: learnLevels.bulbasaur.powerwhip, solarbeam: learnLevels.bulbasaur.solarbeam })}`);
+ok(learnLevels.charmander?.ember === 4 && learnLevels.charmander?.flamethrower === 24 && learnLevels.charmander?.flareblitz === 40, `charmander niveles = ${JSON.stringify(learnLevels.charmander)}`);
+ok(learnLevels.charmander?.metalclaw === undefined && learnLevels.charmander?.rage === undefined, "charmander incluye movimientos de nivel de generaciones antiguas (metalclaw/rage)");
+ok(learnLevels.charizard?.airslash === 0 && learnLevels.charizard?.flamethrower === 30 && learnLevels.charizard?.flareblitz === 62, `charizard niveles = ${JSON.stringify(learnLevels.charizard)}`);
+ok(learnLevels.pikachu?.thunderbolt === 36 && learnLevels.pikachu?.agility === 24 && learnLevels.pikachu?.thunder === 44, `pikachu niveles = ${JSON.stringify(learnLevels.pikachu)}`);
+ok(JSON.stringify(learnLevels.charizardmegax) === JSON.stringify(learnLevels.charizard), "charizardmegax no hereda los niveles de charizard");
+ok(learnLevels.rotomheat?.discharge === 50 && learnLevels.rotomheat?.astonish === 1, `rotomheat niveles heredados = ${JSON.stringify(learnLevels.rotomheat)}`);
+ok(learnLevels.metapod?.harden === 0, `metapod niveles (fallback Gen 8) = ${JSON.stringify(learnLevels.metapod)}`);
+ok(learnLevels.caterpie?.tackle === 1 && learnLevels.caterpie?.bugbite === 9, `caterpie niveles (fallback Gen 8) = ${JSON.stringify(learnLevels.caterpie)}`);
+ok(learnLevels.mew?.psychic === 100 && learnLevels.mew?.aurasphere === 90, `mew niveles = ${JSON.stringify(learnLevels.mew)}`);
+const badLevels = [];
+for (const [sid, moves] of Object.entries(learnLevels)) {
+  if (!moves || typeof moves !== "object" || Array.isArray(moves)) { badLevels.push(`${sid}: no objeto`); continue; }
+  for (const [mv, lv] of Object.entries(moves)) {
+    if (!Number.isInteger(lv) || lv < 0 || lv > 100) badLevels.push(`${sid}:${mv}=${lv}`);
+    if (!learnsets[sid] || !learnsets[sid].includes(mv)) badLevels.push(`${sid}:${mv} fuera de learnsets`);
+  }
+}
+ok(badLevels.length === 0, `learnLevels invalidos: ${badLevels.slice(0, 5).join(", ")}`);
 
 // --- cobertura ES (fallbacks a EN registrados por el generador) ---
 // Ojo: muchos nombres de Pokémon son iguales en EN y ES, por eso NO sirve comparar nameEs !== nameEn.
@@ -191,7 +256,7 @@ if (failures.length) {
 
 console.log("Datos v0 OK:", JSON.stringify({
   showdown: meta.showdownVersion,
-  counts: { types: types.length, species: species.length, moves: moves.length, abilities: abilities.length, natures: natures.length, items: items.length, learnsets: lsKeys.length },
+  counts: { types: types.length, species: species.length, moves: moves.length, abilities: abilities.length, natures: natures.length, items: items.length, learnsets: lsKeys.length, learnLevels: llKeys.length },
   esFallbacks: fb,
   bytes: Object.fromEntries(files.map((f) => [f, fs.statSync(path.join(DATA, f)).size])),
 }, null, 1));
