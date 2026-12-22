@@ -81,6 +81,8 @@ const m1jMon = (species, ability, item, moves, extra = {}) => {
   return m;
 };
 const m1j = (species, moves, extra = {}) => m1jMon(species, "Run Away", undefined, moves, extra);
+const m1h = (species, item, moves, extra = {}) => m1jMon(species, "Run Away", item, moves, extra);
+const m1hAb = (species, ability, item, moves, extra = {}) => m1jMon(species, ability, item, moves, extra);
 
 const SCENARIOS = {
   // Pikachu Thunderbolt -> Blastoise y Blastoise Surf -> Pikachu, sin critico, roll 15 / roll 0
@@ -3486,7 +3488,6 @@ const SCENARIOS = {
       { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
       { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
     ]],
-};
 };
 
 if (require.main === module) {
