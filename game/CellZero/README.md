@@ -65,7 +65,7 @@ en el otro monitor, usar el script o moverla cuando ya esté colocada.
 daño y combates individuales con equipos y cambios; RNG inyectable y eventos).
 
 ```powershell
-# Compilar y pasar los tests (104 tests, 5.417 comprobaciones; usa MSVC via vcvars64)
+# Compilar y pasar los tests (117 tests, 6.277 comprobaciones; usa MSVC via vcvars64)
 .\game\tools\core_tests\build.ps1
 
 # Sonda de paridad con Showdown real (RNG guionizado): saca los números dorados
@@ -477,56 +477,176 @@ node game\tools\parity\random_battles.cjs --profile p0 --case 20261228 --cases 1
   (consumiendo el `100`); Battle/Shell Armor 25 vs crítico 39 con `Random(24)` consumido; Super Luck
   `Random(8)` 0/1 (39/25); Merciless crítico contra tox (160); Compound Eyes 77/78 y Victory Star 65/66;
   Intrepid Sword/Dauntless Shield +1 una vez por batalla; Supersweet Syrup Evasión −1 una vez; Speed Boost
-  +1/+2 y sin subir en el turno de cambio voluntario. 77 escenarios `m1g2_*` en total (399 en la sonda;
+  +1/+2 y sin subir en el turno de cambio voluntario. 77 escenarios `m1g2_*` en total (393 en la sonda;
   `m1g2_pastelveil` incluye los dos shuffles 0-2 de Showdown por tener `onSetStatus` y `onAllySetStatus` en
   el mismo portador, que el motor no consume).
-  **Familia Protect/Endure y Sustituto (M1l-a):** `BattlePokemon` gana `subHp` (`-1` sin sustituto; API
-  `Battle::SubstituteHp(side)`), `protectKind` (`protect`, `banefulbunker`, `kingsshield`, `spikyshield`,
-  `obstruct`, `burningbulwark`, `silktrap`, `endure`), `stallTurns`/`stallCounter`, `lastMoveId` y
-  `activeTurns` (además de `leechSeed`/`partialTrap*` reservados para M1l-b, ya limpiados al cambiar y
-  consultados por Rapid Spin/Substitute); eventos nuevos `EventType::Volatile` (`text` = id, `value` =
-  duración/contador/PS del sub, 0 al terminar) y `EventType::Activate` (`text` = `protect` | `feint` |
-  `substitute` | `endure` | `broken`; `side` = dueño, `otherSide` = atacante, `moveId` = movimiento en
-  ejecución, `value` = daño absorbido por el sub) y `turnMoveResult = 3` (NOT_FAIL: bloqueado por escudo,
-  no cuenta como fallido para Stomping Tantrum/Temper Flare). Protect, Detect, Baneful Bunker, King's
-  Shield, Spiky Shield, Obstruct, Burning Bulwark, Silk Trap y Endure (`stallingMove`): `onPrepareHit` de
-  `stall` antes de cualquier inmunidad/precisión (`Random(counter)` con contador 3→9→27→81→243→729 solo si
-  el `stall` sigue activo; si falla lo borra, `-fail` y movimiento fallido; primer uso sin RNG); al acertar
-  fija el escudo (dura 1 turno, se limpia al final del residual) y añade/reinicia `stall` (duración 2,
-  contador x3 con tope 729; se decrementa al final del residual y sin usarlo un turno se borra). Bloqueo
-  (`checkMoveBypassesProtect`): movimientos con `flags.protect` (dañinos siempre; de estado solo si el
-  escudo bloquea estado: Protect/Detect, Baneful Bunker, Spiky Shield) antes de habilidades `onTryHit`,
-  tipo y precisión (sin tiradas), con `Activate "protect"` y efecto de contacto: Baneful Bunker envenena
-  (`trySetStatus` silencioso si falla), Burning Bulwark quema (también bajo sol), Spiky Shield daña
-  `floor(maxPS/8)` mín 1 (`IndirectDamage "spikyshield"`, Magic Guard lo bloquea), King's Shield Atk −1,
-  Obstruct Def −2, Silk Trap Vel −1; Endure no bloquea. Endure (`onDamage` −10, antes de Banda Focus): si
-  el daño de un movimiento es letal activa `Activate "endure"` y deja el daño en `hp−1` (con 1 PS deja 0 y
-  se reactiva en cada golpe multi-hit); Detect comparte volátil `protect` y `stall` con Protect. Feint y
-  demás `breaksProtect` rompen tras precisión e inmunidades los escudos de la lista (no Endure) con
-  `Activate "feint"`/`"broken"` y, si rompen, borran `stall` (el siguiente Protect vuelve a ser 100 %).
-  Sustituto: `onTryHit` falla con `Failed "substitute"` si ya hay sub o `Failed "weak"` si
-  `hp <= maxPS/4` o `maxPS == 1` (fallido); crea el volátil con `floor(maxPS/4)` PS y quita
-  `partiallytrapped` en silencio; coste `floor(maxPS/4)` (`Damage` text `substitute`, sin bayas ni Sash y
-  sin marcar `hurtThisTurn`); contra él, los golpes dañinos calculan crítico+randomizer igual (se consumen
-  las tiradas y se emiten `Crit`/`Effectiveness`), capan el daño al PS del sub, rompen (`Volatile` 0) o
-  emiten `Activate "substitute"` con el daño, aplican retroceso sobre el daño capeado, drenaje con
-  `ceil(daño*num/den)` (Draining Kiss 19 → cura 15), `AfterSubDamage` de Rapid Spin/Mortal Spin (limpia
-  Leech Seed/parcialmente atrapado/trampas del usuario) y los efectos `self` del movimiento y de los
-  secundarios (con sus `Random(100)`); no disparan Casco Dentado, daño al Pokémon real, secundarios sobre
-  el objetivo ni bayas; multi-golpe sigue golpeando al sub hasta romperlo y los golpes restantes pegan al
-  Pokémon (el contador de golpes no se gasta); `flags.bypasssub` (Hyper Voice, Defog…) lo ignora; los
-  movimientos de estado contra sub consumen precisión y emiten `Failed "substitute"` sin efectos (y en
-  Showdown 0.11.11 `moveThisTurnResult` queda en éxito, no fallido); multi-golpe/golpes al sub aplican
-  `selfBoost` y Vidasfera si el movimiento tuvo éxito; los movimientos propios no se bloquean. Defog
-  contra sub no baja evasión (pero limpia pantallas/trampas/terreno y falla si no limpia nada); Rapid Spin
-  con golpe real amplía su limpieza a `leechSeed`/`partialTrap`. El sub no bloquea daño indirecto
-  (quemadura/veneno/clima), boosts propios ni drenaje/retroceso sufridos; se pierde al cambiar (también
-  escudos, stall, lastMoveId y contadores de M1l-b) sin emitir eventos; `activeTurns` se incrementa al
-  final del turno para los activos no debilitados. 29 escenarios `m1l_*` nuevos (428 en la sonda).
+  - **objetos M1h2 (68): cintas/placas/inciensos/orbes/máscaras, gemas y bayas de resistencia (M1h2):** tablas por id
+    en `CcBattle.cpp`. Cintas de tipo (18), placas (17; 1.2x para cualquier portador, sin cambio de forma de Arceus),
+    inciensos (5), orbes/cristales/Soul Dew (Dialga/Palkia/Giratina por `num`; Latias/Latios; 1.2x a sus tipos) y
+    máscaras de Ogerpon (solo la forma concreta: `ogerponwellspring`/`ogerponhearthflame`/`ogerponcornerstone`,
+    cualquier tipo; Teal con máscara no) aplican `chainModify(4915/4096)` (prioridad 15) en `BasePower`, después de
+    habilidades/Muscle Band y antes de terreno/gema. Gemas (18): `TryPrimaryHit` tras precisión/inmunidades consume la
+    gema del tipo si el movimiento daña, no es autoobjetivo y acierta (no con inmunidad, fallo de precisión ni estado);
+    activa el volátil `gem` (5325/4096, prioridad 14, dura hasta fin de turno → potencia todos los golpes de un
+    multigolpe; se limpia al final del turno). Bayas de resistencia (18): `onSourceModifyDamage` dentro de
+    `CalcDamageImpl` (ModifyDamage) si el tipo coincide y el multiplicador neto es >1 (Chilan Normal no lo exige);
+    consumen la baya en el primer golpe que cumple (multigolpe solo reduce ese golpe), no con daño fijo, estado,
+    inmunidad ni fallo; encadenan con habilidad defensiva/objeto del atacante/pantallas por velocidad y subOrden
+    (Condition 2 < Ability 7 < Item 8) en `finalMod`. Goldens: Charcoal Flamethrower 61 vs 51 (174/184); Scizor
+    Technician Metal Coat/Muscle Band 163/168 vs Swarm 186; Pixie Plate 201 vs 207; Occa vs Scizor 4x 11/145 y
+    neutral intacta (184); Chilan Tackle 224 vs 213 (Aggron 144 vs 143); Yache Icicle Spear 22+44=66 (100/166) vs
+    44+44 (78/166), Hielo neutro neto (Quagsire) no consume; Seismic Toss no activa Chilan; Normal Gem Double Hit 25+25
+    vs 19+19; Normal Gem Tackle 207/28; Normal Gem contra Gengar inmune no se consume. Sondas `m1h2_*` (58).
+  - **objetos M1h3 (27): `RunUpdate`, bayas de stats/curación/estado/Leppa y hierbas/soporte:** `TrySitrus` se
+    generaliza a `RunUpdate()` (`eachEvent("Update")` de Showdown: ambos activos por velocidad) y se llama tras
+    cambios de entrada/reemplazo/pivote, tras cada golpe, tras retroceso/autolesión/Vidafera, tras clima en residual,
+    al final del residual y **tras cada acción de la cola** (`Step`), además de `AfterMoveSecondary` (Kee/Maranga una
+    vez por movimiento, también con daño fijo) y `AfterMoveSecondarySelf` (Vidafera/Shell Bell/Throat Spray).
+    Bayas de stats (Liechi/Ganlon/Salac/Petaya/Apicot +1 con PS ≤ maxPS/4; Lansat → volátil `focusenergy` +2
+    critRatio; Starf elige `Random(5)` entre [atk,def,spa,spd,spe] < +6 y da +2, si todo +6 no tira y se consume;
+    Kee/Maranga en `AfterMoveSecondary` según categoría física/especial, también daño fijo), curativas (Oran 10 PS a
+    ≤ mitad; Aguav/Wiki/Mago/Figy/Iapapa curan floor(maxPS/3) con mín 1 a ≤ cuarto y confunden si la naturaleza baja
+    `spd`/`spa`/`spe`/`atk`/`def` respectivamente, Random(2,6) tras curar; Own Tempo/Misty Terrain bloquean sin RNG,
+    si ya está confundido no tira), estado (Cheri/Chesto/Pecha/Rawst/Aspear/Persim en `Update`, curan antes de la
+    acción del portador si el rival lo estado-ificó en su acción; el RNG de la inflicción ya se consumió antes) y
+    Leppa (come en `Update` si alguna ranura tiene 0 PP y restaura 10 PP con tope en el PP base del motor; los
+    iniciales/ranuras vacías no cuentan). White Herb (entrada/`onAnySwitchIn` -2, tras cualquier movimiento
+    `onAnyAfterMove`, residual orden 29; pone a 0 solo etapas negativas y se consume) y Mirror Herb (acumula subidas
+    positivas del rival ya topadas en `ApplyBoosts`/AfterBoost, las aplica en `onAnySwitchIn` -3 / `onAnyAfterMove` /
+    residual 29, se consume aunque esté a +6 aplicando +0; no copia bajadas, subidas propias ni otro Mirror Herb; se
+    limpia al cambiar). Covert Cloak: en `runSecondaries` filtra secundarios sin bloque `self` **sin tirar
+    Random(100)** (los `self` se conservan y tiran). Safety Goggles: bloquea movimientos `flags.powder` en TryHit
+    antes de inmunidad de tipo/precisión sin RNG y da inmunidad al tick de arena/granizo. Clear Amulet: en
+    `ApplyBoosts` bloquea bajadas de otro (`sourceSide != targetSide`, incluidas Intimidate, Sticky Web y
+    secundarios; el secundario tira igual pero no baja; Growl bloqueado falla como movimiento) y no las propias.
+    Goldens: Oran 117→127 / 118 no; Sitrus 117→175; Aguav 4 Toss → 113; Figy Modest 35→113→autogolpe 26→87 con
+    Random(2,6)+33%+Random(16); Figy Own Tempo 113 sin RNG; Spore/Cheri/Rawst/Wisp/Pecha/Persim/Aspear curan en el
+    mismo turno; Liechi 58 sí / 59 no; Starf raw 0 Atk+2 / raw 1 Def+2; Lansat crítico con Random(2) (Mew 136);
+    Kee Tackle Def+1 y Water Gun no; Bullet Seed Kee un solo +1; Close Combat con White Herb 107 y Def/SpD 0; Overheat
+    T1 restaura y T2 queda −2; Growl+White Herb Tackle 30 (Mew 150); Web/Intimidate con White Herb; Mirror Herb copia
+    Swords Dance (+2), Dragon Dance (+1/+1), cap +0, delta topado; Covert Cloak Rock Slide sin tirada de flinch
+    (195/235 y Tackle 25) vs sin capa flinchea; Flame Charge conserva el secundario `self` (Spe+1); Goggles Spore sin
+    RNG y arena inmune; Clear Amulet Growl/Web/Shadow Ball (SpD 0 con tirada consumida)/Intimidate y Close Combat
+    propio. Sondas `m1h3_*` (48).
+  - **objetos M1h4 (67): precisión/crítico, flinch/RNG/turno, reacción, soporte, gemas y opcionales:** Muscle Band /
+    Wise Glasses (4505, prioridad 16); Scope Lens/Razor Claw (+1 critRatio), Lucky Punch/Stick/Leek (+2 por especie,
+    M1h5) y Focus Energy/Lansat (+2) con clamp 0..4 y tabla [0,24,8,2,1] (Random(1) con ratio 4). ModifyAccuracy en un
+    solo `modify`: Sand Veil/Snow Cloak (3277, prioridad -1) + Bright Powder/Lax Incense (3686) + Wide Lens (4505) /
+    Zoom Lens (4915 si el objetivo ya no tiene movimiento pendiente), los objetos ordenados por velocidad; validado
+    Hydro Pump 80→88/72/79/96 y Zoom primero 80; multiaccuracy aplica la cadena solo si el float es entero. Micle Berry:
+    `onResidual` sin order (último; duración 2 del volátil), a ≤ maxPS/4; en `Accuracy` tras etapas multiplica 4915/4096
+    (Thunder 70→84: raw 83 acierta / 84 falla), se consume aunque falle o con precisión `true` (no en movimientos de
+    estado autoobjetivo ni OHKO). Blunder Policy: solo fallo de tirada de precisión (!OHKO): consume y +2 Vel. King's
+    Rock/Razor Fang: añaden `{chance:10, flinch}` al final de los secundarios en movimientos dañinos si no hay ya
+    flinch; se tira por golpe (multigolpe y daño fijo incluidos), Growl no; Covert Cloak lo filtra. Loaded Dice:
+    muestreo 2–5 sigue tirando Random(20) y solo si da 2/3 tira Random(2) → 5−Random(2); Population Bomb 10−Random(7);
+    elimina multiaccuracy (Population Bomb/Triple Axel una tirada de precisión). Focus Band: `Random(10)` en **cada**
+    paquete de daño (golpes, daño fijo, autogolpe de confusión, quemadura/veneno/clima/trampas/Casco/Jaboca/Rowap...);
+    raw 0 + daño ≥ PS + efecto movimiento → sobrevive con 1 PS (a 1 PS el daño queda en 0); no se consume; en daño
+    indirecto/objeto tira pero no salva. Quick Claw (Random(5)==0 → +0.1) y Custap Berry (hp ≤ maxPS/4, se come al
+    construir la cola del turno y +0.1) se evalúan para cualquier movimiento (también prioridad +1); Lagging Tail/Full
+    Incense −0.1; comparación prioridad×10+frac antes de velocidad. Objeto Metronome: contador de usos consecutivos
+    con éxito (mismo move id y `moveLastTurnResult`), tabla 4096/4915/5734/6553/7372/8192, se reinicia al cambiar/fallar
+    y se pierde al salir. Big Root: drenaje ×5324/4096 (Giga Drain 14→18); Shell Bell: `AfterMoveSecondarySelf`
+    floor(damage total/8) mín 1 (+2 Tackle, +3 Bullet Seed); Throat Spray: `flags.sound` con éxito (daño o estado;
+    Howl, Hyper Voice, no inmune/fallo/contacto) consume y SpA+1; Weakness Policy: `DamagingHit` supereficaz neto no
+    daño fijo y vivo → useItem Atk+2/SpA+2; Absorb Bulb/Cell Battery/Luminous Moss/Snowball por tipo del golpe →
+    SpA+1/Atk+1/SpD+1/Atk+1; Adrenaline Orb: `AfterBoost` con Intimidate y Vel < +6 → Vel+1; Enigma: `Hit` tras daño
+    supereficaz cura floor(maxPS/4) y consume (no daño fijo; si cae no come); Jaboca (físico)/Rowap (especial):
+    `DamagingHit` dañan al atacante floor(maxPS/8) salvo Magic Guard (y no se consumen con Magic Guard; sí pueden
+    consumirse si el portador cae con el golpe); Air Balloon: no grounded → inmune a Tierra (salvo ignoreImmunity),
+    Spikes/TSpikes/Web, no a SR; se pincha con cualquier golpe dañino (también daño fijo); Utility Umbrella: clima
+    efectivo por Pokémon (sol/lluvia ignorados para el portador): daño Fuego/Agua según defensor, Hydro Steam según
+    atacante, Thunder/Hurricane según objetivo (lluvia sin tirada/sol 50 salvo paraguas 70), inmunidad a congelación en
+    sol, Swift Swim/Chlorophyll/Dry Skin/Rain Dish/Solar Power (SpA y daño residual), EffectiveSpeed; Protective Pads:
+    bloquea efectos de contacto (Casco, Sticky Barb...) sin borrar `flags.contact` (Tough Claws/Fluffy siguen);
+    Punching Glove: `flags.punch` ×4506 en BasePower prioridad 23 (tras Technician, antes de Tough Claws) y borra
+    `flags.contact` del movimiento (pierde Tough Claws/Fluffy, no activa Casco); Black Sludge (hueco 5,4: Veneno cura
+    maxPS/16, resto pierde maxPS/8 bloqueado por Magic Guard); Flame Orb/Toxic Orb (residual 28/3 tras daño de estado,
+    no dañan el mismo turno; respetan inmunidades; Magic Guard no impide el estado); Sticky Barb (residual 28/3 −maxPS/8;
+    `onHit` por contacto real a atacante sin objeto); Iron Ball/Macho Brace/Power items ×0.5 Vel, Iron Ball grounded y
+    anula inmunidad Tierra de Volador/Levitate; Float Stone peso ×0.5 (Low Kick 120→100 a Regirock); Ring Target anula
+    inmunidades de tipo del portador (no Levitate ni Air Balloon); gemas 18 (ya en M1h2). Goldens: Hydro Pump
+    87/88, 71/72, 78/79, 95/96, 80; Scope Lens 202/213; Muscle Band 211; Wise Glasses 183; Blunder Policy fallo +
+    Vel+2; King's Rock Fire Punch 181+brn+flinch / 195 flinch, Iron Head 192, Bullet Seed 207, Seismic Toss 185,
+    Stone Axe 200, Growl atk−1; Loaded Dice Bullet Seed 5×14=70 (165), raw 13/14 4 golpes (179), Pop Bomb 7×11=158 y
+    4×11=191, Triple Axel 6+22+33 (169); Focus Band 1 PS y 2ª activación a 1 PS, quemadura tira Random(10) (221/207/193);
+    Quick Claw/Custap/Lagging/Full Incense orden; Metronome 213→187→156→121; Micle 83 acierta (145) / 84 falla;
+    Big Root 168 vs 164; Shell Bell 152/153; Throat Spray Hyper Voice 203+SpA1 y Howl Atk1/SpA1; Weakness Policy 94/
+    110/KO no consume/Seismic no; bulbos 220/203; Enigma 138 vs 161; Jaboca/Rowap 154; Adrenaline Atk−1/Vel+1;
+    Air Balloon EQ inmune, Thousand Arrows 187 y pincha, Tackle+EQ 213→159, hazards solo SR 206; Utility Umbrella sol
+    Fuego 184 vs 159, Agua 216 vs 226, lluvia Thunder 196 con tirada 70 vs sin tirada, sol Thunder 69 acierta vs 49,
+    congelación en sol se descongela [5,0] vs inmune, Solar Power 235 vs 206/177, Dry Skin 213 vs 235, Swift Swim
+    orden; Punching Glove Perrserker 187 vs 179, sin hab 187 vs 191, casco sin daño; Protective Pads casco 175 vs 146;
+    Black Sludge Muk 141/102 y Snorlax 156; Flame Orb/Toxic Orb 235→221→207/193 y Charizard inmune; Sticky Barb 206 y
+    transferencia (Mew 154, Snorlax 213); Iron Ball/Macho/Power orden y Ground a Pidgeot/Gengar (110/21); Float Stone
+    Low Kick 111 vs 105; Ring Target Gengar 112, Pidgeot 110, Sandshrew 43 par. Sondas `m1h4_*` (108).
+  - **objetos M1h5 (9): objetos de especie:** Light Ball (Pikachu y formas, no Pichu/Raichu: Atk y SpA ×2), Thick Club
+    (Cubone/Marowak/Marowak-Alola: Atk ×2), Deep Sea Tooth (SpA ×2 de Clamperl), Deep Sea Scale (SpD ×2 de Clamperl),
+    Metal Powder (Def ×2 de Ditto), Quick Powder (Vel ×2 de Ditto en `EffectiveSpeed`), Lucky Punch (+2 critRatio solo
+    Chansey), Stick (+2 Farfetch'd/Farfetch'd-Galar) y Leek (+2 Farfetch'd/Farfetch'd-Galar/Sirfetch'd). Goldens:
+    Pikachu Light Ball Thunderbolt 116 vs 60 (38/94), Pikachu-Alola 38, Raichu 64, Tackle 207 vs 221; Thick Club
+    Marowak EQ 133 (102/235) vs 67 (168), Marowak-Alola 89 (146/235); Clamperl Deep Sea Tooth Water Gun 202 vs 219,
+    Deep Sea Scale Psíquico 68 vs 28; Metal Powder Tackle 109 vs 95; Quick Powder Ditto mueve antes que Pikachu;
+    Lucky Punch Chansey tira Random(2) vs Blissey Random(24); Leek/Stick con Random(2). Sondas `m1h5_*` (21).
+    **Total objetos implementados M1h2–M1h5: 171** (los 171 implementables de la matriz; 581 en `items.json`).
+    `items.json` exporta además `isBerry` (77), `isGem` (18), `boosts` (13) e `itemUser`; `MoveData` lee `flags.powder`
+    (8 movimientos), `flags.sound` (33) y `flags.punch` (24); `SecondaryData.hasSelf` para Covert Cloak. 235 escenarios
+    nuevos `m1h2_*`–`m1h5_*` (634 en la sonda); los 634 se ejecutan sin errores y todos los `m1h*` con `queueLeft` vacío.
+  - **Familia Protect/Endure y Sustituto (M1l-a):** `BattlePokemon` gana `subHp` (`-1` sin sustituto; API
+    `Battle::SubstituteHp(side)`), `protectKind` (`protect`, `banefulbunker`, `kingsshield`, `spikyshield`,
+    `obstruct`, `burningbulwark`, `silktrap`, `endure`), `stallTurns`/`stallCounter`, `lastMoveId` y
+    `activeTurns` (además de `leechSeed`/`partialTrap*` reservados para M1l-b, ya limpiados al cambiar y
+    consultados por Rapid Spin/Substitute); eventos nuevos `EventType::Volatile` (`text` = id, `value` =
+    duración/contador/PS del sub, 0 al terminar) y `EventType::Activate` (`text` = `protect` | `feint` |
+    `substitute` | `endure` | `broken`; `side` = dueño, `otherSide` = atacante, `moveId` = movimiento en
+    ejecución, `value` = daño absorbido por el sub) y `turnMoveResult = 3` (NOT_FAIL: bloqueado por escudo,
+    no cuenta como fallido para Stomping Tantrum/Temper Flare). Protect, Detect, Baneful Bunker, King's
+    Shield, Spiky Shield, Obstruct, Burning Bulwark, Silk Trap y Endure (`stallingMove`): `onPrepareHit` de
+    `stall` antes de cualquier inmunidad/precisión (`Random(counter)` con contador 3→9→27→81→243→729 solo si
+    el `stall` sigue activo; si falla lo borra, `-fail` y movimiento fallido; primer uso sin RNG); al acertar
+    fija el escudo (dura 1 turno, se limpia al final del residual) y añade/reinicia `stall` (duración 2,
+    contador ×3 con tope 729; se decrementa al final del residual y sin usarlo un turno se borra). Bloqueo
+    (`checkMoveBypassesProtect`): movimientos con `flags.protect` (dañinos siempre; de estado solo si el
+    escudo bloquea estado: Protect/Detect, Baneful Bunker, Spiky Shield) antes de habilidades `onTryHit`,
+    tipo y precisión (sin tiradas), con `Activate "protect"` y efecto de contacto: Baneful Bunker envenena
+    (`trySetStatus` silencioso si falla), Burning Bulwark quema (también bajo sol), Spiky Shield daña
+    `floor(maxPS/8)` mín 1 (`IndirectDamage "spikyshield"`, Magic Guard lo bloquea), King's Shield Atk −1,
+    Obstruct Def −2, Silk Trap Vel −1; Endure no bloquea. Endure (`onDamage` −10, antes de Banda Focus): si el daño de un movimiento es letal activa `Activate "endure"` y deja el daño en `hp−1`
+    (con 1 PS deja 0 y se reactiva en cada golpe multi-hit); Detect comparte volátil `protect` y `stall`
+    con Protect. Feint y demás `breaksProtect` rompen tras precisión e inmunidades los escudos de la lista
+    (no Endure) con `Activate "feint"`/`"broken"` y, si rompen, borran `stall` (el siguiente Protect vuelve
+    a ser 100 %). Sustituto: `onTryHit` falla con `Failed "substitute"` si ya hay sub o `Failed "weak"` si
+    `hp <= maxPS/4` o `maxPS == 1` (fallido); crea el volátil con `floor(maxPS/4)` PS y quita
+    `partiallytrapped` en silencio; coste `floor(maxPS/4)` (`Damage` text `substitute`, sin bayas ni Sash y
+    sin marcar `hurtThisTurn`); contra él, los golpes dañinos calculan crítico+randomizer con el mismo
+    `CalcDamageImpl` de main (se consumen las tiradas y se emiten `Crit`/`Effectiveness`), capan el daño al
+    PS del sub, rompen (`Volatile` 0) o emiten `Activate "substitute"` con el daño, aplican retroceso sobre
+    el daño capeado, drenaje con `ceil(daño*num/den)` (Draining Kiss 19 → cura 15), `AfterSubDamage` de
+    Rapid Spin/Mortal Spin (limpia Leech Seed/parcialmente atrapado/trampas del usuario) y los efectos
+    `self` del movimiento y de los secundarios (con sus `Random(100)`, King's Rock/Razor Fang incluidos);
+    no disparan Casco Dentado, daño al Pokémon real, secundarios sobre el objetivo, bayas (Sitrus/Enigma) ni
+    `DamagingHit`; multi-golpe sigue golpeando al sub hasta romperlo y los golpes restantes pegan al Pokémon
+    (el contador de golpes no se gasta); `flags.bypasssub` (Hyper Voice, Defog…) lo ignora; los movimientos
+    de estado contra sub consumen precisión y emiten `Failed "substitute"` sin efectos (y en Showdown
+    0.11.11 `moveThisTurnResult` queda en éxito, no fallido); golpes al sub aplican `selfBoost`, Vidasfera
+    (`ApplyLifeOrbRecoil`) y Throat Spray si el movimiento tuvo éxito; los movimientos propios no se
+    bloquean. Defog contra sub no baja evasión (pero limpia pantallas/trampas/terreno y falla si no limpia
+    nada); Rapid Spin con golpe real amplía su limpieza a `leechSeed`/`partialTrap`. El sub no bloquea daño
+    indirecto (quemadura/veneno/clima), boosts propios ni drenaje/retroceso sufridos; se pierde al cambiar
+    (también escudos, stall, lastMoveId y contadores de M1l-b) sin emitir eventos; `activeTurns` se
+    incrementa al final del turno para los activos no debilitados. `RunUpdate` de main sustituye al antiguo
+    `TrySitrus` en los caminos nuevos (coste del sub sin Update inmediato; Sitrus en el Update de fin de
+    turno). 29 escenarios `m1l_*` nuevos (663 en la sonda).
 - **Aún fuera (M1k+):** resto de movimientos con autoconmutación (U-turn, Volt Switch, Flip Turn, Baton Pass,
   Parting Shot, Shed Tail, Teleport, Revival Blessing) y `selfdestruct: "always"` de Misty Explosion/Explosion/
   Self-Destruct (el usuario no cae), resto de `sideCondition` (Tailwind, Safeguard, Mist, Quick/Wide Guard…),
-  resto de objetos (Globo Helio, Utility Umbrella, cintas/pañuelos de tipo, bayas de stats, hierbas, etc.)
+  objetos bloqueados hasta M1k+ (Ability Shield, Booster Energy, Eject Button/Pack, Red Card, Binding Band,
+  Grip Claw, Mental Herb, Power Herb, Room Service, Shed Shell) y los 376 fuera de combate (Mega, Z, TR, Poké
+  Balls, evolución, fósiles, recuerdos, drives, bayas Past/EVs...); interacciones de objetos no modeladas
+  (Unnerve/Klutz/Ripen/Gluttony/Sheer Force/Contrary/Cloud Nine/Air Lock, Trick/Knock Off/Pickpocket/Sticky
+  Hold, Substitute, cambios de forma por objeto, Curse no-Ghost, Stone Axe, Venom Drench y demás onHit; PP del
+  motor = PP base sin PP Ups y Leppa restaura con tope en PP base)
   y de habilidades (Flash Fire, contacto como Static/Flame Body/Rough Skin, Clear Body, Contrary, Unaware,
   Mold Breaker, Cloud Nine/Air Lock, Overcoat, Protosynthesis/Quark Drive, Surge Surfer, Sand Spit…),
   Mega/Tera/Z/Dinamax, STAB Tera, **dobles y triples**, y el envoltorio
@@ -554,14 +674,18 @@ node game\tools\parity\random_battles.cjs --profile p0 --case 20261228 --cases 1
   (cosmético); el orden de `ModifyDamage` mantiene defensor → atacante → objeto → pantallas. M1l-a:
   Max Guard y Mat Block quedan fuera (M1k/L3) aunque los datos traigan `stallingMove` (no se modelan sus
   escudos; Mat Block/Quick/Wide Guard/Crafty Shield no se rompen con Feint); no se modelan Unseen Fist,
-  Infiltrator (solo `flags.bypasssub`), Protective Pads ni las inmunidades de estado propias de escudos
-  más allá de Ability/Type/estado existente; las condiciones de lado de Feint no aplican; el `Substitute`
-  emitido como `Damage` text `substitute` es traza del motor (Showdown no dispara `Damage`); los `-end`
-  silenciosos de escudos/stall al expirar son eventos `Volatile` del motor; M1l-b sigue pendiente (trampas
-  parciales Bind/Wrap/Fire Spin/Whirlpool/Sand Tomb/Magma Storm/Thunder Cage/Infestation/Snap Trap/Clamp,
-  Leech Seed, Curse, Taunt/Encore/Disable/Torment/Imprison, Yawn, Perish Song, Destiny Bond y sus órdenes
+  Infiltrator (solo `flags.bypasssub`), Protective Pads ni las inmunidades de estado propias de escudos más
+  allá de Ability/Type/estado existente; las condiciones de lado de Feint no aplican; el `Substitute` emitido
+  como `Damage` text `substitute` es traza del motor (Showdown no dispara `Damage`); los `-end` silenciosos
+  de escudos/stall al expirar son eventos `Volatile` del motor; **M1l-b** sigue pendiente (trampas parciales
+  Bind/Wrap/Fire Spin/Whirlpool/Sand Tomb/Magma Storm/Thunder Cage/Infestation/Snap Trap/Clamp, Leech Seed,
+  Curse, Taunt/Encore/Disable/Torment/Imprison, Yawn, Perish Song, Destiny Bond y sus órdenes
   residuales/BeforeMove/legalidad de elección; los campos `leechSeed`/`partialTrap*`/`lastMoveId`/
-  `activeTurns` y la limpieza de Rapid Spin ya están preparados).
+  `activeTurns` y la limpieza de Rapid Spin ya están preparados). Los objetos de main que interactúan con
+  Protect/Sustituto (Protective Pads, Unseen Fist/Infiltrator no modelados; Covert Cloak no filtra los
+  secundarios lanzados contra un sustituto; King's Rock/Razor Fang sí consumen su tirada contra el sub sin
+  aplicar flinch; Big Root multiplica el drenaje con daño capeado; Banda Focus tira Random(10) también en
+  retroceso al sub).
 - `game/tools/core_tests/.gitignore` ignora `bin/`; `game/tools/parity/.gitignore` ignora `.cache/`
   (la sonda instala `pokemon-showdown@0.11.11` ahí si no se le pasa `SD_CACHE`).
 
@@ -579,13 +703,15 @@ node game/tools/build_data/check_data.mjs
   `nfe: true` en las 489 que pueden evolucionar, para Mineral Evolución),
   **951 movimientos** (con `sideCondition` en las 15 trampas/pantallas, `weather` en los 6 movimientos de
   clima, `terrain` en los 4 de terreno, `selfSwitch` en 9, `breaksScreens` en Brick Break/Psychic Fangs/
-  Raging Bull, `stallingMove` en 11 (Protect, Detect, Baneful Bunker, King's Shield, Spiky Shield, Obstruct,
-  Burning Bulwark, Silk Trap, Endure, Max Guard y Mat Block), `breaksProtect` en Feint/Phantom Force/
+  Raging Bull, `stallingMove` en 11 —Protect, Detect, Baneful Bunker, King's Shield, Spiky Shield, Obstruct,
+  Burning Bulwark, Silk Trap, Endure, Max Guard y Mat Block—, `breaksProtect` en Feint/Phantom Force/
   Shadow Force/Hyperspace Fury/Hole y `nonGhostTarget` en Curse; el motor modela las 4 trampas, las 3
-  pantallas, los 5 climas, los 4 terrenos, Chilly Reception y la familia Protect/Endure/Feint/Sustituto), **317 habilidades** (flags en `moves.json`: `contact` 277, `bullet` 26, `sound` 33, `punch` 24,
-  `bite` 10, `pulse` 7, `slicing` 26 y `powder` 8, cargados en `MoveData` para M1g2 y validados en `check_data`;
-  `protect` y `bypasssub` se cargan además para M1l-a),
-  **25 naturalezas**, **581 objetos**, **1.416 learnsets** (set completo por herencia) y **1.416 learnLevels**
+  pantallas, los 5 climas, los 4 terrenos, Chilly Reception y la familia Protect/Endure/Feint/Sustituto),
+  **317 habilidades** (flags en `moves.json`: `contact` 277, `bullet` 26, `sound` 33, `punch` 24,
+  `bite` 10, `pulse` 7, `slicing` 26 y `powder` 8, cargados en `MoveData` para M1g2 y validados en
+  `check_data`; `protect` y `bypasssub` se cargan además para M1l-a y `stallingMove`/`breaksProtect`/
+  `nonGhostTarget` se exportan y validan),
+  **25 naturalezas**, **581 objetos** (`isBerry` 77, `isGem` 18, `boosts` 13 e `itemUser`), **1.416 learnsets** (set completo por herencia) y **1.416 learnLevels**
   (niveles de subida; 0 = evolución); `growthRate` y `baseExp` Gen 9 en todas las especies.
 - Nombres EN + ES en todo; `meta.json` lleva `esFallbacks`: 0 especies base sin ES, 47 formas
   compuestas (base + forma), 33 movimientos G-Max sin nombre ES en PokeAPI (se quedan en EN),

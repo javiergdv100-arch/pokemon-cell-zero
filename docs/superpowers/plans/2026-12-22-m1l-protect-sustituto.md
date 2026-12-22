@@ -142,7 +142,19 @@ incrementa `activeTurns`.
     Speed Boost y antes del Update final. `FinishTurn`: `lastTurnMoveFailed` solo con
     `turnMoveResult == 2` e `activeTurns++` para activos no debilitados. `SwitchIn`: limpieza silenciosa
     de volátiles nuevos en saliente y entrante. `InitBattlePokemon`: reset de los campos nuevos.
-- **Pruebas:** **104 tests, 5.417 comprobaciones, 0 fallos**; 8 tests nuevos M1l-a
+- **Integración con main (`ae3ab33`, merge commit en esta rama):** la rama se rebasó por merge con
+  main (M1g2, M1h2–M1h5, M1k no incluido, M1n-c y fixes de paridad) conservando ambos lados:
+  `CalcDamageImpl`/`DmgMod`/bayas de resistencia de main se usan tal cual para calcular el daño de los
+  golpes (también los absorbidos por el sustituto, que luego se capan); `RunUpdate` de main (objetos +
+  curación onUpdate, en lugar del antiguo `TrySitrus`) se usa en `ApplyLifeOrbRecoil` y
+  `ApplySubstituteDamage`; `ApplyStatus` unifica el parámetro `quiet` de main (usado por Baneful/Burning
+  y por Flame/Toxic Orb); `ResolveAction` mantiene los hooks de objetos/habilidades de main (gemas,
+  `runSecondaries` con Covert Cloak/King's Rock, `runDamagingHit`, `tryKeeMaranga`, `ApplyAfterMoveItems`,
+  `RunUpdate`) y añade encima los de M1l-a en el orden de Showdown; `SwitchIn` limpia tanto los volátiles
+  de objetos de main como los de M1l-a (`ClearSwitchVolatiles`); `ApplyEndOfTurn` conserva los residuales
+  28/29/Micle de main y añade la expiración de escudos/`stall` antes del `RunUpdate` final; tests,
+  `probe.cjs`, `README.md`, datos y validaciones conservan ambos bloques (main + M1l-a).
+- **Pruebas:** **117 tests, 6.277 comprobaciones, 0 fallos** (109 de main + 8 M1l-a); tests nuevos M1l-a
   (`m1l_protect_stall_and_blocks`, `m1l_protect_family_contact_effects`,
   `m1l_protect_status_move_rules`, `m1l_feint_breaks_protect_and_resets_stall`,
   `m1l_substitute_cost_and_blocks`, `m1l_substitute_multihit_and_bypass`,
@@ -153,9 +165,9 @@ incrementa `activeTurns`.
   vs multi-hit, Endure antes de Sash, stall compartido Protect/Endure, Feint vs inmunidad de tipo y vs
   King's Shield, Stomping Tantrum tras Protect fallido (113) y tras bloqueo (144), Defog contra sub,
   Rapid Spin contra sub y contra Pokémon con `leechSeed` vía `Mutable`, limpieza al cambiar.
-- **Sonda:** **29 escenarios `m1l_*` nuevos (428 en total)**, ejecución completa OK y `queueLeft` vacío
-  en todos los `m1l_*` (los 4 `queueLeft` preexistentes de `howl_allies`, `bullet_seed`,
-  `double_iron_bash_ko`, `bullet_seed_ko` no se tocan). Escenarios: `m1l_protect_stall_rng`,
+- **Sonda:** **29 escenarios `m1l_*` nuevos (663 en total: 634 de main + 29 M1l-a)**, ejecución completa
+  OK y `queueLeft` vacío en todos los `m1l_*` (los 4 `queueLeft` preexistentes de `howl_allies`,
+  `bullet_seed`, `double_iron_bash_ko`, `bullet_seed_ko` no se tocan). Escenarios: `m1l_protect_stall_rng`,
   `m1l_protect_spiky`, `m1l_protect_spiky_magicguard`, `m1l_protect_baneful`,
   `m1l_protect_kingshield`, `m1l_protect_obstruct`, `m1l_protect_silktrap`,
   `m1l_protect_burningbulwark`, `m1l_protect_vs_status`, `m1l_feint_breaks_protect`,
@@ -209,6 +221,6 @@ incrementa `activeTurns`.
 - **Ficheros tocados:** `game/CellZero/Source/CellZeroCore/CcBattle.h/.cpp`, `CcData.h/.cpp`,
   `game/CellZero/Data/moves.json`, `game/tools/build_data/build_data.mjs`, `check_data.mjs`,
   `game/tools/parity/probe.cjs`, `game/tools/core_tests/tests.cpp`, `game/CellZero/README.md` y este plan.
-- **Verificación final:** `.\game\tools\core_tests\build.ps1` (104 tests, 5.417 comprobaciones, 0
-  fallos); `node game\tools\build_data\check_data.mjs` OK; `node game\tools\parity\probe.cjs` completo
-  OK (428 escenarios, 29 `m1l_*`); `git status` limpio.
+- **Verificación final (tras integrar main `ae3ab33`):** `.\game\tools\core_tests\build.ps1` (117 tests,
+  6.277 comprobaciones, 0 fallos); `node game\tools\build_data\check_data.mjs` OK; `node
+  game\tools\parity\probe.cjs` completo OK (663 escenarios, 29 `m1l_*`); `git status` limpio.
