@@ -189,6 +189,7 @@ CcData LoadCcData(const std::string& dataDir) {
         }
         if (const Json* fl = o.Find("flags"); fl && fl->IsObject()) {
             if (const Json* df = fl->Find("defrost")) m.defrost = df->AsBool() || df->AsInt() != 0;
+            if (const Json* ct = fl->Find("contact")) m.contact = ct->AsBool() || ct->AsInt() != 0;
         }
         auto parseSecondary = [](const Json& sec, SecondaryData& out) {
             out.chance = OptInt(sec, "chance", 100); // sin chance en los datos = siempre (Showdown)

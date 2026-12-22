@@ -818,6 +818,194 @@ const SCENARIOS = {
     { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15, 0] },
     { choices: [["p1", "move 2"], ["p2", "move 2"]], queue: [0, 23, 15, 99] },
   ]],
+  // M1g: habilidades (Run Away = inerte para el resto de Pokemon)
+  huge_power: [{
+    p1: [{ species: "Mew", level: 50, ability: "Huge Power", moves: ["tackle"] }],
+    p2: [{ species: "Snorlax", level: 50, ability: "Run Away", moves: ["splash"] }],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] }]],
+  pure_power: [{
+    p1: [{ species: "Mew", level: 50, ability: "Pure Power", moves: ["tackle"] }],
+    p2: [{ species: "Snorlax", level: 50, ability: "Run Away", moves: ["splash"] }],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] }]],
+  guts_burn: [{
+    p1: [{ species: "Mew", level: 50, ability: "Run Away", moves: ["willowisp", "splash"] }],
+    p2: [{ species: "Snorlax", level: 50, ability: "Guts", moves: ["tackle", "splash"] }],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 2"]], queue: [0] },
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  technician_low: [{
+    p1: [{ species: "Mew", level: 50, ability: "Technician", moves: ["tackle"] }],
+    p2: [{ species: "Snorlax", level: 50, ability: "Run Away", moves: ["splash"] }],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] }]],
+  technician_high: [{
+    p1: [{ species: "Mew", level: 50, ability: "Technician", moves: ["return"] }],
+    p2: [{ species: "Snorlax", level: 50, ability: "Run Away", moves: ["splash"] }],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] }]],
+  adaptability: [{
+    p1: [{ species: "Snorlax", level: 50, ability: "Adaptability", moves: ["tackle"] }],
+    p2: [{ species: "Mew", level: 50, ability: "Run Away", moves: ["splash"] }],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] }]],
+  tough_claws: [{
+    p1: [{ species: "Mew", level: 50, ability: "Tough Claws", moves: ["tackle"] }],
+    p2: [{ species: "Snorlax", level: 50, ability: "Run Away", moves: ["splash"] }],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] }]],
+  rock_head: [{
+    p1: [{ species: "Snorlax", level: 50, ability: "Rock Head", moves: ["doubleedge"] }],
+    p2: [{ species: "Mew", level: 50, ability: "Run Away", moves: ["splash"] }],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] }]],
+  magic_guard: [{
+    p1: [{ species: "Mew", level: 50, ability: "Run Away", moves: ["willowisp", "splash"] }],
+    p2: [{ species: "Snorlax", level: 50, ability: "Magic Guard", moves: ["doubleedge", "splash"] }],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 2"]], queue: [0] },
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  multiscale: [{
+    p1: [{ species: "Mew", level: 50, ability: "Run Away", moves: ["tackle"] }],
+    p2: [{ species: "Snorlax", level: 50, ability: "Multiscale", moves: ["splash"] }],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] }]],
+  shadow_shield: [{
+    p1: [{ species: "Mew", level: 50, ability: "Run Away", moves: ["tackle"] }],
+    p2: [{ species: "Snorlax", level: 50, ability: "Shadow Shield", moves: ["splash"] }],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] }]],
+  filter: [{
+    p1: [{ species: "Mew", level: 50, ability: "Run Away", moves: ["thunderbolt"] }],
+    p2: [{ species: "Blastoise", level: 50, ability: "Filter", moves: ["splash"] }],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15, 99] }]],
+  solid_rock: [{
+    p1: [{ species: "Mew", level: 50, ability: "Run Away", moves: ["thunderbolt"] }],
+    p2: [{ species: "Blastoise", level: 50, ability: "Solid Rock", moves: ["splash"] }],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15, 99] }]],
+  thick_fat: [{
+    p1: [{ species: "Mew", level: 50, ability: "Run Away", moves: ["flamethrower"] }],
+    p2: [{ species: "Snorlax", level: 50, ability: "Thick Fat", moves: ["splash"] }],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15, 99] }]],
+  fluffy_contact: [{
+    p1: [{ species: "Mew", level: 50, ability: "Run Away", moves: ["tackle"] }],
+    p2: [{ species: "Snorlax", level: 50, ability: "Fluffy", moves: ["splash"] }],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] }]],
+  fluffy_fire: [{
+    p1: [{ species: "Mew", level: 50, ability: "Run Away", moves: ["flamethrower"] }],
+    p2: [{ species: "Snorlax", level: 50, ability: "Fluffy", moves: ["splash"] }],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15, 99] }]],
+  levitate: [{
+    p1: [{ species: "Snorlax", level: 50, ability: "Run Away", moves: ["earthquake"] }],
+    p2: [{ species: "Mew", level: 50, ability: "Levitate", moves: ["splash"] }],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] }]],
+  water_absorb: [{
+    p1: [{ species: "Mew", level: 50, ability: "Run Away", moves: ["seismictoss", "surf"] }],
+    p2: [{ species: "Snorlax", level: 50, ability: "Water Absorb", moves: ["splash"] }],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0] },
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0] },
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [] },
+  ]],
+  volt_absorb: [{
+    p1: [{ species: "Mew", level: 50, ability: "Run Away", moves: ["seismictoss", "thunderbolt"] }],
+    p2: [{ species: "Snorlax", level: 50, ability: "Volt Absorb", moves: ["splash"] }],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0] },
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0] },
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [] },
+  ]],
+  dry_skin: [{
+    p1: [{ species: "Mew", level: 50, ability: "Run Away", moves: ["surf", "flamethrower"] }],
+    p2: [{ species: "Snorlax", level: 50, ability: "Dry Skin", moves: ["splash"] }],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0, 23, 15, 99] },
+  ]],
+  earth_eater: [{
+    p1: [{ species: "Mew", level: 50, ability: "Run Away", moves: ["seismictoss", "earthquake"] }],
+    p2: [{ species: "Snorlax", level: 50, ability: "Earth Eater", moves: ["splash"] }],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0] },
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0] },
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [] },
+  ]],
+  sap_sipper: [{
+    p1: [{ species: "Mew", level: 50, ability: "Run Away", moves: ["vinewhip"] }],
+    p2: [{ species: "Snorlax", level: 50, ability: "Sap Sipper", moves: ["splash"] }],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] }]],
+  lightning_rod: [{
+    p1: [{ species: "Mew", level: 50, ability: "Run Away", moves: ["thunderbolt"] }],
+    p2: [{ species: "Snorlax", level: 50, ability: "Lightning Rod", moves: ["splash"] }],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] }]],
+  storm_drain: [{
+    p1: [{ species: "Mew", level: 50, ability: "Run Away", moves: ["surf"] }],
+    p2: [{ species: "Snorlax", level: 50, ability: "Storm Drain", moves: ["splash"] }],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] }]],
+  motor_drive: [{
+    p1: [{ species: "Mew", level: 50, ability: "Run Away", moves: ["thunderbolt"] }],
+    p2: [{ species: "Snorlax", level: 50, ability: "Motor Drive", moves: ["splash"] }],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] }]],
+  wonder_guard: [{
+    p1: [{ species: "Mew", level: 50, ability: "Run Away", moves: ["tackle", "aurasphere"] }],
+    p2: [{ species: "Snorlax", level: 50, ability: "Wonder Guard", moves: ["splash"] }],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [23, 15] },
+  ]],
+  ability_immunity_poison: [{
+    p1: [{ species: "Mew", level: 50, ability: "Run Away", moves: ["toxic"] }],
+    p2: [{ species: "Snorlax", level: 50, ability: "Immunity", moves: ["splash"] }],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0] }]],
+  ability_limber: [{
+    p1: [{ species: "Mew", level: 50, ability: "Run Away", moves: ["thunderwave"] }],
+    p2: [{ species: "Snorlax", level: 50, ability: "Limber", moves: ["splash"] }],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0] }]],
+  ability_water_veil: [{
+    p1: [{ species: "Mew", level: 50, ability: "Run Away", moves: ["willowisp"] }],
+    p2: [{ species: "Snorlax", level: 50, ability: "Water Veil", moves: ["splash"] }],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0] }]],
+  ability_magma_armor: [{
+    p1: [{ species: "Mew", level: 50, ability: "Run Away", moves: ["icebeam"] }],
+    p2: [{ species: "Snorlax", level: 50, ability: "Magma Armor", moves: ["splash"] }],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15, 0] }]],
+  ability_insomnia: [{
+    p1: [{ species: "Mew", level: 50, ability: "Run Away", moves: ["spore"] }],
+    p2: [{ species: "Snorlax", level: 50, ability: "Insomnia", moves: ["splash"] }],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0] }]],
+  ability_vital_spirit: [{
+    p1: [{ species: "Mew", level: 50, ability: "Run Away", moves: ["spore"] }],
+    p2: [{ species: "Snorlax", level: 50, ability: "Vital Spirit", moves: ["splash"] }],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0] }]],
+  ability_own_tempo: [{
+    p1: [{ species: "Mew", level: 50, ability: "Run Away", moves: ["confuseray"] }],
+    p2: [{ species: "Snorlax", level: 50, ability: "Own Tempo", moves: ["splash"] }],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0] }]],
+  natural_cure: [{
+    p1: [{ species: "Mew", level: 50, ability: "Run Away", moves: ["toxic", "splash"] }],
+    p2: [{ species: "Snorlax", level: 50, ability: "Natural Cure", moves: ["splash"] }, { species: "Blastoise", level: 50, ability: "Run Away", moves: ["splash"] }],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0] },
+    { choices: [["p1", "move 2"], ["p2", "switch 2"]], queue: [] },
+    { choices: [["p1", "move 2"], ["p2", "switch 2"]], queue: [] },
+  ]],
+  shed_skin_cure: [{
+    p1: [{ species: "Mew", level: 50, ability: "Run Away", moves: ["toxic"] }],
+    p2: [{ species: "Snorlax", level: 50, ability: "Shed Skin", moves: ["splash"] }],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 0] }]],
+  shed_skin_fail: [{
+    p1: [{ species: "Mew", level: 50, ability: "Run Away", moves: ["toxic"] }],
+    p2: [{ species: "Snorlax", level: 50, ability: "Shed Skin", moves: ["splash"] }],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 99] }]],
+  intimidate_initial: [{
+    p1: [{ species: "Snorlax", level: 50, ability: "Intimidate", moves: ["splash"] }],
+    p2: [{ species: "Mew", level: 50, ability: "Run Away", moves: ["splash"] }],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] }]],
+  intimidate_switch: [{
+    p1: [{ species: "Mew", level: 50, ability: "Run Away", moves: ["splash"] }, { species: "Pikachu", level: 50, ability: "Run Away", moves: ["splash"] }],
+    p2: [{ species: "Blastoise", level: 50, ability: "Run Away", moves: ["splash"] }, { species: "Snorlax", level: 50, ability: "Intimidate", moves: ["splash"] }],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "switch 2"], ["p2", "switch 2"]], queue: [] },
+  ]],
+  intimidate_owntempo: [{
+    p1: [{ species: "Snorlax", level: 50, ability: "Intimidate", moves: ["splash"] }],
+    p2: [{ species: "Mew", level: 50, ability: "Own Tempo", moves: ["splash"] }],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] }]],
 };
 
 if (require.main === module) {
