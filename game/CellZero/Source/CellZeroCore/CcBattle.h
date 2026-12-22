@@ -1,6 +1,6 @@
 #pragma once
 
-// Motor de combate CellZeroCore (M1a-M1j): estadisticas Gen 9, tipos, dano, turnos
+// Motor de combate CellZeroCore (M1a-M1k): estadisticas Gen 9, tipos, dano, turnos
 // individuales con equipos, cambios, reemplazos, empates de velocidad, criticos con ratio,
 // estados (brn/par/psn/tox/slp/frz), confusion/flinch, multi-golpe, secondaries[],
 // potencia variable, etapas de precision/evasion, callbacks de estado de turno, efectos basicos,
@@ -8,8 +8,9 @@
 // habilidades y objetos de clima, trampas de entrada (Stealth Rock, Spikes, Toxic Spikes,
 // Sticky Web) con Defog y Rapid Spin, terreno (electrico, herboso, psiquico, niebla) con
 // movimientos, habilidades Surge y semillas, pantallas (Reflect, Light Screen, Aurora Veil)
-// y Chilly Reception con pivote a mitad de turno.
-// Sin Mega/Tera/Z/Dinamax/dobles (M1k+).
+// y Chilly Reception con pivote a mitad de turno, Mega/Primal/Ultra Burst, Teracristalizacion
+// (incl. Stellar), Z-movimientos, Dynamax/Gigantamax, Protect/Max Guard basicos y Tailwind.
+// Sin dobles (M1m).
 
 #include "CcData.h"
 
@@ -27,8 +28,9 @@ enum class Status : uint8_t { None = 0, Burn, Paralysis, Poison, BadlyPoisoned, 
 const char* StatusCode(Status s);               // "brn","par","psn","tox","slp","frz" o "" si None
 Status StatusFromCode(const std::string& code); // desconocido -> None
 
-// Clima de campo (singles). Codigos del motor: "", "sun", "rain", "sand", "snow", "hail".
-enum class Weather : uint8_t { None = 0, Sun, Rain, Sand, Snow, Hail };
+// Clima de campo (singles). Codigos del motor: "", "sun", "rain", "sand", "snow", "hail",
+// "desolateland", "primordialsea", "deltastream" (climas extremos de Primal Groudon/Kyogre y Mega Rayquaza).
+enum class Weather : uint8_t { None = 0, Sun, Rain, Sand, Snow, Hail, DesolateLand, PrimordialSea, DeltaStream };
 const char* WeatherCode(Weather w);
 Weather WeatherFromCode(const std::string& code); // acepta codigos y nombres Showdown ("SunnyDay","RainDance","Sandstorm","snowscape","hail")
 
@@ -81,6 +83,34 @@ struct BattlePokemon {
     bool hitByFoeThisTurn = false; // el rival le hizo dano este turno (Avalanche, Revenge)
     bool lastTurnMoveFailed = false; // su movimiento del turno anterior fallo (Stomping Tantrum, Temper Flare)
     int happiness = 255;           // 0..255 (Return, Frustration, PikaPapow, VeeveeVolley); no se toca al iniciar batalla
+
+    // --- M1k: formas especiales (Mega/Ultra/Primal/Tera) y Dynamax ---
+    std::string baseSpeciesId;     // especie del set al iniciar (InitBattlePokemon: si vacio = speciesId)
+    std::string megaFormId;        // forma Mega/Ultra cacheada al iniciar ("" si no puede)
+    std::string teraType;          // tipo Tera configurado (id minuscula, "stellar" incluido); vacio => primer tipo de baseSpeciesId
+    std::string teraTypeActive;    // tipo Tera activo cuando terastallized == true
+    bool terastallized = false;
+    bool megad = false;            // ya Mega-Evolucionado o Ultra Burst
+    bool primal = false;           // ya en forma Primigenia (Red/Blue Orb)
+    bool gigantamaxFactor = false; // "factor G" (set.gigantamax): habilita G-Max si la especie tiene canGigantamax
+    bool dynamaxed = false;
+    int dynamaxTurns = 0;          // 0..3; +1 por residual; expira al llegar a 3 al final del turno
+    int dynamaxLevel = 10;         // 0..10 (default 10 => ratio 2.0)
+    int baseMaxHp = 0;             // PS maximos SIN Dynamax (stats[StatHp] es el maximo efectivo)
+    std::array<bool, 19> stellarBoosted{}; // tipos de movimiento ya potenciados con Tera Stellar (18 tipos + stellar=18)
+    int gmaxChiStrikeLayers = 0;   // volatil G-Max Chi Strike (0..3 capas; crit +capas)
+    // Protect/Max Guard basicos (campos alineados con M1l-a) y volatiles de Z/Tailwind
+    std::string protectKind;       // "" | "protect" | "maxguard" | "kingsshield" | "spikyshield" | "banefulbunker" | "obstruct" | "burningbulwark" | "silktrap"
+    int stallCounter = 0;          // contador de Protect consecutivo (3, 9, 27... 729); 0 = sin stall
+    int stallTurns = 0;            // turnos restantes del volatil stall (2 al usarlo; baja en el residual)
+    bool focusEnergy = false;      // volatil focusenergy (Z crit2); crit ratio +2; se limpia al cambiar
+    bool followMe = false;         // volatil followme (Z redirect); dura el turno
+    bool tailwind = false;         // espejo del SideConds.tailwind del lado para EffectiveSpeed
+    // M1k: ultimo movimiento intentado (para G-Max Depletion; se limpia al cambiar)
+    std::string lastMoveId;        // id del movimiento activo (Z/Max id incluido)
+    std::string lastMoveBaseId;    // movimiento base elegido en la ranura
+    bool lastMoveWasZ = false;
+    bool lastMoveWasMax = false;
 };
 
 // RNG con la misma semantica que el PRNG de Showdown: random(from) -> [0,from);
@@ -138,12 +168,87 @@ int CalcDamage(const CcData& data, const BattlePokemon& attacker, const BattlePo
                const MoveData& move, bool crit, int roll, int basePower = -1, Weather weather = Weather::None,
                FieldMods field = {});
 
+// Movimiento activo (copia de MoveData con overrides de Z/Max/Tera) para ResolveAction y CalcDamageEx.
+struct ActiveMove {
+    MoveData move;
+    std::string baseMoveId;        // movimiento base elegido (ranura)
+    bool isZ = false;              // Z activo (dañino generico/especifico o copia de estado)
+    bool isSpecificZ = false;      // Z especifico (Stoked Sparksurfer...)
+    bool isZStatus = false;        // Z de estado (copia del base con isZ)
+    bool isMax = false;            // Max/G-Max activo
+    bool isGMax = false;
+    bool isMaxGuard = false;
+    bool isZOrMaxPowered = false;
+    bool bypassProtect = false;    // Z/Max que atraviesa Protect (x0.25 y -zbroken)
+    int actionPriority = 0;        // prioridad para la cola de turno
+    bool sheerForce = false;       // el movimiento activo recibe el boost de Sheer Force (sin secundarios)
+    bool ignoreAbility = false;    // G-Max Drum Solo/Fireball/Hydrosnipe y Z que ignoran habilidades del objetivo
+    bool teraBlastStellarDrop = false; // Tera Blast Stellar: tras golpear, -1 Atk y -1 SpA al usuario
+};
+
+// Contexto de dano para CalcDamageEx (M1k): bypassProtect = -zbroken x0.25; stellarBoosted = move.stellarBoosted
+// (se reutiliza entre golpes del mismo movimiento; in/out); ignoreAbility = ignora habilidades del objetivo.
+struct DamageContext {
+    bool bypassProtect = false;
+    bool stellarBoosted = false;
+    bool ignoreAbility = false;
+    bool sheerForce = false;
+};
+
+// Tipos actuales (defensivos/ofensivos para STAB): Tera no-Stellar => solo teraTypeActive; Stellar o no-Tera => tipos
+// de la especie actual (para Mega/Primal ya es la especie nueva).
+std::vector<std::string> CurrentTypes(const CcData& data, const BattlePokemon& p);
+bool HasCurrentType(const CcData& data, const BattlePokemon& p, const std::string& type);
+
+int CalcDamageEx(const CcData& data, BattlePokemon& attacker, const BattlePokemon& defender,
+                 const ActiveMove& move, bool crit, int roll, int basePower, Weather weather,
+                 const FieldMods& field, DamageContext& ctx);
+
+struct ZMoveInfo {
+    bool valid = false;
+    bool isSpecific = false;   // true: se usa el Z-move especifico tal cual
+    bool isStatus = false;     // true: copia del base + runZPower (Z-<base>)
+    std::string moveId;        // id del movimiento activo (Z-move id, o base id si isStatus)
+    std::string displayName;   // "Shattered Psyche", "Z-Splash", "Pulverizing Pancake"...
+    std::string type;          // tipo del Z activo (minusculas)
+    std::string category;      // "Physical"/"Special"/"Status"
+    int basePower = 0;         // zMoveBasePower para genericos dañinos
+    int actionPriority = 0;    // prioridad de accion: 0 dañinos/especificos; base.priority si isStatus
+};
+
+struct MaxMoveInfo {
+    bool valid = false;
+    bool isGmax = false;
+    bool isMaxGuard = false;
+    std::string moveId;        // "maxstrike", "gmaxwildfire", "maxguard"
+    std::string baseMoveId;    // movimiento base elegido
+    std::string type;          // tipo del Max/G-Max/Max Guard ("normal" para Max Guard)
+    std::string category;      // categoria del base ("Physical"/"Special"/"Status")
+    int basePower = 0;         // maxMovePower del base (160 en gmaxdrumsolo/fireball/hydrosnipe; 0 en Max Guard)
+    int actionPriority = 0;    // 4 si Max Guard; 0 en el resto
+};
+
 enum class EventType {
     MoveUsed, Miss, Crit, Effectiveness, Damage, StatusApplied, StatusCured, Boost, BoostFailed,
     StatusDamage, Faint, Winner, TurnEnd, Failed, Switched, Heal, Drain, Recoil,
     Weather,       // clima puesto/cambiado (text = codigo del clima, value = turnos) o terminado (text = "none")
     Terrain,       // terreno puesto/cambiado (text = "electric"/"grassy"/"psychic"/"misty", value = turnos) o terminado ("none")
     SideCondition, // trampa puesta/actualizada (value = capas), pantalla puesta (value = turnos) o eliminada (value = 0)
+    // M1k
+    FormeChange,      // side, text = speciesId nueva, value = 0 Mega, 1 Ultra, 2 Primal (3 Tera-forme)
+    Mega,             // side, text = itemId (piedra), moveId = forma mega
+    UltraBurst,       // side, text = "ultranecroziumz", moveId = "necrozmaultra"
+    Primal,           // side, text = "redorb"|"blueorb", moveId = forma primigenia
+    Terastallize,     // side, text = tipo Tera activo ("fire".."stellar")
+    ZPower,           // side, moveId = Z-move id (o base si estado), text = baseMoveId (protocolo -zpower)
+    DynamaxStart,     // side, text = "gmax" si G-Max, value = nuevo maxPS
+    DynamaxEnd,       // side, value = PS restaurado
+    ZBroken,          // side = defensor, otherSide = atacante, moveId
+    ClearNegativeBoost, // side = usuario, moveId
+    HealReplacement,  // side = usuario, moveId (slot condition activada)
+    Activate,         // side = dueño, otherSide = atacante/usuario, moveId, text = "protect"|"maxguard"|"focusenergy"|"followme"...
+    ClearAllBoosts,   // side -1, text = "haze"
+    MaxMove,          // side, moveId = max/gmax id, text = baseMoveId
 };
 
 struct Event {
@@ -209,11 +314,49 @@ public:
     const std::vector<Event>& Events() const { return events; }
     const Event* FindEvent(EventType type) const;
 
+    // --- M1k: Mega/Primal/Ultra, Tera, Z-movimientos y Dynamax/G-Max ---
+    // Consultas de disponibilidad (no mutan)
+    bool CanMegaEvolve(int side, int slot = 0) const;
+    bool CanUltraBurst(int side, int slot = 0) const;
+    bool CanTerastallize(int side, int slot = 0) const;
+    bool CanDynamax(int side, int slot = 0) const;
+    bool CanGigantamax(int side, int slot = 0) const;
+    bool HasAnyZMove(int side, int slot = 0) const;
+    ZMoveInfo GetZMove(int side, int moveIndex, int slot = 0) const;
+    MaxMoveInfo GetMaxMove(int side, int moveIndex, int slot = 0) const;
+    // Declaracion de la gimmick para el proximo Step (false si no procede; no cambia estado si false)
+    bool SetMegaChoice(int side, bool on = true);
+    bool SetZMoveChoice(int side, bool on = true);
+    bool SetTeraChoice(int side, const std::string& typeId); // "" => usar p.teraType; valida tipo en {18 tipos, "stellar"}
+    bool SetDynamaxChoice(int side, bool on = true);
+    void ClearGimmickChoices(int side); // pending = {} (y banderas de la eleccion)
+    // Estado de solo lectura
+    bool MegaUsed(int side) const { return side >= 0 && side <= 1 && megaUsed[side]; }
+    bool DynamaxUsed(int side) const { return side >= 0 && side <= 1 && dynamaxUsed[side]; }
+    bool TeraUsed(int side) const { return side >= 0 && side <= 1 && teraUsed[side]; }
+    bool ZMoveUsed(int side) const { return side >= 0 && side <= 1 && zMoveUsed[side]; }
+    bool IsDynamaxed(int side) const { return side >= 0 && side <= 1 && Get(side).dynamaxed; }
+    bool IsTerastallized(int side) const { return side >= 0 && side <= 1 && Get(side).terastallized; }
+    int DynamaxTurnsLeft(int side) const { if (side < 0 || side > 1) return 0; const auto& p = Get(side); return p.dynamaxed ? 3 - p.dynamaxTurns : 0; }
+
 private:
     enum class ChoiceKind : uint8_t { None = 0, Move, Switch };
+    struct GimmickChoice {
+        bool mega = false;
+        bool zmove = false;
+        bool tera = false;
+        bool dynamax = false;
+        std::string teraType; // "" => usar BattlePokemon.teraType
+    };
     struct Choice {
         ChoiceKind kind = ChoiceKind::None;
         int index = -1;
+        // copia de pendingGimmick en el momento de ChooseMove
+        bool mega = false;
+        bool zmove = false;
+        bool tera = false;
+        bool dynamax = false;
+        std::string teraType;
     };
 
     void Emit(Event e) { events.push_back(std::move(e)); }
@@ -222,8 +365,13 @@ private:
     bool IsValidSwitchChoice(int side, int teamIndex) const;
     bool IsValidChoice(int side, const Choice& c) const;
     void SwitchIn(int side, int teamIndex, bool runEntryAbility = true, bool runHazards = true, bool runUpdate = true);
-    void ResolveAction(int side, int moveIndex);
-    bool ApplyStatus(int targetSide, Status st);
+    struct PendingMove {
+        int side = -1;
+        int index = -1;
+        ActiveMove am;
+    };
+    void ResolveAction(int side, int moveIndex, const ActiveMove& am);
+    bool ApplyStatus(int targetSide, Status st, bool silent = false);
     bool ApplyBoosts(int targetSide, const std::map<std::string, int>& boosts, const std::string& moveId, int sourceSide);
     bool ApplyVolatileConfusion(int targetSide);
     void ApplyEndOfTurn();
@@ -247,7 +395,22 @@ private:
     void FinishTurn(); // residual + limpieza + TurnEnd (se reutiliza al reanudar un pivote)
     void TrySitrus(int side);
     void CheckWinner();
-    bool IsGrounded(const BattlePokemon& p) const; // sin Volador ni Levitate
+    bool IsGrounded(const BattlePokemon& p) const; // usa tipos actuales (Tera) y Levitate
+
+    // M1k: helpers de gimmicks
+    bool RunMegaOrUltra(int side);
+    bool RunPrimalIfAny(int side);
+    void StartDynamax(int side);
+    void EndDynamax(int side);
+    bool RunTerastallize(int side, const std::string& typeId);
+    void RunZPower(int side, const ActiveMove& am);
+    void ApplyMaxEffects(int side, const ActiveMove& am, int hitsDone);
+    ActiveMove BuildActiveMove(int side, const Choice& c, int moveIndex) const;
+    bool IsProtectMove(const std::string& id) const;
+    bool StallMove(int side);
+    void ApplyHealReplacement(int side);
+    void SyncTailwindFlags(int side);
+    static bool IsValidTeraType(const std::string& type);
 
     struct SideConds {
         int stealthrock = 0;
@@ -257,6 +420,11 @@ private:
         int reflectTurns = 0;
         int lightScreenTurns = 0;
         int auroraVeilTurns = 0;
+        // M1k
+        int gmaxwildfire = 0, gmaxvinelash = 0, gmaxcannonade = 0, gmaxvolcalith = 0; // turnos restantes (0..4)
+        bool gmaxsteelsurge = false;
+        bool healreplacement = false;
+        int tailwindTurns = 0;
         std::vector<std::string> order; // orden de creacion (Showdown aplica las trampas al entrar en este orden)
     };
 
@@ -264,21 +432,28 @@ private:
     std::vector<BattlePokemon> team[2];
     int active[2] = {0, 0};
     Choice chosen[2];
+    GimmickChoice pendingGimmick[2];
     IBattleRng& rng;
     int turnCount = 0;
     int winner = -1;
     Weather weather = Weather::None;
     int weatherTurns = 0;
+    int extremeWeatherSource = -1; // bando cuyo Pokemon mantiene un clima extremo (Desolate Land/Primordial Sea/Delta Stream); -1 = ninguno
     Terrain terrain = Terrain::None;
     int terrainTurns = 0;
     SideConds sides[2];
+    // M1k: cupos por bando y batalla
+    bool megaUsed[2] = {false, false};
+    bool dynamaxUsed[2] = {false, false};
+    bool teraUsed[2] = {false, false};
+    bool zMoveUsed[2] = {false, false};
     // Estado de turno compartido:
     bool pendingMove[2] = {false, false}; // al bando aun le queda su movimiento por resolver este turno (queue.willMove)
     int turnMoveResult[2] = {0, 0};       // 0 = sin definir, 1 = exito, 2 = fallo (moveThisTurnResult)
-    bool actionSelfSwitch = false;        // el ultimo ResolveAction pidio autoconmutacion (Chilly Reception)
+    bool actionSelfSwitch = false;        // el ultimo ResolveAction pidio autoconmutacion (Chilly Reception / Parting Shot)
     bool pivotPending = false;            // turno pausado esperando ChooseSwitch del bando que pivota
     int pivotSide = -1;
-    std::vector<std::pair<int, int>> pivotRemaining; // (bando, ranura) de movimientos pendientes tras el pivote
+    std::vector<PendingMove> pivotRemaining; // movimientos pendientes tras el pivote (con su ActiveMove)
     std::vector<Event> events;
 };
 
