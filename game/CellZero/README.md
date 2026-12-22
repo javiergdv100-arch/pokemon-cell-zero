@@ -65,11 +65,17 @@ en el otro monitor, usar el script o moverla cuando ya esté colocada.
 daño y combates individuales con equipos y cambios; RNG inyectable y eventos).
 
 ```powershell
-# Compilar y pasar los tests (84 tests, 1.631 comprobaciones; usa MSVC via vcvars64)
+# Compilar y pasar los tests (89 tests, 4.866 comprobaciones; usa MSVC via vcvars64)
 .\game\tools\core_tests\build.ps1
 
 # Sonda de paridad con Showdown real (RNG guionizado): saca los números dorados
 node game\tools\parity\probe.cjs
+
+# Arnés de paridad de batallas aleatorias (M1n-c): compila el runner C++ y ejecuta perfiles
+.\game\tools\parity\build_runner.ps1
+node game\tools\parity\random_battles.cjs --profile p0 --cases 100 --seed 20261222
+node game\tools\parity\random_battles.cjs --profile all --cases 100 --seed 20261222
+node game\tools\parity\random_battles.cjs --profile p0 --case 20261228 --cases 1   # reproducir un fallo
 ```
 
 - **Cubierto:** carga de datos v0; stats Gen 9 (IV/EV/naturaleza); efectividad de tipos; fórmula de
@@ -390,6 +396,30 @@ node game\tools\parity\probe.cjs
   46; Icy Rock da 8 turnos y Snow Warning al entrar con la misma nieve no reinicia (termina T8); con nieve
   ya activa y banca autoconmuta igual; sin banca pone nieve y no pide cambio (Stomping 201), y con nieve ya
   activa falla (Stomping siguiente 133)). 48 escenarios `m1j_*` en total (316 en la sonda).
+- **Arnés de paridad aleatoria (M1n-c):** `game/tools/parity/random_battles.cjs` (generador determinista
+  por semilla + orquestador), `game/tools/parity/runner.cpp` y `build_runner.ps1` (binario
+  `bin/CellZeroParityRunner.exe`, ignorado por git). Genera batallas en Showdown 0.11.11
+  (`gen9customgame`, singles) con `b.prng.random` guionizado, captura la cola exacta de tiradas
+  `(base, span, raw)` por paso, ejecuta el mismo caso en `CellZeroCore` y compara llamada a llamada
+  (sin overdraws ni sobrantes) y snapshot canónico tras `Start()` y cada `Step()` (turno, ganador,
+  clima/terreno con duración, activos, trampas/pantallas por lado, PS/estado/etapas/objeto/habilidad/
+  confusión/`timesAttacked` por Pokémon). Perfiles: **P0** (1v1, daño puro, `runaway`, sin objetos,
+  velocidades distintas), **P1** (estados, cambios, secundarios, drenaje/retroceso, multi-golpe,
+  multiaccuracy y callbacks; 1–3), **P2** (clima, terreno, trampas, pantallas, Defog/Spin/Break, Chilly
+  Reception, 53 habilidades y 23 objetos de M1g–M1j; naturalezas/EV variados; 1–3) y **P3** (pools de
+  P2 con equipos de 2–6). Salidas en `game/tools/parity/.cache/` (ignorado): `random_report*.json`,
+  `random_cases*.json`, `runner_out*.json`, `failures/<seed>.json`; código 0 si todo pasa, 1 si hay
+  fallos de paridad (diff legible en consola). **Tanda 100 casos/perfil (seed 20261222):** P0 98/100,
+  P1 82/100, P2 79/100, P3 75/100 (8 omisiones `speed_tie` en P3 de 108 intentos; 0 omisiones en
+  P0–P2); todos los fallos son divergencias reales del motor, clasificadas en el plan M1n-c: redondeo
+  secuencial de eficacia de tipos en duales (resiste + débil = neutro, p. ej. P0 seed 20261228),
+  crítico que no ignora etapas (ya listado en «Aún fuera»), drenaje/retroceso omitidos si el golpe
+  decide el combate (regla M1c), `selfBoost` de Scale Shot/Clanging Scales aplicado al debilitar,
+  residual de clima cortado al decidirse el combate, y acción del rival saltada si el activo rápido
+  cae a mitad de turno (p. ej. por Casco Dentado). PP Ups: no se compara PP, el driver evita agotar
+  el PP base del motor y trunca el caso si se agotara; empates de velocidad (`PRNG.shuffle`) se omiten
+  como `speed_tie`; `--roundtrip` queda pendiente de M1n-a (`Battle::Serialize/Restore`). Detalle,
+  casos mínimos y limitaciones en `docs/superpowers/plans/2026-12-22-m1n-paridad-arnes.md`.
 - **Aún fuera (M1k+):** resto de movimientos con autoconmutación (U-turn, Volt Switch, Flip Turn, Baton Pass,
   Parting Shot, Shed Tail, Teleport, Revival Blessing) y `selfdestruct: "always"` de Misty Explosion/Explosion/
   Self-Destruct (el usuario no cae), resto de `sideCondition` (Tailwind, Safeguard, Mist, Quick/Wide Guard…),
