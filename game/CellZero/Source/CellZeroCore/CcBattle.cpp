@@ -1900,7 +1900,7 @@ bool Battle::ApplyStatus(int targetSide, Status st, bool quiet, int sourceSide, 
     // Corrosion: si el source tiene corrosion y el estado es psn/tox, se salta la inmunidad de TIPO (no la de
     // habilidades, que van por onSetStatus mas abajo).
     const bool corrosionSource = (st == Status::Poison || st == Status::BadlyPoisoned) && sourceSide >= 0 &&
-                                 sourceSide != targetSide && !team[sourceSide][active[sourceSide]].fainted &&
+                                 !team[sourceSide][active[sourceSide]].fainted &&
                                  team[sourceSide][active[sourceSide]].abilityId == "corrosion";
     bool immune = false;
     if (!corrosionSource) {
@@ -2625,6 +2625,10 @@ void Battle::ResolveAction(int side, int idx) {
         return;
     }
     att.pp[idx]--;
+    // Pressure (onDeductPP): si el movimiento apunta a un rival vivo con Pressure, cuesta 1 PP extra (tope 0).
+    if (OnTryHitTargetsFoe(mv.target) && !def.fainted && def.abilityId == "pressure" && att.pp[idx] > 0) {
+        att.pp[idx]--;
+    }
     // Objetos Choice (Klutz los anula) y Gorilla Tactics: se bloquea la ranura usada (se limpia al cambiar).
     if ((ItemActive(att) && (att.itemId == "choiceband" || att.itemId == "choicespecs" || att.itemId == "choicescarf")) ||
         att.abilityId == "gorillatactics") {
@@ -3053,6 +3057,8 @@ void Battle::ResolveAction(int side, int idx) {
         // (3) resto de habilidades del defensor -> (4) onSourceDamagingHit del atacante (Poison Touch/Toxic Chain) ->
         // objetos (Weakness Policy, bulbos, Jaboca/Rowap, Globo Helio).
         auto runDamagingHit = [&](bool fixedDamage, double typeEff, int totalDamageSoFar) {
+            // Habilidades del atacante al inicio del evento (para onSourceDamagingHit aunque el defensor las cambie).
+            const std::string attackerAbilityAtHit = att.abilityId;
             // Contacto real (checkMoveMakesContact): Long Reach, Protective Pads y Punching Glove (con punetazo) lo
             // evitan; Klutz anula Protective Pads/Punching Glove.
             const bool pads = ItemActive(att) && att.itemId == "protectivepads";
@@ -3222,9 +3228,11 @@ void Battle::ResolveAction(int side, int idx) {
                 }
             }
             // --- onSourceDamagingHit del atacante: Poison Touch / Toxic Chain ---
+            // Los handlers onSource* se recogen al inicio del evento DamagingHit: si Mummy/Lingering Aroma/Wandering
+            // Spirit cambian la habilidad del atacante antes, Poison Touch/Toxic Chain siguen ejecutandose igual.
             {
-                const bool poisonTouch = att.abilityId == "poisontouch";
-                const bool toxicChain = att.abilityId == "toxicchain";
+                const bool poisonTouch = attackerAbilityAtHit == "poisontouch";
+                const bool toxicChain = attackerAbilityAtHit == "toxicchain";
                 if (poisonTouch || toxicChain) {
                     const bool blocked = def.abilityId == "shielddust" ||
                                          (ItemActive(def) && def.itemId == "covertcloak");
@@ -3240,7 +3248,7 @@ void Battle::ResolveAction(int side, int idx) {
                             const int r = rng.Random(10);
                             if (r < 3) {
                                 ApplyStatus(foe, poisonTouch ? Status::Poison : Status::BadlyPoisoned, false, side,
-                                            att.abilityId, "ability");
+                                            attackerAbilityAtHit, "ability");
                             }
                         }
                     }
@@ -3445,7 +3453,8 @@ void Battle::ResolveAction(int side, int idx) {
             // la tabla multiplicativa de Showdown (sin truncar); si falla, el movimiento se corta. Skill Link y
             // Loaded Dice eliminan multiaccuracy (una sola tirada de precision para todo el movimiento).
             if (h > 0 && mv.multiaccuracy && hasAcc && att.abilityId != "skilllink" &&
-                !(ItemActive(att) && att.itemId == "loadeddice")) {
+                !(ItemActive(att) && att.itemId == "loadeddice") &&
+                att.abilityId != "noguard" && def.abilityId != "noguard") {
                 // Showdown (hitStepMoveHitLoop): precision = move.accuracy con la tabla por etapas SIN truncar y
                 // despues runEvent("ModifyAccuracy"), que solo aplica el modifier si el valor resultante es entero
                 // (67.5 con evasion +1 no se toca: raw 67 acierta; 54 exacto -> 43).
@@ -3482,7 +3491,7 @@ void Battle::ResolveAction(int side, int idx) {
             if (mv.willCrit >= 0) {
                 crit = (mv.willCrit == 1);
             } else {
-                int critRatio = mv.critRatio + CritItemBonus(att) + (att.focusEnergy ? 2 : 0);
+                int critRatio = mv.critRatio + (ItemActive(att) ? CritItemBonus(att) : 0) + (att.focusEnergy ? 2 : 0);
                 if (att.abilityId == "superluck") critRatio += 1;
                 if (att.abilityId == "merciless" &&
                     (def.status == Status::Poison || def.status == Status::BadlyPoisoned)) critRatio = 5;

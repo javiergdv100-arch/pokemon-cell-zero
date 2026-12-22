@@ -10603,6 +10603,292 @@ TEST(m1g3_abilities_c_priority_precision) {
     }
 }
 
+// ================================================================ M1g3: habilidades L2 (lote D: boosts, entrada, objetos)
+
+TEST(m1g3_abilities_d_boosts_entry) {
+    CcData& d = D();
+    auto run1 = [&](BattlePokemon a, BattlePokemon b, std::vector<int> q) {
+        ScriptedRng rng(q);
+        Battle bt(d, std::vector<BattlePokemon>{a}, std::vector<BattlePokemon>{b}, rng);
+        bt.Start();
+        bt.ChooseMove(0, 0);
+        bt.ChooseMove(1, 0);
+        bt.Step();
+        CHECK(rng.Empty());
+        return bt;
+    };
+    // Contrary: Swords Dance (+2 -> -2) y Tackle 11 (Sn 224) vs base 43 (Sn 192); Intimidate inicial -> Atk +1.
+    {
+        ScriptedRng rng({0, 23, 15});
+        Battle b(d, std::vector<BattlePokemon>{MonAb("mew", 50, "contrary", {"swordsdance", "tackle"})},
+                 std::vector<BattlePokemon>{Mon("snorlax", 50, {"splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0); b.ChooseMove(1, 0); b.Step();
+        CHECK(b.Get(0).boosts[StatAtk] == -2);
+        b.ChooseMove(0, 1); b.ChooseMove(1, 0); b.Step();
+        CHECK(b.Get(1).hp == 224 && rng.Empty());
+        ScriptedRng rng2({0, 23, 15});
+        Battle b2(d, std::vector<BattlePokemon>{Mon("mew", 50, {"swordsdance", "tackle"})},
+                  std::vector<BattlePokemon>{Mon("snorlax", 50, {"splash"})}, rng2);
+        b2.Start();
+        b2.ChooseMove(0, 0); b2.ChooseMove(1, 0); b2.Step();
+        b2.ChooseMove(0, 1); b2.ChooseMove(1, 0); b2.Step();
+        CHECK(b2.Get(1).hp == 192 && rng2.Empty());
+        ScriptedRng rng3({});
+        Battle b3(d, std::vector<BattlePokemon>{MonAb("mew", 50, "contrary", {"splash"})},
+                  std::vector<BattlePokemon>{MonAb("snorlax", 50, "intimidate", {"splash"})}, rng3);
+        b3.Start();
+        b3.ChooseMove(0, 0); b3.ChooseMove(1, 0); b3.Step();
+        CHECK(b3.Get(0).boosts[StatAtk] == 1 && rng3.Empty());
+    }
+    // Simple: Swords Dance +4 y Tackle 64 (Sn 171).
+    {
+        ScriptedRng rng({0, 23, 15});
+        Battle b(d, std::vector<BattlePokemon>{MonAb("mew", 50, "simple", {"swordsdance", "tackle"})},
+                 std::vector<BattlePokemon>{Mon("snorlax", 50, {"splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0); b.ChooseMove(1, 0); b.Step();
+        CHECK(b.Get(0).boosts[StatAtk] == 4);
+        b.ChooseMove(0, 1); b.ChooseMove(1, 0); b.Step();
+        CHECK(b.Get(1).hp == 171 && rng.Empty());
+    }
+    // Defiant / Competitive (AfterEachBoost): Growl -1 rival -> Defiant Atk +2 (neto +1); Competitive SpA +2;
+    // Intimidate inicial con Defiant -> neto Atk +1; descensos propios (Close Combat) no disparan Defiant.
+    {
+        Battle df = run1(MonAb("mew", 50, "defiant", {"splash"}), Mon("snorlax", 50, {"growl"}), {0});
+        CHECK(df.Get(0).boosts[StatAtk] == 1);
+        Battle cp = run1(MonAb("mew", 50, "competitive", {"splash"}), Mon("snorlax", 50, {"growl"}), {0});
+        CHECK(cp.Get(0).boosts[StatAtk] == -1 && cp.Get(0).boosts[StatSpa] == 2);
+        ScriptedRng rngI({});
+        Battle di(d, std::vector<BattlePokemon>{MonAb("mew", 50, "defiant", {"splash"})},
+                  std::vector<BattlePokemon>{MonAb("snorlax", 50, "intimidate", {"splash"})}, rngI);
+        di.Start();
+        di.ChooseMove(0, 0); di.ChooseMove(1, 0); di.Step();
+        CHECK(di.Get(0).boosts[StatAtk] == 1 && rngI.Empty());
+        Battle sd = run1(MonAb("mew", 50, "defiant", {"closecombat"}), Mon("snorlax", 50, {"splash"}), {0, 23, 15, 0});
+        CHECK(sd.Get(0).boosts[StatAtk] == 0 && sd.Get(0).boosts[StatDef] == -1 && sd.Get(0).boosts[StatSpd] == -1);
+        CHECK(sd.Get(1).hp == 107);
+    }
+    // Guard Dog: Intimidate se cancela y sube Atk +1.
+    {
+        ScriptedRng rng({});
+        Battle b(d, std::vector<BattlePokemon>{MonAb("mew", 50, "guarddog", {"splash"})},
+                 std::vector<BattlePokemon>{MonAb("snorlax", 50, "intimidate", {"splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0); b.ChooseMove(1, 0); b.Step();
+        CHECK(b.Get(0).boosts[StatAtk] == 1 && rng.Empty());
+    }
+    // Mirror Armor: Growl del rival se refleja (Mew intacta; Snorlax Atk -1).
+    {
+        Battle b = run1(MonAb("mew", 50, "mirrorarmor", {"splash"}), Mon("snorlax", 50, {"growl"}), {0});
+        CHECK(b.Get(0).boosts[StatAtk] == 0 && b.Get(1).boosts[StatAtk] == -1);
+    }
+    // Opportunist: copia Swords Dance del rival al terminar su movimiento (ambos Atk +2).
+    {
+        ScriptedRng rng({});
+        Battle b(d, std::vector<BattlePokemon>{MonAb("mew", 50, "opportunist", {"splash"})},
+                 std::vector<BattlePokemon>{Mon("snorlax", 50, {"swordsdance"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0); b.ChooseMove(1, 0); b.Step();
+        CHECK(b.Get(0).boosts[StatAtk] == 2 && b.Get(1).boosts[StatAtk] == 2 && rng.Empty());
+    }
+    // Unaware: atacante Unaware ignora Def +2 del rival (Tackle 22: Sn 213 vs base 224); defensor Unaware ignora
+    // Atk +2 del atacante (Tackle 22: Sn 213 vs base 192).
+    {
+        ScriptedRng rng({0, 23, 15});
+        Battle b(d, std::vector<BattlePokemon>{MonAb("mew", 50, "unaware", {"splash", "tackle"})},
+                 std::vector<BattlePokemon>{Mon("snorlax", 50, {"irondefense", "splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0); b.ChooseMove(1, 0); b.Step();
+        b.ChooseMove(0, 1); b.ChooseMove(1, 1); b.Step();
+        CHECK(b.Get(1).hp == 213 && b.Get(1).boosts[StatDef] == 2 && rng.Empty());
+        ScriptedRng rng2({0, 23, 15});
+        Battle b2(d, std::vector<BattlePokemon>{Mon("mew", 50, {"splash", "tackle"})},
+                  std::vector<BattlePokemon>{Mon("snorlax", 50, {"irondefense", "splash"})}, rng2);
+        b2.Start();
+        b2.ChooseMove(0, 0); b2.ChooseMove(1, 0); b2.Step();
+        b2.ChooseMove(0, 1); b2.ChooseMove(1, 1); b2.Step();
+        CHECK(b2.Get(1).hp == 224 && rng2.Empty());
+        ScriptedRng rng3({0, 23, 15});
+        Battle b3(d, std::vector<BattlePokemon>{Mon("mew", 50, {"swordsdance", "tackle"})},
+                  std::vector<BattlePokemon>{MonAb("snorlax", 50, "unaware", {"splash"})}, rng3);
+        b3.Start();
+        b3.ChooseMove(0, 0); b3.ChooseMove(1, 0); b3.Step();
+        b3.ChooseMove(0, 1); b3.ChooseMove(1, 0); b3.Step();
+        CHECK(b3.Get(1).hp == 213 && b3.Get(0).boosts[StatAtk] == 2 && rng3.Empty());
+        ScriptedRng rng4({0, 23, 15});
+        Battle b4(d, std::vector<BattlePokemon>{Mon("mew", 50, {"swordsdance", "tackle"})},
+                  std::vector<BattlePokemon>{Mon("snorlax", 50, {"splash"})}, rng4);
+        b4.Start();
+        b4.ChooseMove(0, 0); b4.ChooseMove(1, 0); b4.Step();
+        b4.ChooseMove(0, 1); b4.ChooseMove(1, 0); b4.Step();
+        CHECK(b4.Get(1).hp == 192 && rng4.Empty());
+    }
+    // Download: Snorlax (Def 85 < SpD 130) -> Atk +1; Cloyster (Def alta) -> SpA +1; con Def +2 del rival
+    // (170 >= 130) -> SpA +1.
+    {
+        ScriptedRng rng({});
+        Battle b1(d, std::vector<BattlePokemon>{MonAb("mew", 50, "download", {"splash"})},
+                  std::vector<BattlePokemon>{Mon("snorlax", 50, {"splash"})}, rng);
+        b1.Start();
+        b1.ChooseMove(0, 0); b1.ChooseMove(1, 0); b1.Step();
+        CHECK(b1.Get(0).boosts[StatAtk] == 1 && b1.Get(0).boosts[StatSpa] == 0 && rng.Empty());
+        ScriptedRng rng2({});
+        Battle b2(d, std::vector<BattlePokemon>{MonAb("mew", 50, "download", {"splash"})},
+                  std::vector<BattlePokemon>{Mon("cloyster", 50, {"splash"})}, rng2);
+        b2.Start();
+        b2.ChooseMove(0, 0); b2.ChooseMove(1, 0); b2.Step();
+        CHECK(b2.Get(0).boosts[StatSpa] == 1 && b2.Get(0).boosts[StatAtk] == 0 && rng2.Empty());
+        ScriptedRng rng3({0}); // T1 Snorlax vs Snorlax: desempate de velocidad
+        Battle b3(d, std::vector<BattlePokemon>{Mon("snorlax", 50, {"splash"}), MonAb("mew", 50, "download", {"splash"})},
+                  std::vector<BattlePokemon>{Mon("snorlax", 50, {"irondefense", "splash"})}, rng3);
+        b3.Start();
+        b3.ChooseMove(0, 0); b3.ChooseMove(1, 0); b3.Step();
+        b3.ChooseSwitch(0, 1); b3.ChooseMove(1, 1); b3.Step();
+        CHECK(b3.Get(0).speciesId == "mew" && b3.Get(0).boosts[StatSpa] == 1 && rng3.Empty());
+    }
+    // Keen Eye: ignora evasion del rival (Tackle con evasion +1 y raw 80 acierta; sin Keen Eye falla) y bloquea
+    // bajadas de precision (Sand Attack).
+    {
+        ScriptedRng rng({80, 23, 15});
+        Battle b(d, std::vector<BattlePokemon>{MonAb("mew", 50, "keeneye", {"tackle", "splash"})},
+                 std::vector<BattlePokemon>{Mon("snorlax", 50, {"doubleteam", "splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 1); b.ChooseMove(1, 0); b.Step();
+        b.ChooseMove(0, 0); b.ChooseMove(1, 1); b.Step();
+        CHECK(b.Get(1).hp == 213 && b.Get(1).boosts[StatEvasion] == 1 && rng.Empty());
+        ScriptedRng rng2({80});
+        Battle b2(d, std::vector<BattlePokemon>{Mon("mew", 50, {"tackle", "splash"})},
+                  std::vector<BattlePokemon>{Mon("snorlax", 50, {"doubleteam", "splash"})}, rng2);
+        b2.Start();
+        b2.ChooseMove(0, 1); b2.ChooseMove(1, 0); b2.Step();
+        b2.ChooseMove(0, 0); b2.ChooseMove(1, 1); b2.Step();
+        CHECK(b2.Get(1).hp == 235 && rng2.Empty());
+        Battle sb = run1(MonAb("mew", 50, "keeneye", {"splash"}), Mon("snorlax", 50, {"sandattack"}), {0});
+        CHECK(sb.Get(0).boosts[StatAccuracy] == 0);
+    }
+    // Mind's Eye / Scrappy: Normal y Lucha golpean Fantasma (Tackle a Gengar: 112 vs inmune 135); Mind's Eye NO
+    // es inmune a Intimidate en Showdown 0.11.11 (Atk -1); Scrappy si (Atk 0).
+    {
+        Battle me = run1(MonAb("mew", 50, "mindseye", {"tackle"}), Mon("gengar", 50, {"splash"}), {0, 23, 15});
+        CHECK(me.Get(1).hp == 112);
+        Battle sc = run1(MonAb("mew", 50, "scrappy", {"tackle"}), Mon("gengar", 50, {"splash"}), {0, 23, 15});
+        CHECK(sc.Get(1).hp == 112);
+        Battle base = run1(Mon("mew", 50, {"tackle"}), Mon("gengar", 50, {"splash"}), {});
+        CHECK(base.Get(1).hp == 135);
+        ScriptedRng rngI({});
+        Battle mi(d, std::vector<BattlePokemon>{MonAb("mew", 50, "mindseye", {"splash"})},
+                  std::vector<BattlePokemon>{MonAb("snorlax", 50, "intimidate", {"splash"})}, rngI);
+        mi.Start();
+        mi.ChooseMove(0, 0); mi.ChooseMove(1, 0); mi.Step();
+        CHECK(mi.Get(0).boosts[StatAtk] == -1 && rngI.Empty());
+        ScriptedRng rngS({});
+        Battle si(d, std::vector<BattlePokemon>{MonAb("mew", 50, "scrappy", {"splash"})},
+                  std::vector<BattlePokemon>{MonAb("snorlax", 50, "intimidate", {"splash"})}, rngS);
+        si.Start();
+        si.ChooseMove(0, 0); si.ChooseMove(1, 0); si.Step();
+        CHECK(si.Get(0).boosts[StatAtk] == 0 && rngS.Empty());
+    }
+    // Pressure: movimiento que apunta al rival con Pressure cuesta 1 PP extra (Tackle: base-2; sin Pressure
+    // base-1); movimientos propios o a foeSide (Swords Dance, Stealth Rock) no llevan extra.
+    {
+        const int tacklePp = d.Move("tackle").pp;
+        ScriptedRng rng({0, 23, 15});
+        Battle p1(d, std::vector<BattlePokemon>{Mon("mew", 50, {"tackle"})},
+                  std::vector<BattlePokemon>{MonAb("snorlax", 50, "pressure", {"splash"})}, rng);
+        p1.Start();
+        p1.ChooseMove(0, 0); p1.ChooseMove(1, 0); p1.Step();
+        CHECK(p1.Get(0).pp[0] == tacklePp - 2 && p1.Get(1).hp == 213 && rng.Empty());
+        ScriptedRng rng2({0, 23, 15});
+        Battle p2(d, std::vector<BattlePokemon>{Mon("mew", 50, {"tackle"})},
+                  std::vector<BattlePokemon>{Mon("snorlax", 50, {"splash"})}, rng2);
+        p2.Start();
+        p2.ChooseMove(0, 0); p2.ChooseMove(1, 0); p2.Step();
+        CHECK(p2.Get(0).pp[0] == tacklePp - 1);
+        const int sdPp = d.Move("swordsdance").pp;
+        ScriptedRng rng3({});
+        Battle p3(d, std::vector<BattlePokemon>{Mon("mew", 50, {"swordsdance"})},
+                  std::vector<BattlePokemon>{MonAb("snorlax", 50, "pressure", {"splash"})}, rng3);
+        p3.Start();
+        p3.ChooseMove(0, 0); p3.ChooseMove(1, 0); p3.Step();
+        CHECK(p3.Get(0).pp[0] == sdPp - 1 && rng3.Empty());
+        const int srPp = d.Move("stealthrock").pp;
+        ScriptedRng rng4({});
+        Battle p4(d, std::vector<BattlePokemon>{Mon("mew", 50, {"stealthrock"})},
+                  std::vector<BattlePokemon>{MonAb("snorlax", 50, "pressure", {"splash"})}, rng4);
+        p4.Start();
+        p4.ChooseMove(0, 0); p4.ChooseMove(1, 0); p4.Step();
+        CHECK(p4.Get(0).pp[0] == srPp - 1 && rng4.Empty());
+    }
+    // Bigpeks/Hyper Cutter/Clear Body/White Smoke/Full Metal Body: bloquean bajadas del rival, no las propias.
+    {
+        Battle bp = run1(MonAb("mew", 50, "bigpecks", {"splash"}), Mon("snorlax", 50, {"tailwhip"}), {0});
+        CHECK(bp.Get(0).boosts[StatDef] == 0);
+        Battle hc = run1(MonAb("mew", 50, "hypercutter", {"splash"}), Mon("snorlax", 50, {"growl"}), {0});
+        CHECK(hc.Get(0).boosts[StatAtk] == 0);
+        for (const char* ab : {"clearbody", "whitesmoke", "fullmetalbody"}) {
+            Battle cb = run1(MonAb("mew", 50, ab, {"splash"}), Mon("snorlax", 50, {"growl"}), {0});
+            CHECK(cb.Get(0).boosts[StatAtk] == 0);
+        }
+        ScriptedRng rng({0, 0, 23, 15, 0});
+        Battle cc(d, std::vector<BattlePokemon>{MonAb("mew", 50, "clearbody", {"splash", "closecombat"})},
+                  std::vector<BattlePokemon>{Mon("snorlax", 50, {"growl", "splash"})}, rng);
+        cc.Start();
+        cc.ChooseMove(0, 0); cc.ChooseMove(1, 0); cc.Step();
+        CHECK(cc.Get(0).boosts[StatAtk] == 0); // Growl bloqueado
+        cc.ChooseMove(0, 1); cc.ChooseMove(1, 1); cc.Step();
+        CHECK(cc.Get(0).boosts[StatDef] == -1 && cc.Get(0).boosts[StatSpd] == -1 && rng.Empty());
+    }
+}
+
+// ================================================================ M1g3: habilidades L2 (lote B: extras)
+
+TEST(m1g3_abilities_b_extra) {
+    CcData& d = D();
+    auto run1 = [&](BattlePokemon a, BattlePokemon b, std::vector<int> q) {
+        ScriptedRng rng(q);
+        Battle bt(d, std::vector<BattlePokemon>{a}, std::vector<BattlePokemon>{b}, rng);
+        bt.Start();
+        bt.ChooseMove(0, 0);
+        bt.ChooseMove(1, 0);
+        bt.Step();
+        CHECK(rng.Empty());
+        return bt;
+    };
+    // Innards Out: al caer por un movimiento, el atacante pierde el dano real del golpe (14 de Snorlax L1 -> Mew 161).
+    {
+        Battle b = run1(Mon("mew", 50, {"tackle"}), MonAb("snorlax", 1, "innardsout", {"splash"}), {0, 23, 15});
+        CHECK(b.Get(1).hp == 0 && b.Get(0).hp == 161 && b.Winner() == 0);
+        Battle m = run1(Mon("mew", 50, {"doublekick"}), MonAb("snorlax", 1, "innardsout", {"splash"}), {0, 23, 15});
+        CHECK(m.Get(1).hp == 0 && m.Get(0).hp == 161 && m.Winner() == 0);
+    }
+    // Iron Barbs: contacto -> atacante pierde floor(maxPS/8) (Mew 154), bloqueado por Magic Guard.
+    {
+        Battle b = run1(Mon("mew", 50, {"tackle"}), MonAb("snorlax", 50, "ironbarbs", {"splash"}), {0, 23, 15});
+        CHECK(b.Get(0).hp == 154 && b.Get(1).hp == 213);
+        Battle mg = run1(MonAb("mew", 50, "magicguard", {"tackle"}), MonAb("snorlax", 50, "ironbarbs", {"splash"}), {0, 23, 15});
+        CHECK(mg.Get(0).hp == 175 && mg.Get(1).hp == 213);
+    }
+    // Toxic Debris: 1.a y 2.a capa de Toxic Spikes al lado del atacante con golpes fisicos; la 3.a no hace nada.
+    {
+        ScriptedRng rng({0, 23, 15, 0, 23, 15, 0, 23, 15});
+        Battle b(d, std::vector<BattlePokemon>{Mon("mew", 50, {"tackle"})},
+                 std::vector<BattlePokemon>{MonAb("snorlax", 50, "toxicdebris", {"splash"})}, rng);
+        b.Start();
+        for (int t = 0; t < 3; ++t) {
+            b.ChooseMove(0, 0); b.ChooseMove(1, 0); b.Step();
+            CHECK(b.SideLayers(0, "toxicspikes") == (t == 0 ? 1 : 2));
+        }
+        CHECK(b.Get(1).hp == 169 && rng.Empty());
+    }
+    // Sand Spit: activa arena tras el golpe y la arena dana en el residual de ese mismo turno (Mew 165, Sn 199).
+    {
+        Battle b = run1(Mon("mew", 50, {"tackle"}), MonAb("snorlax", 50, "sandspit", {"splash"}), {0, 23, 15});
+        CHECK(b.CurrentWeather() == Weather::Sand && b.WeatherTurnsLeft() == 4);
+        CHECK(b.Get(0).hp == 165 && b.Get(1).hp == 199);
+    }
+}
+
 int main(int argc, char** argv) {
     if (argc < 2) {
         std::printf("Uso: CellZeroCoreTests <ruta a game/CellZero/Data>\n");
