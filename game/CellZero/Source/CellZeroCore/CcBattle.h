@@ -1,14 +1,14 @@
 #pragma once
 
-// Motor de combate CellZeroCore (M1a-M1j): estadisticas Gen 9, tipos, dano, turnos
+// Motor de combate CellZeroCore (M1a-M1g2): estadisticas Gen 9, tipos, dano, turnos
 // individuales con equipos, cambios, reemplazos, empates de velocidad, criticos con ratio,
 // estados (brn/par/psn/tox/slp/frz), confusion/flinch, multi-golpe, secondaries[],
 // potencia variable, etapas de precision/evasion, callbacks de estado de turno, efectos basicos,
-// primer lote de habilidades, primer lote de objetos, clima (sol/lluvia/arena/nieve/granizo),
+// habilidades de M1g, objetos de M1h, clima (sol/lluvia/arena/nieve/granizo),
 // habilidades y objetos de clima, trampas de entrada (Stealth Rock, Spikes, Toxic Spikes,
 // Sticky Web) con Defog y Rapid Spin, terreno (electrico, herboso, psiquico, niebla) con
-// movimientos, habilidades Surge y semillas, pantallas (Reflect, Light Screen, Aurora Veil)
-// y Chilly Reception con pivote a mitad de turno.
+// movimientos, habilidades Surge y semillas, pantallas (Reflect, Light Screen, Aurora Veil),
+// Chilly Reception con pivote a mitad de turno y lote L1 de 47 habilidades (M1g2).
 // Sin Mega/Tera/Z/Dinamax/dobles (M1k+).
 
 #include "CcData.h"
@@ -81,6 +81,10 @@ struct BattlePokemon {
     bool hitByFoeThisTurn = false; // el rival le hizo dano este turno (Avalanche, Revenge)
     bool lastTurnMoveFailed = false; // su movimiento del turno anterior fallo (Stomping Tantrum, Temper Flare)
     int happiness = 255;           // 0..255 (Return, Frustration, PikaPapow, VeeveeVolley); no se toca al iniciar batalla
+    // Habilidades L1 (M1g2): flags de una vez por batalla por Pokemon; NO se limpian al cambiar.
+    bool swordBoostUsed = false;  // Intrepid Sword
+    bool shieldBoostUsed = false; // Dauntless Shield
+    bool syrupUsed = false;       // Supersweet Syrup
 };
 
 // RNG con la misma semantica que el PRNG de Showdown: random(from) -> [0,from);
@@ -228,8 +232,9 @@ private:
     bool ApplyVolatileConfusion(int targetSide);
     void ApplyEndOfTurn();
     void ApplyIntimidate(int side);
-    void ApplyEntryAbility(int side);  // clima de habilidad al entrar + Intimidate
+    void ApplyEntryAbility(int side);  // clima/terreno de habilidad al entrar + Intimidate + entrada L1
     void ApplyEntryHazards(int side);  // trampas del lado al entrar el activo
+    void RunUpdateCures();             // onUpdate/onAnySwitchIn L1: cura brn/psn/tox al activo (Water Bubble, Thermal Exchange, Pastel Veil)
     bool SetWeather(Weather w, int duration, int sourceSide, const std::string& moveId = "");
     void WeatherAbilityTick(int side); // onWeather de habilidades (Dry Skin, Rain Dish, Ice Body, Solar Power)
     int IndirectDamage(int side, int amount, const std::string& source);
