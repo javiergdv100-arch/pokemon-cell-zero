@@ -58,14 +58,14 @@ en el otro monitor, usar el script o moverla cuando ya esté colocada.
 - `../../game/tools/launch_test_arena.ps1` — lanzador de la arena (opcionalmente en el monitor 2 o
   con captura).
 
-## CellZeroCore (M1a–M1n — C++ puro, sin Unreal)
+## CellZeroCore (M1a-M1m - C++ puro, sin Unreal)
 
 `game/CellZero/Source/CellZeroCore/` es el núcleo de reglas en C++20 estándar (sin headers de UE):
 `CcJson` (parser JSON mínimo), `CcData` (carga `Data/*.json`), `CcBattle` (estadísticas Gen 9, tipos,
 daño y combates individuales con equipos y cambios; RNG inyectable y eventos).
 
 ```powershell
-# Compilar y pasar los tests (109 tests, 6.054 comprobaciones; usa MSVC via vcvars64)
+# Compilar y pasar los tests (123 tests, 6.312 comprobaciones; usa MSVC via vcvars64)
 .\game\tools\core_tests\build.ps1
 
 # Sonda de paridad con Showdown real (RNG guionizado): saca los números dorados
@@ -592,7 +592,58 @@ node game\tools\parity\random_battles.cjs --profile p0 --case 20261228 --cases 1
     **Total objetos implementados M1h2–M1h5: 171** (los 171 implementables de la matriz; 581 en `items.json`).
     `items.json` exporta además `isBerry` (77), `isGem` (18), `boosts` (13) e `itemUser`; `MoveData` lee `flags.powder`
     (8 movimientos), `flags.sound` (33) y `flags.punch` (24); `SecondaryData.hasSelf` para Covert Cloak. 235 escenarios
-    nuevos `m1h2_*`–`m1h5_*` (551 en la sonda); los 551 se ejecutan sin errores y todos los `m1h*` con `queueLeft` vacío.- **Aún fuera (M1k+):** resto de movimientos con autoconmutación (U-turn, Volt Switch, Flip Turn, Baton Pass,
+    nuevos `m1h2_*`–`m1h5_*` (551 en la sonda); los 551 se ejecutan sin errores y todos los `m1h*` con `queueLeft` vacío.
+  - **dobles y triples (M1m):** formatos `Format::Singles`/`Doubles`/`Triples` (constructor
+    `Battle(data, format, team1, team2, rng)`; `BattleFormat` alias), `active[2][3]` con índices de equipo **estables**
+    (no se reordena `team[]`), 1/2/3 activos por bando y ranuras `a/b/c` (`SlotRef{side,slot}`). API multi-ranura:
+    `Active(side,slot)`, `Get/Mutable/ActiveIndex(side,slot)`, `SlotOfTeamIndex`, `BenchIndices`, `NeedsReplacement(side,slot)`,
+    `ChooseMove(side,slot,moveIndex,targetSide,targetSlot)` (valida objetivo; devuelve bool), `ChooseSwitch(side,slot,teamIndex)`,
+    `ChooseReplacement(side,slot,teamIndex)`, `ChooseShift(side,slot)`, `HasChosen(side,slot)`, `SideReady(side)`, `AllChosen()`;
+    las sobrecargas singles (`ChooseMove(side,idx)`, `ChooseSwitch(side,teamIdx)`, `Get(side)`...) siguen intactas y los 109
+    tests previos pasan sin cambios. `Event` añade `slot`/`otherSlot`/`targetSlot` y tipos `Swapped` y `Activated`.
+    **Objetivos/adyacencia:** tablas de Showdown (`validTargetLoc`) para `normal`, `any` (sin adyacencia en triples),
+    `adjacentAlly`, `adjacentAllyOrSelf`, `adjacentFoe`; `GetMoveTargets`/`RandomTarget`/`ApplyRedirection` públicos;
+    `allAdjacent`/`allAdjacentFoes`/`allies`/`all`/`foeSide`/`allySide`/`allyTeam`; `smartTarget` (Dragon Darts: 2 golpes
+    repartidos sin ×0.75) y `tracksTarget` (Snipe Shot ignora Follow Me). **Redirección:** Follow Me/Rage Powder
+    (prioridad 1, gana el más rápido; Rage Powder no redirige a atacantes inmunes a polvo: Planta, Overcoat, Gafas
+    Protectoras) y Storm Drain/Lightning Rod (prioridad 0, redirigen también ataques de aliados; no redirigen áreas).
+    **Daño spread ×0.75** en `CalcDamageImpl` tras `base+2` y antes de clima/crítico/tirada/STAB/tipos/quemadura/ModifyDamage,
+    fijado con la lista inicial de objetivos (aunque luego sean inmunes o quede uno); orden RNG fiel por objetivo
+    (precisión de todos → crítico/tirada de todos → aplicar); `allAdjacent` incluye aliados (Telepathy/Levitate/tipo);
+    `self` de área (Make It Rain/Diamond Storm) una sola vez; secondaries por objetivo; drenaje por objetivo; retroceso
+    total; Casco Dentado/bayas/objetos por objetivo; Life Orb/Throat Spray/Shell Bell una vez. **Cola y turnos:** cambios
+    voluntarios (order 103) antes que movimientos, orden por velocidad del saliente con shuffle en empates; cola por
+    prioridad+velocidad con Fisher-Yates (`ShuffleRange`, `Random(start,end)`) y re-sort dinámico Gen 8/9 tras beforeTurn
+    y tras cada acción (incluye las llamadas `getRandomTarget` de ruido de objetivo en commit, getActionSpeed, re-sort y
+    runMove, modo fiel opción A), Shift en triples (order 200, velocidad), auto-centro de triples al final del turno;
+    reemplazos por ranura en `Step()` aparte (order 3 por velocidad del saliente, entradas por velocidad del entrante,
+    `newlySwitched=false`, 1/2 caídos, banca parcial con ranuras faidas, sin banca → fin). **Habilidades/movimientos
+    lote A:** Intimidate a rivales adyacentes (+ Defiant/Competitive, Clear Amulet, Clear Body/White Smoke/Full Metal
+    Body/Hyper Cutter/Big Pecks/Keen Eye), Helping Hand (+5, stacks x1.5/x2.25, falla si el aliado ya actuó),
+    Telepathy, Friend Guard, Battery/Power Spot/Steely Spirit, Plus/Minus, Healer (residual 5/3, cura antes de
+    quemadura), Sweet Veil, Flower Veil, Storm Drain/Lightning Rod, Hospitality, Costar básico, Follow Me/Rage Powder,
+    Dancer (copia externa sin PP, orden por velocidad almacenada), After You (prioriza order 3), Instruct (repite
+    `lastMoveId` con PP; lista de `failinstruct`/carga), Ally Switch (dobles 0↔1, triples 0↔2, contador 3→9→27 con
+    `Random(3)`/`Random(9)`), Howl, Life Dew, Jungle Healing/Lunar Blessing, Heal Pulse (50%, 75% Mega Launcher),
+    Decorate, Coaching, Aromatherapy/Heal Bell; Safety Goggles y Overcoat contra polvo (también en el camino singles);
+    `MoveData.dance` leído de `flags.dance`; `smartTarget`/`tracksTarget` reconocidos por id (los datos no los exportan).
+    **Tests/paridad:** 14 tests nuevos C++ (`doubles_*`, `triples_*`, `target_tables_*`, `m1m_api_*`; 258 comprobaciones
+    nuevas) con `ScriptedRng` y `rng.Empty()`; `probe.cjs` admite `formatid` multi, `turn.hp` (objeto legado y
+    `[side,slot,hp]`), instantáneas por ranura, `forceSwitch`/`requestState` y `logFull`; 42 escenarios `m1m_*`
+    (`gen9doublescustomgame` y `gen6triplescustomgame`), 676 en total, todos ejecutados sin errores y los 42 `m1m_*` con
+    `queueLeft` vacío (los 4 no vacíos son previos: `howl_allies`, `bullet_seed`, `double_iron_bash_ko`, `bullet_seed_ko`).
+    En triples el oráculo es Gen 6 (sin re-sort dinámico Gen 8/9): los tests C++ Gen 9 añaden las llamadas de objetivo
+    extra del re-sort y usan `raw 15` como no-crítico válido en `Random(24)` y `Random(16)`. **Pendiente/documentado:**
+    empates de velocidad en `eachEvent`/`priorityEvent`/`fieldEvent` fuera de cola/reemplazo/residual no siempre
+    barajan igual que Showdown (los probes evitan empates); `Explosion/Self-Destruct/Misty Explosion` (autodebilitamiento)
+    y `Wide Guard/Quick Guard/Mat Block/Crafty Shield`, `Acupressure`, `Floral Healing`, `Dragon Cheer`, volatiles de
+    control (Taunt/Encore/Disable/Torment/Heal Block/Aroma Veil), `Sky Drop`, `Roar/Whirlwind/Dragon Tail`, cambios por
+    U-turn/Volt Switch/Flip Turn/Baton Pass/Parting Shot, auto-switch de mitad de turno con cola persistente, Mega/Tera/
+    Z/Dinamax (solo flags reservados en `Choice`), freeforall/multi/rotación y `Supreme Overlord`/`Flower Gift`/
+    `Steely Spirit` completo quedan fuera de M1m; `Costar` solo copia boosts; `Touch`/objetos de reacción en spread
+    cubren Casco Dentado/bayas de resistencia/Weakness Policy/bulbos/Jaboca-Rowap/Globo/Enigma/Safety Goggles, no
+    Eject Button/Red Card ni objetos de cambio de forma.
+- **Aún fuera (M1k+):** resto de movimientos con autoconmutación (U-turn, Volt Switch, Flip Turn, Baton Pass,
   Parting Shot, Shed Tail, Teleport, Revival Blessing) y `selfdestruct: "always"` de Misty Explosion/Explosion/
   Self-Destruct (el usuario no cae), resto de `sideCondition` (Tailwind, Safeguard, Mist, Quick/Wide Guard…),
   objetos bloqueados hasta M1k+ (Ability Shield, Booster Energy, Eject Button/Pack, Red Card, Binding Band,
@@ -601,9 +652,9 @@ node game\tools\parity\random_battles.cjs --profile p0 --case 20261228 --cases 1
   (Unnerve/Klutz/Ripen/Gluttony/Sheer Force/Contrary/Cloud Nine/Air Lock, Trick/Knock Off/Pickpocket/Sticky
   Hold, Substitute, cambios de forma por objeto, Curse no-Ghost, Stone Axe, Venom Drench y demás onHit; PP del
   motor = PP base sin PP Ups y Leppa restaura con tope en PP base)
-  y de habilidades (Flash Fire, contacto como Static/Flame Body/Rough Skin, Clear Body, Contrary, Unaware,
-  Mold Breaker, Cloud Nine/Air Lock, Overcoat, Protosynthesis/Quark Drive, Surge Surfer, Sand Spit…),
-  Mega/Tera/Z/Dinamax, STAB Tera, **dobles y triples**, y el envoltorio
+  y de habilidades (Flash Fire, contacto como Static/Flame Body/Rough Skin, Contrary, Unaware,
+  Mold Breaker, Cloud Nine/Air Lock, Protosynthesis/Quark Drive, Surge Surfer, Sand Spit…),
+  Mega/Tera/Z/Dinamax, y el envoltorio
   Unreal (módulo `CellZeroCore` + tests de automatización). En v0 aún no se calculan: callbacks
   multi-turno o de campo (Fury Cutter, Rollout,
   Ice Ball, Echoed Voice, Spit Up, Pursuit, Beat Up; Round usa 60 BP fijo en individuales porque solo
@@ -622,7 +673,8 @@ node game\tools\parity\random_battles.cjs --profile p0 --case 20261228 --cases 1
   posteriores en ese caso). El orden de residuales mantiene el agrupado por suborden de M1i (Mudar/Hidratación,
   Restos) en vez de ordenar por velocidad primero; los números coinciden en lo probado. El PS de Shedinja no
   se fija a 1 (limitación previa del cálculo de stats). Habilidades L1 (M1g2): la inmunidad natural a polvo cubre
-  solo al tipo Planta (Overcoat sigue pendiente); las curas/estados de `RunUpdateCures` (Water Bubble, Thermal
+  tipo Planta, Overcoat y Gafas Protectoras (Overcoat añadido en M1m para polvo; sus demás efectos quedan fuera);
+  las curas/estados de `RunUpdateCures` (Water Bubble, Thermal
   Exchange, Pastel Veil…) se ejecutan al entrar/cambiar/reemplazo/pivote y en el residual; `Speed Boost` usa
   `newlySwitched` como sustituto de `activeTurns`; Well-Baked Body emite `Failed abilityimmune` también a +6
   (cosmético); el orden de `ModifyDamage` mantiene defensor → atacante → objeto → pantallas.
