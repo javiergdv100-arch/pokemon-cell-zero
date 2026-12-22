@@ -175,6 +175,25 @@ const terrainMoves = moves.filter((m) => m.terrain !== undefined).map((m) => `${
 ok(JSON.stringify(terrainMoves) === JSON.stringify(["electricterrain:electricterrain", "grassyterrain:grassyterrain", "mistyterrain:mistyterrain", "psychicterrain:psychicterrain"]), `terrain moves = ${JSON.stringify(terrainMoves)}`);
 const selfSwitchMoves = moves.filter((m) => m.selfSwitch).map((m) => m.id).sort();
 ok(JSON.stringify(selfSwitchMoves) === JSON.stringify(["batonpass", "chillyreception", "flipturn", "partingshot", "revivalblessing", "shedtail", "teleport", "uturn", "voltswitch"]), `selfSwitch = ${JSON.stringify(selfSwitchMoves)}`);
+// M1l-e: phazing, pivotes (modos), priorityCharge, beforeMove, callsMove, slotCondition y flags.protect.
+const forceSwitchMoves = moves.filter((m) => m.forceSwitch === true).map((m) => m.id).sort();
+ok(JSON.stringify(forceSwitchMoves) === JSON.stringify(["circlethrow", "dragontail", "roar", "whirlwind"]), `forceSwitch = ${JSON.stringify(forceSwitchMoves)}`);
+ok(M.batonpass?.selfSwitch === "copyvolatile" && M.shedtail?.selfSwitch === "shedtail", `selfSwitch modos = ${JSON.stringify({ b: M.batonpass?.selfSwitch, s: M.shedtail?.selfSwitch })}`);
+ok(M.uturn?.selfSwitch === true && M.voltswitch?.selfSwitch === true && M.flipturn?.selfSwitch === true && M.partingshot?.selfSwitch === true && M.teleport?.selfSwitch === true && M.revivalblessing?.selfSwitch === true, "selfSwitch true mal en pivotes");
+const priorityChargeMoves = moves.filter((m) => m.priorityCharge === true).map((m) => m.id).sort();
+ok(JSON.stringify(priorityChargeMoves) === JSON.stringify(["beakblast", "chillyreception", "focuspunch", "shelltrap"]), `priorityCharge = ${JSON.stringify(priorityChargeMoves)}`);
+const beforeMoveMoves = moves.filter((m) => m.beforeMove === true).map((m) => m.id).sort();
+ok(JSON.stringify(beforeMoveMoves) === JSON.stringify(["bide", "focuspunch"]), `beforeMove = ${JSON.stringify(beforeMoveMoves)}`);
+const callsMoveMoves = moves.filter((m) => m.callsMove === true).map((m) => m.id).sort();
+ok(JSON.stringify(callsMoveMoves) === JSON.stringify(["assist", "copycat", "mefirst", "metronome", "mirrormove", "naturepower", "sleeptalk"]), `callsMove = ${JSON.stringify(callsMoveMoves)}`);
+const slotCondMoves = moves.filter((m) => m.slotCondition !== undefined).map((m) => `${m.id}:${String(m.slotCondition).toLowerCase()}`).sort();
+ok(JSON.stringify(slotCondMoves) === JSON.stringify(["healingwish:healingwish", "lunardance:lunardance", "revivalblessing:revivalblessing", "wish:wish"]), `slotCondition = ${JSON.stringify(slotCondMoves)}`);
+ok(M.roar?.flags?.protect === undefined && M.whirlwind?.flags?.protect === undefined, "roar/whirlwind no deben tener flags.protect");
+ok(M.tackle?.flags?.protect === 1 && M.partingshot?.flags?.protect === 1 && M.uturn?.flags?.protect === 1 && M.focuspunch?.flags?.protect === 1 && M.dragontail?.flags?.protect === 1, "flags.protect mal en movimientos con protect");
+ok(moves.filter((m) => m.flags?.protect).length === 686, `moves con flags.protect = ${moves.filter((m) => m.flags?.protect).length} (se esperaban 686)`);
+ok(JSON.stringify(forceSwitchMoves.map((id) => M[id].priority)) === JSON.stringify([-6, -6, -6, -6]), "prioridad de phazing debe ser -6");
+ok(M.focuspunch?.priority === -3 && M.fakeout?.priority === 3 && M.firstimpression?.priority === 2 && M.suckerpunch?.priority === 1 && M.upperhand?.priority === 3 && M.thunderclap?.priority === 1 && M.teleport?.priority === -6, "prioridades M1l-e mal");
+ok(M.fakeout?.secondaries?.[0]?.volatileStatus === "flinch" && M.upperhand?.secondaries?.[0]?.volatileStatus === "flinch", "flinch 100% de Fake Out/Upper Hand mal");
 const breakScreens = moves.filter((m) => m.breaksScreens === true).map((m) => m.id).sort();
 ok(JSON.stringify(breakScreens) === JSON.stringify(["brickbreak", "psychicfangs", "ragingbull"]), `breaksScreens = ${JSON.stringify(breakScreens)}`);
 ok(M.chillyreception?.weather === "snowscape" && M.chillyreception?.selfSwitch === true, `chillyreception = ${JSON.stringify({ w: M.chillyreception?.weather, s: M.chillyreception?.selfSwitch })}`);
