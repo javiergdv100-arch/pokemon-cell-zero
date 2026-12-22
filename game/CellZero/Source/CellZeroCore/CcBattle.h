@@ -94,6 +94,19 @@ struct BattlePokemon {
     bool mirrorHerbReady = false;
     std::string metronomeLastMove; // objeto Metronome: ultimo movimiento usado
     int metronomeCount = 0;        // usos consecutivos con exito (tabla 4096..8192)
+    // Estado M1l-d (volatiles de turno / Stockpile / Fling):
+    int stockpileLayers = 0;       // volatil stockpile (1..3); se pierde al cambiar
+    int stockpileDefDebt = 0;      // boosts negativos a deshacer al terminar Stockpile (Showdown effectState.def)
+    int stockpileSpdDebt = 0;      // idem para SpD
+    bool counterArmed = false;     // volatil counter (beforeTurnCallback de Counter)
+    int counterDamage = 0;         // 2 x ultimo dano fisico rival recibido este turno
+    bool counterHasTarget = false; // slot valido del atacante
+    bool mirrorCoatArmed = false;  // volatil mirrorcoat
+    int mirrorCoatDamage = 0;      // 2 x ultimo dano especial rival recibido este turno
+    bool mirrorCoatHasTarget = false;
+    int lastDamagedByDamage = 0;   // ultimo dano real de un movimiento rival en el turno (Metal Burst/Comeuppance)
+    bool lastDamagedByThisTurn = false;
+    bool flingPending = false;     // volatil fling: el objeto se consume en el siguiente Update
 };
 
 // RNG con la misma semantica que el PRNG de Showdown: random(from) -> [0,from);
@@ -157,6 +170,9 @@ enum class EventType {
     Weather,       // clima puesto/cambiado (text = codigo del clima, value = turnos) o terminado (text = "none")
     Terrain,       // terreno puesto/cambiado (text = "electric"/"grassy"/"psychic"/"misty", value = turnos) o terminado ("none")
     SideCondition, // trampa puesta/actualizada (value = capas), pantalla puesta (value = turnos) o eliminada (value = 0)
+    Activate,      // -activate (p. ej. Magnitude: moveId="magnitude", value=N)
+    Volatile,      // volatil/modelo tipo condicion: text = id ("stockpile"), value = capas (0 = termina)
+    Item,          // objeto consumido por un movimiento: text = itemId, moveId = causa ("fling")
 };
 
 struct Event {
@@ -265,6 +281,10 @@ private:
     bool ApplyWhiteHerb(int side);
     bool ApplyMirrorHerb(int side);
     bool ConsumeUseItem(int side, const std::string& itemId, const std::map<std::string, int>& boosts);
+    void RecordFoeDamage(int targetSide, const MoveData& mv, int dealt); // Counter/Mirror Coat/Metal Burst/Comeuppance
+    void AddStockpile(int side);
+    void RemoveStockpile(int side, const std::string& moveId = "stockpile");
+    void EatFlingBerry(int targetSide, int sourceSide, const std::string& itemId);
     void CheckWinner();
     bool IsGrounded(const BattlePokemon& p) const; // sin Volador ni Levitate
 
@@ -282,6 +302,7 @@ private:
     const CcData& data;
     std::vector<BattlePokemon> team[2];
     int active[2] = {0, 0};
+    std::vector<int> partyOrder[2]; // orden de side.pokemon de Showdown (el activo en [0]; se intercambia al cambiar) para Beat Up
     Choice chosen[2];
     IBattleRng& rng;
     int turnCount = 0;
