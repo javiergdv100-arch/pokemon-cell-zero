@@ -8,7 +8,10 @@
 // habilidades y objetos de clima, trampas de entrada (Stealth Rock, Spikes, Toxic Spikes,
 // Sticky Web) con Defog y Rapid Spin, terreno (electrico, herboso, psiquico, niebla) con
 // movimientos, habilidades Surge y semillas, pantallas (Reflect, Light Screen, Aurora Veil),
-// Chilly Reception con pivote a mitad de turno y lote L1 de 47 habilidades (M1g2).
+// Chilly Reception con pivote a mitad de turno, lote L1 de 47 habilidades (M1g2) y M1l-e (phazing con
+// forceSwitch: Roar/Whirlwind/Dragon Tail/Circle Throw; pivotes selfSwitch: U-turn/Volt Switch/Flip Turn/
+// Parting Shot/Teleport/Chilly Reception/Baton Pass/Revival Blessing, Shed Tail diferido; Sucker Punch/
+// Upper Hand/Thunderclap; Focus Punch; Fake Out/First Impression; Mat Block).
 // Sin Mega/Tera/Z/Dinamax/dobles (M1k+).
 
 #include "CcData.h"
@@ -94,6 +97,13 @@ struct BattlePokemon {
     bool mirrorHerbReady = false;
     std::string metronomeLastMove; // objeto Metronome: ultimo movimiento usado
     int metronomeCount = 0;        // usos consecutivos con exito (tabla 4096..8192)
+    // Estado M1l-e: acciones de movimiento desde que entro al campo (Fake Out/First Impression/Mat Block),
+    // volatil focuspunch (priorityCharge + perdida de foco), prepare de Chilly Reception y phazing pendiente.
+    int activeMoveActions = 0;
+    bool focusPunch = false;     // volatil focuspunch (dura el turno; se limpia en FinishTurn/SwitchIn)
+    bool focusPunchLost = false; // ha recibido dano de un movimiento rival mientras preparaba Focus Punch
+    bool chillyPrepare = false;  // priorityCharge de Chilly Reception este turno (emite -prepare antes de BeforeMove)
+    bool forceSwitchFlag = false; // marcado por phazing; se resuelve con dragIn al final de la accion
 };
 
 // RNG con la misma semantica que el PRNG de Showdown: random(from) -> [0,from);
@@ -157,6 +167,7 @@ enum class EventType {
     Weather,       // clima puesto/cambiado (text = codigo del clima, value = turnos) o terminado (text = "none")
     Terrain,       // terreno puesto/cambiado (text = "electric"/"grassy"/"psychic"/"misty", value = turnos) o terminado ("none")
     SideCondition, // trampa puesta/actualizada (value = capas), pantalla puesta (value = turnos) o eliminada (value = 0)
+    Prepare,       // preparacion de priorityCharge: Focus Punch (-singleturn) / Chilly Reception (-prepare [premajor]) (text = id)
 };
 
 struct Event {
@@ -179,10 +190,14 @@ struct Event {
 // - Si el activo de un bando se debilito y le queda banca: NeedsReplacement(side) = true. El
 //   siguiente Step() SOLO requiere ChooseSwitch de los bandos que deban reemplazar (el otro bando
 //   no elige); aplica el cambio, emite Switched y NO cuenta como turno ni gasta tiradas.
-// - Pivote a mitad de turno (Chilly Reception): el movimiento autoconmuta al usuario, el turno se pausa con
+// - Pivote a mitad de turno (selfSwitch: Chilly Reception, U-turn, Volt Switch, Flip Turn, Parting Shot, Teleport,
+//   Baton Pass, Revival Blessing): el movimiento autoconmuta al usuario, el turno se pausa con
 //   NeedsPivotSwitch(side) = true y solo ese bando elige un cambio valido (ChooseSwitch + BothChosen + Step).
-//   Ese Step introduce al nuevo activo (trampas, habilidad, semilla, Update), resuelve los movimientos rivales
-//   pendientes y cierra el turno (residual incluido). No gasta tiradas de mas.
+//   Ese Step introduce al nuevo activo (trampas, habilidad, semilla, Update) o revive al debilitado elegido
+//   (Revival Blessing: NeedsRevivalChoice(side), ChooseSwitch con el indice de un debilitado de la banca),
+//   resuelve los movimientos rivales pendientes y cierra el turno (residual incluido). No gasta tiradas de mas.
+// - Phazing (forceSwitch: Roar, Whirlwind, Dragon Tail, Circle Throw): al final de la accion se arrastra
+//   aleatoriamente (Random(n) entre los vivos de la banca) al activo marcado, que pierde su accion pendiente.
 // - Ganador cuando todos los miembros de un equipo estan debilitados.
 class Battle {
 public:
@@ -217,8 +232,11 @@ public:
     int SideLayers(int side, const std::string& id) const;
     // Turnos restantes de una pantalla (0 si no esta activa).
     int SideConditionTurnsLeft(int side, const std::string& id) const;
-    // Pivote a mitad de turno: true si el bando `side` debe elegir cambio (Chilly Reception) y aun no se ha reanudado.
+    // Pivote a mitad de turno: true si el bando `side` debe elegir cambio (Chilly Reception, U-turn, Parting Shot...)
+    // y aun no se ha reanudado.
     bool NeedsPivotSwitch(int side) const { return pivotPending && pivotSide == side; }
+    // Pivote de Revival Blessing: el bando debe elegir un Pokemon DEBILITADO de la banca para revivirlo.
+    bool NeedsRevivalChoice(int side) const { return pivotPending && pivotKind == "revival" && pivotSide == side; }
     const std::vector<Event>& Events() const { return events; }
     const Event* FindEvent(EventType type) const;
 
@@ -234,8 +252,11 @@ private:
     bool IsValidMoveChoice(int side, int moveIndex) const;
     bool IsValidSwitchChoice(int side, int teamIndex) const;
     bool IsValidChoice(int side, const Choice& c) const;
-    void SwitchIn(int side, int teamIndex, bool runEntryAbility = true, bool runHazards = true, bool runUpdate = true);
+    void SwitchIn(int side, int teamIndex, bool runEntryAbility = true, bool runHazards = true, bool runUpdate = true,
+                  const std::string& fromMove = "", const std::string& copyKind = "");
     void ResolveAction(int side, int moveIndex);
+    void ResolveForceSwitches(); // dragIn de los activos con forceSwitchFlag (phazing) al final de una accion
+    void DragIn(int side);       // arrastra un Pokemon vivo aleatorio de la banca (Random(n)) y lo cambia
     bool ApplyStatus(int targetSide, Status st, bool quiet = false);
     bool ApplyBoosts(int targetSide, const std::map<std::string, int>& boosts, const std::string& moveId, int sourceSide);
     bool ApplyVolatileConfusion(int targetSide);
@@ -276,6 +297,7 @@ private:
         int reflectTurns = 0;
         int lightScreenTurns = 0;
         int auroraVeilTurns = 0;
+        bool matBlock = false; // sideCondition matblock (dura el turno en que se usa)
         std::vector<std::string> order; // orden de creacion (Showdown aplica las trampas al entrar en este orden)
     };
 
@@ -293,11 +315,17 @@ private:
     SideConds sides[2];
     // Estado de turno compartido:
     bool pendingMove[2] = {false, false}; // al bando aun le queda su movimiento por resolver este turno (queue.willMove)
+    int pendingMoveIdx[2] = {-1, -1};     // indice de movimiento elegido de esa accion pendiente (Sucker Punch/Upper Hand)
     int turnMoveResult[2] = {0, 0};       // 0 = sin definir, 1 = exito, 2 = fallo (moveThisTurnResult)
-    bool actionSelfSwitch = false;        // el ultimo ResolveAction pidio autoconmutacion (Chilly Reception)
+    bool actionSelfSwitch = false;        // el ultimo ResolveAction pidio autoconmutacion (selfSwitch)
+    std::string actionSelfSwitchKind;     // "true", "copyvolatile" (Baton Pass), "revival" (Revival Blessing)
+    std::string actionSelfSwitchMoveId;   // movimiento causa para Switched.moveId ([from])
     bool pivotPending = false;            // turno pausado esperando ChooseSwitch del bando que pivota
     int pivotSide = -1;
+    std::string pivotKind;                // modo del pivote pendiente ("true", "copyvolatile", "revival")
+    std::string pivotMoveId;              // movimiento causa del pivote pendiente
     std::vector<std::pair<int, int>> pivotRemaining; // (bando, ranura) de movimientos pendientes tras el pivote
+    bool queueWillAct = true;             // hay acciones de movimiento/cambio restantes tras la accion actual (Mat Block)
     std::vector<Event> events;
 };
 
