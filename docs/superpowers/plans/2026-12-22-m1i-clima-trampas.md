@@ -36,7 +36,13 @@
 
 ---
 
-### Task 1: Datos — `sideCondition`/`weather` en `moves.json` + chequeo
-### Task 2: Sonda — escenarios M1i en `probe.cjs` y dorados
-### Task 3: Motor — tests primero (rojo) → implementación → verde
-### Task 4: README + plan as-built + revisión + merge/push
+## As-built
+
+- **Datos:** `build_data.mjs` exporta `sideCondition` y `weather` en `moves.json` (15 `sideCondition`: las 4 trampas + 11 pantallas/otros; 6 `weather`: 5 movimientos de clima + Chilly Reception); `check_data.mjs` lo valida. `MoveData.sideCondition` / `MoveData.weather` en `CcData` (ids en minúsculas).
+- **Motor:** `Weather`, `SetWeather`, `ApplyEntryAbility`, `ApplyEntryHazards`, `ApplySideCondition`/`RemoveSideCondition`/`RemoveAllHazards`, `IndirectDamage`, `HealMon`, `WeatherAbilityTick`, `IsGrounded`, `SideLayers`; `CalcDamage(..., Weather)` (clima tras `+2`, SpD Roca en arena, Def Hielo en nieve, Sand Force, Solar Power), `EffectiveSpeed(..., Weather)` (×2 de clima encadenado con Scarf y parálisis), `EffectiveBasePower(..., Weather)` (Gyro/Electro Ball); `ResolveAction` (clima, trampas, Defog, Rapid Spin, Thunder/Hurricane/Blizzard, Sand Veil/Snow Cloak); `SwitchIn`/`Start`/reemplazos (trampas antes de habilidad, habilidades en orden de velocidad); `ApplyEndOfTurn` (clima orden 1, Hydration 5,3); `ApplyStatus` (sol impide congelar). Eventos nuevos: `Weather` (text = `sun`/`rain`/`sand`/`snow`/`hail`/`none`, value = turnos) y `SideCondition` (text = id, value = capas; 0 al eliminarse); danos indirectos como `Damage` con text `stealthrock`, `spikes`, `sandstorm`, `hail`, `dryskin`, `solarpower`; curas como `Heal` con text `dryskin`, `raindish`, `icebody`.
+- **Habilidades (16):** Drizzle, Drought, Sand Stream, Snow Warning, Dry Skin (clima), Rain Dish, Ice Body, Solar Power, Hydration, Swift Swim, Chlorophyll, Sand Rush, Slush Rush, Sand Force, Sand Veil, Snow Cloak.
+- **Objetos (5):** Heat Rock, Damp Rock, Smooth Rock, Icy Rock (duración 8, también con habilidad) y Heavy-Duty Boots.
+- **Pruebas:** 77 tests, 1.260 comprobaciones, 0 fallos (primer build con cuerpos: 31 fallos). Tests nuevos: `weather_fields_and_basic_duration`, `weather_residuals_stats_and_hydro`, `weather_accuracy_and_abilities`, `weather_abilities_setters_residuals_and_speed`, `weather_rocks`, `hazards_entry_and_layers`, `hazards_defog_and_rapidspin`; los 70 anteriores siguen verdes.
+- **Sonda:** escenarios M1i en `probe.cjs` (255 escenarios en total, ejecución completa OK). Sin empates de velocidad entre activos en las sondas nuevas (los empates en Showdown consumen `PRNG.shuffle`).
+- **Arreglo propio durante el desarrollo:** las `sideCondition` no modeladas (Reflect, Light Screen, Tailwind…) siguen siendo no-op con éxito (no cuentan como movimiento fallido) con test de regresión (`Reflect` + Stomping Tantrum 75 BP → 195).
+- **Pendiente:** revisión fresca final + arreglos Important con test; merge + push.
