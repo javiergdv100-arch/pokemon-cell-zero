@@ -139,37 +139,60 @@ de `ApplyEntryHazards`. `ApplyEndOfTurn` resuelve Wish en orden residual 4. `Eve
   `nosleeptalk`/`charge`/`sound`/`bypasssub`/`target`/`drain`/`accuracy`. `CcData` lee
   `MoveData{sleepUsable,noSleepTalk,charge,slotCondition,selfdestruct}`. `moves.json` regenerado; `meta.json` y
   `natures.json` restaurados (solo fecha/saltos).
-- **Motor (`CcBattle.h/.cpp`):**
-  - `EventType::{SetHp,ClearBoosts,SetBoost,SlotCondition}`; `Battle::{WishSlot wishSlot[2], healingWishSlot[2],
-    lunarDanceSlot[2]}` reseteados en `Start()`; `ApplyEntrySlotCondition(side)`.
-  - BeforeMove `slp` con `sleepUsable`; `ResolveAction` con modo `called` (Sleep Talk) y `MoveUsed.text` para
-    llamados; `ApplyEndOfTurn` con Wish (orden 4, antes de Grassy Terrain); `Step` paso de reemplazo y `SwitchIn`
-    llaman a `ApplyEntrySlotCondition` antes de trampas/habilidad.
-  - `onTry` de Rest/Sleep Talk/Snore; `onTryImmunity` de Dream Eater; `onHit` de Clear Smog; bloques de estado para
-    Pain Split, Belly Drum, Rest, Sleep Talk, Haze, Heal Bell/Aromatherapy, Wish, Healing Wish/Lunar Dance;
-    `hasModeledEffect` ampliado; AfterBoost de Mirror Herb replicado en Belly Drum.
-- **Pruebas:** 119 tests, **6.325 comprobaciones, 0 fallos** (109 previos intactos + 10 nuevos: `m1lc_data_fields`,
-  `rest_cycle_and_rng`, `sleep_talk_selection_and_calls`, `snore_and_dream_eater`, `painsplit_clamps`,
-  `bellydrum_edges`, `haze_clearsmog`, `healbell_aromatherapy_party`, `wish_slot_timing`,
-  `healingwish_lunardance_before_hazards`). Cada bloque usa `ScriptedRng` y comprueba `rng.Empty()`. Goldens:
+- **Motor (`CcBattle.h/.cpp`, fusionado con main M1l-a/M1k/M1l-b):**
+  - `EventType` conserva los valores de main y añade al final `SetHp`, `ClearBoosts` (Clear Smog; Haze usa el
+    `ClearAllBoosts` de main/M1k), `SetBoost` y `SlotCondition`; `Battle::{WishSlot wishSlot[2],
+    healingWishSlot[2], lunarDanceSlot[2]}` reseteados en `Start()`; `ApplyEntrySlotCondition(side)`.
+  - BeforeMove `slp` con `sleepUsable` dentro del bloque BeforeMove de M1l-b (Disable/Taunt/Imprison/Destiny Bond
+    se saltan en `called=true` igual que PP, `lastMove`/choice/Metronome y el OverrideAction de Encore).
+    `ResolveAction(side, idx, ActiveMove, called, calledFrom)` con modo `called` (Sleep Talk construye un
+    `ActiveMove` del movimiento llamado y usa `MoveUsed.text="sleeptalk"`); `ApplyEndOfTurn` con Wish (orden 4,
+    antes de G-Max 5,1/Grassy 5,2/Restos 5,4/estado); `Step` (paso de reemplazo) y `SwitchIn` llaman a
+    `ApplyEntrySlotCondition` antes de trampas/Primal/habilidad; `healreplacement` de M1k conserva su orden.
+  - `onTry` de Rest/Sleep Talk/Snore; `onTryImmunity` de Dream Eater (junto a Leech Seed de M1l-b); `onHit` de
+    Clear Smog (junto a trampas parciales de M1l-b); bloques de estado para Pain Split, Belly Drum, Rest, Sleep
+    Talk, Heal Bell/Aromatherapy, Wish, Healing Wish/Lunar Dance; `hasModeledEffect` ampliado; AfterBoost de Mirror
+    Herb replicado en Belly Drum.
+  - **Integración M1l-a/M1k/M1l-b:** Snore/Dream Eater/Clear Smog/Pain Split pasan por `ShieldBlocksMove`/Max Guard
+    (`Activate protect/maxguard`, NOT_FAIL `turnMoveResult=3`, sin tiradas; Z/Max dañinos atraviesan escudos con
+    `bypassProtect`/`ZBroken`); Pain Split contra sustituto usa el bloque de estado de M1l-a (`Failed substitute`,
+    `turnMoveResult=1`); Dream Eater contra sub absorbe y drena `ceil(daño_capeado/2)` vía
+    `ApplySubstituteDamage`; Clear Smog no limpia si el sub absorbe; Snore conserva `bypassSub`; Heal Bell y
+    Aromatherapy (`allyTeam`) no los bloquea el sub propio y están en la lista blanca de Max Guard; Rest con sub
+    propio funciona; Healing Wish/Lunar Dance son `self` (no los bloquean escudos) y su slotCondition corre antes
+    de trampas/Primal/habilidad; Sleep Talk llamado contra Protect propaga NOT_FAIL.
+- **Pruebas:** **156 tests, 9.095 comprobaciones, 0 fallos** (143 de main con M1l-a/M1k/M1l-b/fixes + 13 M1l-c: 10
+  de la slice + 3 de integración): `m1lc_data_fields`, `rest_cycle_and_rng`, `sleep_talk_selection_and_calls`,
+  `snore_and_dream_eater`, `painsplit_clamps`, `bellydrum_edges`, `haze_clearsmog`,
+  `healbell_aromatherapy_party`, `wish_slot_timing`, `healingwish_lunardance_before_hazards`,
+  `m1lc_integration_protect_maxguard`, `m1lc_integration_substitute`,
+  `m1lc_integration_sleep_talk_shields_encore`. Cada bloque usa `ScriptedRng` y comprueba `rng.Empty()`. Goldens:
   Rest 100→235/sc=3 y ciclo T4; Rest PS lleno/Insomnia/Vital Spirit/Sweet Veil/Lum; Sleep Talk Tackle 25 y Snore
   21 + flinch 99; Rest llamado falla; sin elegibles/despierto/PP 0/Snore vs Soundproof; Snore 5 a Shuckle + flinch y
-  Soundproof; Dream Eater despierto inmune, dormido 52/+26 y Dark inmune; Pain Split 167/167, 20/20, 172/14, 115/115
-  y 1/1; Belly Drum 118→1 +6 (Tackle 99), 117, Atk+6, Mirror Herb y maxPS 1; Haze y Clear Smog 191 (crit+roll),
-  Acero inmune y KO que limpia; Heal Bell/Aromatherapy con Toxic/Will-O-Wisp/Toxic en 3 miembros (incluida banca
-  Soundproof/Sap Sipper), fallo sin estados, Throat Spray y confusión; Wish 100→175 (+75), 50→137 (+87), cambio a
-  Pikachu 110, PS lleno, orden Wish→Restos→quemadura (165) y Blissey 100→265; Healing Wish sin banca, golden con
-  SR (Toxic: 28 PS tox → cura a 110 → 97/110), slot persistente con entrante lleno, Lunar Dance (110 PS, sin brn,
-  PP base), slot ya activo (cae sin `-fail`).
-- **Sonda:** `runScenario` admite `hp` (ya usado por escenarios `m1h3_*`), `prep`/`bench` (estado activo/banca) y
-  `showpp`; 46 escenarios nuevos `m1lc_*` (680 en total; ejecución completa OK, 0 errores; todos los `m1lc_*` con
-  `queueLeft` vacío; los 4 `queueLeft` no vacíos siguen siendo los previos `howl_allies`, `bullet_seed`,
-  `double_iron_bash_ko`, `bullet_seed_ko`). `m1lc_painsplit_clamp` usa Snorlax L1 (maxPS 14 real) para el clamp;
-  `m1lc_healingwish_sr` prepara Pikachu en banca 20 PS psn; `m1lc_lunardance_pp` muestra los PP de Showdown (24/56).
-- **Commits:** `6cd08d2` (datos M1l-c), `c9bf194` (motor + tests + sonda), commit de documentación posterior.
-- **Pendiente / limitaciones (documentadas en README):** Stockpile/Spit Up/Swallow (M1l-d), Protect/Sustituto
-  (M1l-a: sin bloqueo de Protect para Snore/Dream Eater/Clear Smog/Pain Split ni anulación del `selfdestruct ifHit`;
-  sin interacción con Sustituto en Dream Eater/Pain Split/Aromatherapy; en dobles activos Soundproof/Sap Sipper sí
-  bloquearían aliados), Contrary/Simple no modeladas en Belly Drum, PP Ups (Lunar Dance restaura al PP base del
-  motor), el quirk de Wish en el turno 255 se replica con `turnCount % 256`, Rest con Sweet Veil/terreno emite
-  `Failed statusimmune` (cosmético) y empates de velocidad en Wish simultáneo no consumen `PRNG.shuffle`.
+  Soundproof; Dream Eater despierto inmune, dormido 52/+26 y Dark inmune; Pain Split 167/167, 20/20, 172/14 (Snorlax
+  L1), 115/115 y 1/1; Belly Drum 118→1 +6 (Tackle 99), 117, Atk+6, Mirror Herb y maxPS 1; Haze (`ClearAllBoosts`) y
+  Clear Smog 191 (crit+roll), Acero inmune y KO que limpia; Heal Bell/Aromatherapy con Toxic/Will-O-Wisp/Toxic en 3
+  miembros (incluida banca Soundproof/Sap Sipper), fallo sin estados, Throat Spray y confusión; Wish 100→175 (+75),
+  50→137 (+87), cambio a Pikachu 110, PS lleno, orden Wish→Restos→quemadura (165) y Blissey 100→265; Healing Wish
+  sin banca, golden con SR (Toxic: 28 PS tox → cura a 110 → 97/110), slot persistente con entrante lleno, Lunar
+  Dance (110 PS, sin brn, PP base), slot ya activo (cae sin `-fail`); integración: Protect/Max Guard bloquean
+  Snore/Dream Eater/Clear Smog/Pain Split (NOT_FAIL, sin RNG), Heal Bell/Aromatherapy pasan Max Guard, sustituto
+  (Pain Split bloqueado con éxito, Dream Eater drena 26 y sub 58→6, Clear Smog sub 58→28 sin limpiar, Snore
+  bypasssub 132→111, Rest/Heal Bell/Aromatherapy con sub propio, Sleep Talk llamado a Pain Split vs sub), Sleep Talk
+  llamado vs Protect y Encore en request.
+- **Sonda:** `runScenario` unifica el `turn.hp` de main (restaurado por la revisión de objetos y usado por
+  `m1h3_*`/`itemsrev_*`, con guarda de activo) y conserva `prep`/`bench`/`showpp` y el parámetro `format` de M1k;
+  46 escenarios nuevos `m1lc_*` (**832 en total** en la sonda fusionada con las 62 `m1lb_*` y las 720 de main;
+  ejecución completa OK, 0 errores; todos los `m1lc_*` con `queueLeft` vacío; los 4 `queueLeft` no vacíos siguen
+  siendo los previos `howl_allies`, `bullet_seed`, `double_iron_bash_ko`, `bullet_seed_ko`).
+  `m1lc_painsplit_clamp` usa Snorlax L1 (maxPS 14 real) para el clamp; `m1lc_healingwish_sr` prepara Pikachu en
+  banca 20 PS psn; `m1lc_lunardance_pp` muestra los PP de Showdown (24/56).
+- **Commits:** `6cd08d2` (datos M1l-c), `c9bf194` (motor + tests + sonda), `381f870` (README + plan), `35c137b`
+  (primer merge de main con M1g2/M1h2–M1h5/M1n-c/M1l-a/M1k), y merge final de main (M1l-b + fixes de objetos b9b5e38
+  + README/plan actualizados).
+- **Pendiente / limitaciones (documentadas en README):** Stockpile/Spit Up/Swallow (M1l-d), Contrary/Simple no
+  modeladas en Belly Drum, PP Ups (Lunar Dance restaura al PP base del motor), el quirk de Wish en el turno 255 se
+  replica con `turnCount % 256`, Rest con Sweet Veil/terreno emite `Failed statusimmune` (cosmético), empates de
+  velocidad en Wish simultáneo no consumen `PRNG.shuffle`, y en dobles activos Soundproof/Sap Sipper sí bloquearían
+  aliados en Heal Bell/Aromatherapy. La interacción con Protect/Sustituto/Max Guard/Z/Dynamax de M1l-a/M1k/M1l-b
+  queda cubierta por los tests de integración y la sonda.

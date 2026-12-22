@@ -251,6 +251,9 @@ CcData LoadCcData(const std::string& dataDir) {
         }
         if (const Json* sm = o.Find("stallingMove")) m.stallingMove = sm->AsBool() || sm->AsInt() != 0;
         if (const Json* bp = o.Find("breaksProtect")) m.breaksProtect = bp->AsBool() || bp->AsInt() != 0;
+        if (const Json* fe = o.Find("flags")) {
+            if (const Json* f = fe->Find("failencore")) m.failEncore = f->AsBool() || f->AsInt() != 0;
+        }
         m.nonGhostTarget = ToLower(OptString(o, "nonGhostTarget"));
         auto parseSecondary = [](const Json& sec, SecondaryData& out) {
             out.chance = OptInt(sec, "chance", 100); // sin chance en los datos = siempre (Showdown)
