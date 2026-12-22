@@ -1,4 +1,4 @@
-# M1l-b — Volátiles de control, Leech Seed, Curse, trampas parciales, Perish Song, Yawn y Destiny Bond (CellZeroCore)
+﻿# M1l-b — Volátiles de control, Leech Seed, Curse, trampas parciales, Perish Song, Yawn y Destiny Bond (CellZeroCore)
 
 **Goal:** Implementar en `CellZeroCore` (C++20 puro, individuales) la slice **M1l-b** de
 `docs/superpowers/specs/2026-12-22-m1l-volatiles-movimientos.md`, fiel a `pokemon-showdown@0.11.11`:
@@ -275,3 +275,18 @@ Apéndice A).
 - **Ficheros tocados:** `game/CellZero/Source/CellZeroCore/CcBattle.h/.cpp`, `CcData.h/.cpp`,
   `game/tools/build_data/check_data.mjs`, `game/tools/core_tests/tests.cpp`,
   `game/tools/parity/probe.cjs`, `game/CellZero/README.md` y este plan. `Data/*.json` sin cambios.
+
+## Integración con main (merge)
+
+- **Ramas integradas:** merge de `main` `941d8f6` (M1k, revisión L1, M1l-a y docs) y después `b9b5e38` (revisión fresca de objetos: `turn.hp` en `probe.cjs`, Hydration con clima efectivo, Micle en movimientos de lado, máscaras Ogerpon-Tera) sobre `feat/m1l-b-volatiles`.
+- **Conflictos resueltos (sin perder ningún lado):**
+  - `CcBattle.h/.cpp`: se conservan todos los campos/API/eventos de M1k/M1l-a/M1l-b y se combinan `ClearSwitchVolatiles`, `IsValidMoveChoice`/`IsValidSwitchChoice`, `ResolveAction` (`ActiveMove`, override de Encore, BeforeMove, PP, Choice lock con `moveSlotIdx`, `lastMove*`, Z/Max, Destiny Bond, trampas y estados), `ApplyEndOfTurn` (residuales 5–27), `FinishTurn`, `SwitchIn`, `Step` y los fixes de `b9b5e38` (`skipsAccuracyStage`, `EffectiveWeatherFor` en Hydration, máscaras Ogerpon-Tera). Ajustes de fusión M1k+M1l-b:
+    - Encore falla sobre objetivo Dynamaxed y, si el último movimiento fue Max (incl. Max Guard), usa `lastMoveBaseId`; Disable rechaza un último movimiento Z/Max powered; BeforeMove de Taunt/Disable/Imprison deja pasar Z de estado / Z-Max powered como Showdown; Torment usa el id del movimiento activo.
+    - Destiny Bond no se activa si el atacante está Dynamaxed.
+    - Los chequeos de tipo de M1l-b (inmunidad Planta de Leech Seed, Ghost de Curse y de trampas) usan `HasCurrentType` (tipos actuales con Tera/Stellar); los residuales de Leech Seed/Curse/trampas usan `baseMaxHp` (sin el ×2 de Dynamax) y mantienen los órdenes Showdown 8/12/13/15/16/17/23/24 antes de pantallas 26, G-Max 26,11 y terreno 27,7.
+    - `MoveTypeEffectiveness`, Freeze-Dry/Flying Press, Z/Max, `ApplyMaxEffects`, side conditions G-Max y las fases 103→200 se mantienen tal cual main.
+  - `check_data.mjs`: validaciones M1k + M1l-b.
+  - `tests.cpp`: 130 tests de main (incl. `items_review_regressions` de `b9b5e38`) + 13 `m1lb_*` = 143; se mantiene el ajuste de colocación del setup de Leech Seed/trampa en `m1l_substitute_defog_rapidspin_and_switch`.
+  - `probe.cjs`: 724 escenarios de main (incl. `itemsrev_*` y `turn.hp`) + 62 `m1lb_*` = 786, sin claves duplicadas.
+  - `README.md`: base de main + revisión de objetos + sección M1l-b + contadores y «Aún fuera» actualizados (Binding Band/Grip Claw y Curse no Fantasma ya modelados; pendientes M1l-b+ y exclusiones de M1l-b documentados).
+- **Verificación final:** `build.ps1` → 143 tests, 8.729 comprobaciones, 0 fallos; `check_data.mjs` → Datos v0 OK; `probe.cjs` → 786 escenarios, 0 errores (62 `m1lb_*` con `queueLeft` vacío); `git status` limpio.
