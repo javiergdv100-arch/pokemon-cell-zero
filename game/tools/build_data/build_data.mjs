@@ -224,6 +224,7 @@ async function main() {
     if (s.forme) o.forme = s.forme;
     if (s.baseSpecies && s.baseSpecies !== s.name) o.baseSpecies = s.baseSpecies;
     if (s.isNonstandard) o.isNonstandard = s.isNonstandard;
+    if (s.nfe) o.nfe = true; // puede evolucionar (Eviolite)
     species.push(o);
   }
 
