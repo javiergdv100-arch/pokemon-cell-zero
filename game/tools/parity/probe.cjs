@@ -170,7 +170,7 @@ const SCENARIOS = {
     p2: [{ species: "Sandshrew", level: 50, moves: ["scratch"] }],
   }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15, 9] }]],
   // (la 4a tirada es la habilidad Static de Pikachu al recibir Scratch: random(10)=9, no paraliza)
-  // Los movimientos de estado ignoran la inmunidad de tipo por defecto: Gruñido (Normal) baja Ataque a Gengar (Fantasma)
+  // Los movimientos de estado ignoran la inmunidad de tipo por defecto: Gru├▒ido (Normal) baja Ataque a Gengar (Fantasma)
   growl_gengar: [{
     p1: [{ species: "Mew", level: 50, moves: ["growl"] }],
     p2: [{ species: "Gengar", level: 50, moves: ["splash"] }],
@@ -1183,7 +1183,7 @@ const SCENARIOS = {
     p2: [{ species: "Snorlax", level: 50, ability: "Run Away", item: "Lum Berry", moves: ["splash"] }],
   }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 0] }]],
   // Revision M1h: Acrobatics con objeto, Baya Zidra tras retroceso/residual, Eviolite en forma NFE,
-  // velocidad impar con Pañuelo + paralisis (49*1.5=73 -> 36, no 37)
+  // velocidad impar con Pa├▒uelo + paralisis (49*1.5=73 -> 36, no 37)
   acrobatics_item: [{
     p1: [{ species: "Mew", level: 50, ability: "Run Away", item: "Leftovers", moves: ["acrobatics"] }],
     p2: [{ species: "Snorlax", level: 50, ability: "Run Away", moves: ["splash"] }],
@@ -1272,7 +1272,7 @@ const SCENARIOS = {
     { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0] },
     { choices: [["p1", "move 2"], ["p2", "move 2"]], queue: [] },
   ]],
-  // Nieve: sin daño residual y Def x1.5 a los tipo Hielo (Glalie recibe Tackle)
+  // Nieve: sin da├▒o residual y Def x1.5 a los tipo Hielo (Glalie recibe Tackle)
   snow_def_ice: [{
     p1: [{ species: "Snorlax", level: 50, ability: "Run Away", moves: ["snowscape", "tackle"] }],
     p2: [{ species: "Glalie", level: 50, ability: "Run Away", moves: ["splash"] }],
@@ -1280,7 +1280,7 @@ const SCENARIOS = {
     { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
     { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0, 23, 15] },
   ]],
-  // Granizo: daño residual 1/16 a no Hielo durante 4 fines de turno (T1..T4) y luego se va
+  // Granizo: da├▒o residual 1/16 a no Hielo durante 4 fines de turno (T1..T4) y luego se va
   hail_residual_duration: [{
     p1: [{ species: "Mew", level: 50, ability: "Run Away", moves: ["hail", "splash"] }],
     p2: [{ species: "Snorlax", level: 50, ability: "Run Away", moves: ["splash"] }],
@@ -1658,7 +1658,7 @@ const SCENARIOS = {
     { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
     { choices: [["p1", "move 2"], ["p2", "switch 2"]], queue: [] },
   ]],
-  // ---- M1i revisión: casos borde verificados contra Showdown ----
+  // ---- M1i revisi├│n: casos borde verificados contra Showdown ----
   // Clima + objeto en SpD/Def: el clima (prioridad 10) hace modify inmediato y el objeto (Eviolite/Chaleco, chainModify)
   // se aplica despues sobre el valor ya modificado. Snipe Shot (Agua 80 especial) de Starmie a Rhydon en arena.
   sand_eviolite_spdef: [{
@@ -1772,13 +1772,13 @@ const SCENARIOS = {
     { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
     { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0, 23, 15] },
   ]],
-  // ---- Revisión de paridad (arnés aleatorio): bugs reales corregidos ----
+  // ---- Revisi├│n de paridad (arn├®s aleatorio): bugs reales corregidos ----
   // Eficacia de tipos: Snorlax Ice Shard a Charizard (Hielo vs Fuego x0.5 y vs Volador x2 = neutro exacto): 23 de dano
   type_mod_iceshard_charizard: [{
     p1: [{ species: "Snorlax", level: 50, ability: "Run Away", moves: ["iceshard"] }],
     p2: [{ species: "Charizard", level: 50, ability: "Run Away", moves: ["splash"] }],
   }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 6] }]],
-  // Crítico ignora la Def +2 del rival (Snorlax Iron Defense): Mew Tackle crítico -> 33 (235 -> 202; sin ignorar sería 17)
+  // Cr├¡tico ignora la Def +2 del rival (Snorlax Iron Defense): Mew Tackle cr├¡tico -> 33 (235 -> 202; sin ignorar ser├¡a 17)
   crit_ignores_def_boost: [{
     p1: [{ species: "Mew", level: 50, ability: "Run Away", moves: ["splash", "tackle"] }],
     p2: [{ species: "Snorlax", level: 50, ability: "Run Away", moves: ["irondefense", "splash"] }],
@@ -1786,7 +1786,7 @@ const SCENARIOS = {
     { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
     { choices: [["p1", "move 2"], ["p2", "move 2"]], queue: [0, 0, 15] },
   ]],
-  // Crítico ignora el Atk -1 del atacante (Growl de Snorlax): Mew Tackle crítico -> 33 (235 -> 202; sin ignorar 22)
+  // Cr├¡tico ignora el Atk -1 del atacante (Growl de Snorlax): Mew Tackle cr├¡tico -> 33 (235 -> 202; sin ignorar 22)
   crit_ignores_neg_atk: [{
     p1: [{ species: "Mew", level: 50, ability: "Run Away", moves: ["splash", "tackle"] }],
     p2: [{ species: "Snorlax", level: 50, ability: "Run Away", moves: ["growl", "splash"] }],
@@ -4764,6 +4764,57 @@ const SCENARIOS = {
     { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] },
     { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] },
   ]],
+  // ================= M1l-c x M1l-e: [notarget] reordenado, pivotes, Baton Pass, Z-HealReplacement y Revival =================
+  // Sleep Talk -> Tackle con el rival ya debilitado (Mew Explosion): notarget sin gastar PP de Tackle ni lastMove.
+  m1lc_st_notarget_foefaint: [{ p1: [m1j("Snorlax", ["sleeptalk", "tackle"])], p2: [m1j("Mew", ["explosion", "splash"]), m1j("Snorlax", ["splash"])] }, [
+    { prep: { p1: { status: "slp", time: 3 } }, choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15, 0] },
+  ]],
+  // Sleep Talk -> U-turn: dana a Mew y pivotea a Pikachu; sin gastar PP de U-turn ni fijar lastMove.
+  m1lc_st_uturn_pivot: [{ p1: [m1j("Snorlax", ["sleeptalk", "uturn"]), m1j("Pikachu", ["splash"])], p2: [m1j("Mew", ["splash"])] }, [
+    { prep: { p1: { status: "slp", time: 3 } }, choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 0, 23, 15] },
+    { choices: [["p1", "switch 2"]], queue: [] },
+  ]],
+  // Wish T1, U-turn T2 a Snorlax (50 PS en banca): el residual del turno 2 cura a Snorlax 50 -> 137.
+  m1lc_wish_uturn_pivot: [{ p1: [m1j("Mew", ["wish", "uturn", "splash"]), m1j("Snorlax", ["splash"])], p2: [m1j("Blissey", ["splash"])] }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+    { prep: { bench: { p1: { 1: { hp: 50 } } } }, choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0, 23, 15] },
+    { choices: [["p1", "switch 2"]], queue: [] },
+  ]],
+  // Healing Wish T1 (Pikachu lleno no la consume), Z-Parting Shot T3 (healreplacement) y T4 entra Snorlax 100 PS: orden de
+  // insercion healingwish -> healreplacement (Showdown: Healing Wish cura y consume; healreplacement no cura y se consume).
+  m1lc_healingwish_healreplacement_order: [{
+    p1: [m1j("Mew", ["healingwish"]), m1jMon("Pikachu", "Run Away", "Darkinium Z", ["partingshot", "splash"]), m1j("Snorlax", ["splash"])],
+    p2: [m1j("Blissey", ["splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "switch 2"]], queue: [] },
+    { choices: [["p1", "move 1 zmove"], ["p2", "move 1"]], queue: [0] },
+    { prep: { bench: { p1: { 2: { hp: 100 } } } }, choices: [["p1", "switch 3"]], queue: [] },
+  ], "gen9nationaldexag"],
+  // Sleep Talk -> Baton Pass: pasa +2 Atk a Pikachu y pivotea; sin gastar PP/lastMove de Baton Pass.
+  m1lc_st_batonpass: [{ p1: [m1j("Snorlax", ["sleeptalk", "batonpass"]), m1j("Pikachu", ["splash"])], p2: [m1j("Mew", ["splash"])] }, [
+    { prep: { p1: { status: "slp", time: 3, boosts: { atk: 2 } } }, choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0] },
+    { choices: [["p1", "switch 2"]], queue: [] },
+  ]],
+  // Revival Blessing con Healing Wish pendiente: Pikachu L5 cae T1, Mew1 Healing Wish cae T3 (Mew2 entra lleno T4 y el slot
+  // persiste), Mew2 revive a Pikachu T5-T6 y T7 entra Pikachu a media vida curado por Healing Wish.
+  m1lc_revival_healingwish: [{
+    p1: [m1j("Pikachu", ["splash"], { level: 5 }), m1j("Mew", ["healingwish", "splash"]), m1j("Mew", ["revivalblessing", "splash"])],
+    p2: [m1j("Snorlax", ["tackle", "splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] },
+    { choices: [["p1", "switch 2"]], queue: [] },
+    { choices: [["p1", "move 1"], ["p2", "move 2"]], queue: [] },
+    { choices: [["p1", "switch 3"]], queue: [] },
+    { choices: [["p1", "move 1"], ["p2", "move 2"]], queue: [] },
+    { choices: [["p1", "switch 2"]], queue: [] },
+    { choices: [["p1", "switch 2"], ["p2", "move 2"]], queue: [] },
+  ]],
+  // Sleep Talk -> Chilly Reception: cambia a nieve y pivotea sin emitir -prepare (BeforeMove omitido en llamados).
+  m1lc_st_chillyreception: [{ p1: [m1j("Snorlax", ["sleeptalk", "chillyreception"]), m1j("Pikachu", ["splash"])], p2: [m1j("Mew", ["splash"])] }, [
+    { prep: { p1: { status: "slp", time: 3 } }, choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0] },
+    { choices: [["p1", "switch 2"]], queue: [] },
+  ]],
   // ================= M1l-d: movimientos daninos con basePower 0 =================
   m1ld_ohko_fissure_hit: [{ p1: [m1j("Mew", ["fissure"])], p2: [m1j("Snorlax", ["splash"])] },
     [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0] }]],
@@ -5533,7 +5584,7 @@ const SCENARIOS = {
     { choices: [["p1", "move 2"], ["p2", "move 2"]], queue: [] },
   ]],
   // m1lb_yawn_insomnia: Insomnia bloquea yawn en onTryAddVolatile (-immune), sin volatil y con el movimiento
-  // contado como exitoso (moveLastTurnResult true).
+  // fallido (moveLastTurnResult false; revision M1l-b: Stomping Tantrum dobla al turno siguiente).
   m1lb_yawn_insomnia: [{
     p1: [m1j("Mew", ["yawn", "splash"])],
     p2: [m1jMon("Snorlax", "Insomnia", undefined, ["splash"])],
@@ -5588,6 +5639,642 @@ const SCENARIOS = {
     { choices: [["p1", "move 1"], ["p2", "move 2"]], queue: [] },
     { choices: [["p1", "move 1"], ["p2", "move 2"]], queue: [] },
     { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  // ---------------- M1l-e: phazing, pivotes, Sucker/Focus Punch, Fake Out, First Impression, Mat Block ----------------
+  // Phazing: Roar (prio -6) atraviesa Protect (flags.protect ausente) y arrastra con Random(n) entre la banca viva.
+  m1le_roar_vs_protect_drag: [{
+    p1: [m1j("Mew", ["roar"])],
+    p2: [m1j("Snorlax", ["protect"]), m1j("Pikachu", ["splash"])],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0] }]],
+  m1le_roar_drag_2bench: [{
+    p1: [m1j("Mew", ["roar", "splash"])],
+    p2: [m1j("Snorlax", ["tackle", "splash"]), m1j("Pikachu", ["splash"]), m1j("Blastoise", ["splash"])],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15, 0] }]],
+  m1le_roar_no_bench: [{
+    p1: [m1j("Mew", ["roar", "stompingtantrum"])],
+    p2: [m1j("Snorlax", ["splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  m1le_roar_soundproof: [{
+    p1: [m1j("Mew", ["roar", "stompingtantrum"])],
+    p2: [m1hAb("Snorlax", "Soundproof", undefined, ["splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  m1le_dragontail_drag: [{
+    p1: [m1j("Mew", ["dragontail", "splash"])],
+    p2: [m1j("Snorlax", ["splash"]), m1j("Pikachu", ["splash"]), m1j("Blastoise", ["splash"])],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15, 1] }]],
+  m1le_dragontail_ko_no_drag: [{
+    p1: [m1j("Mew", ["dragontail", "splash"])],
+    p2: [m1j("Snorlax", ["splash"], { level: 5 }), m1j("Pikachu", ["splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] },
+    { choices: [["p2", "switch 2"]], queue: [] },
+  ]],
+  m1le_dragontail_miss: [{
+    p1: [m1j("Mew", ["dragontail", "stompingtantrum"])],
+    p2: [m1j("Snorlax", ["splash"]), m1j("Pikachu", ["splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [99] },
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  m1le_dragontail_hazards: [{
+    p1: [m1j("Mew", ["stealthrock", "spikes", "dragontail"])],
+    p2: [m1j("Snorlax", ["splash"]), m1j("Pikachu", ["splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 3"], ["p2", "move 1"]], queue: [0, 23, 15, 0] },
+  ]],
+  // Dragon Tail (-6) mas rapido que Circle Throw (-6) del rival: arrastra a Pikachu y la accion pendiente de Snorlax
+  // se cancela (Pikachu no ataca; Mew queda a 175).
+  m1le_dragontail_cancels_action: [{
+    p1: [m1j("Mew", ["dragontail", "splash"])],
+    p2: [m1j("Snorlax", ["circlethrow", "splash"]), m1j("Pikachu", ["tackle", "splash"])],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15, 0] }]],
+  // Pivotes: U-turn (fisico), Volt Switch (especial), Flip Turn (fisico), Parting Shot, Teleport, Baton Pass, Revival Blessing.
+  m1le_uturn_pivot: [{
+    p1: [m1j("Mew", ["uturn", "splash"]), m1j("Pikachu", ["thunderbolt", "splash"])],
+    p2: [m1j("Snorlax", ["tackle", "splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] },
+    { choices: [["p1", "switch 2"]], queue: [0, 23, 15] },
+  ]],
+  m1le_uturn_no_bench: [{
+    p1: [m1j("Mew", ["uturn", "stompingtantrum"])],
+    p2: [m1j("Snorlax", ["splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] },
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  m1le_uturn_ko_pivot: [{
+    p1: [m1j("Mew", ["uturn", "splash"]), m1j("Pikachu", ["splash"])],
+    p2: [m1j("Snorlax", ["tackle", "splash"], { level: 5 }), m1j("Blastoise", ["splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] },
+    { choices: [["p1", "switch 2"]], queue: [] },
+    { choices: [["p2", "switch 2"]], queue: [] },
+  ]],
+  m1le_uturn_lifeorb: [{
+    p1: [m1h("Mew", "Life Orb", ["uturn", "splash"]), m1j("Pikachu", ["splash"])],
+    p2: [m1j("Snorlax", ["tackle", "splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] },
+    { choices: [["p1", "switch 2"]], queue: [0, 23, 15] },
+  ]],
+  m1le_uturn_hazards: [{
+    p1: [m1j("Mew", ["splash", "uturn"]), m1j("Pikachu", ["splash"])],
+    p2: [m1j("Snorlax", ["stealthrock", "splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 2"], ["p2", "move 2"]], queue: [0, 23, 15] },
+    { choices: [["p1", "switch 2"]], queue: [] },
+  ]],
+  m1le_uturn_immune_voltswitch: [{
+    p1: [m1j("Mew", ["voltswitch", "splash"]), m1j("Pikachu", ["splash"])],
+    p2: [m1j("Sandshrew", ["splash"])],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] }]],
+  m1le_voltswitch_pivot: [{
+    p1: [m1j("Mew", ["voltswitch", "splash"]), m1j("Pikachu", ["splash"])],
+    p2: [m1j("Snorlax", ["tackle", "splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] },
+    { choices: [["p1", "switch 2"]], queue: [0, 23, 15] },
+  ]],
+  m1le_flipturn_pivot: [{
+    p1: [m1j("Mew", ["flipturn", "splash"]), m1j("Pikachu", ["splash"])],
+    p2: [m1j("Snorlax", ["tackle", "splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] },
+    { choices: [["p1", "switch 2"]], queue: [0, 23, 15] },
+  ]],
+  m1le_partingshot: [{
+    p1: [m1j("Mew", ["partingshot", "splash"]), m1j("Pikachu", ["splash"])],
+    p2: [m1j("Snorlax", ["tackle", "splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0] },
+    { choices: [["p1", "switch 2"]], queue: [0, 23, 15] },
+  ]],
+  m1le_partingshot_clearamulet: [{
+    p1: [m1j("Mew", ["partingshot", "stompingtantrum"]), m1j("Pikachu", ["splash"])],
+    p2: [m1h("Snorlax", "Clear Amulet", ["splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0] },
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  m1le_partingshot_no_bench: [{
+    p1: [m1j("Mew", ["partingshot", "stompingtantrum"])],
+    p2: [m1j("Snorlax", ["splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0] },
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  m1le_partingshot_soundproof: [{
+    p1: [m1j("Mew", ["partingshot", "stompingtantrum"]), m1j("Pikachu", ["splash"])],
+    p2: [m1hAb("Snorlax", "Soundproof", undefined, ["splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  m1le_teleport_pivot: [{
+    p1: [m1j("Mew", ["teleport", "splash"]), m1j("Pikachu", ["splash"])],
+    p2: [m1j("Snorlax", ["tackle", "splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] },
+    { choices: [["p1", "switch 2"]], queue: [] },
+  ]],
+  m1le_teleport_no_bench: [{
+    p1: [m1j("Mew", ["teleport", "stompingtantrum"])],
+    p2: [m1j("Snorlax", ["splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  m1le_chilly_prepare_pivot: [{
+    p1: [m1j("Mew", ["chillyreception", "splash"]), m1j("Pikachu", ["splash"])],
+    p2: [m1j("Snorlax", ["tackle", "splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "switch 2"]], queue: [0, 23, 15] },
+  ]],
+  m1le_batonpass_pivot: [{
+    p1: [m1j("Mew", ["swordsdance", "batonpass"]), m1j("Pikachu", ["splash"])],
+    p2: [m1j("Snorlax", ["tackle", "splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] },
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "switch 2"]], queue: [0, 23, 15] },
+  ]],
+  m1le_batonpass_no_bench: [{
+    p1: [m1j("Mew", ["swordsdance", "batonpass", "stompingtantrum"])],
+    p2: [m1j("Snorlax", ["splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 3"], ["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  m1le_shedtail_basic: [{
+    p1: [m1j("Mew", ["shedtail", "splash"]), m1j("Pikachu", ["splash"])],
+    p2: [m1j("Snorlax", ["tackle", "splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "switch 2"]], queue: [0, 23, 15] },
+  ]],
+  m1le_revival_blessing: [{
+    p1: [m1j("Pikachu", ["splash"], { level: 5 }), m1j("Mew", ["revivalblessing", "splash"])],
+    p2: [m1j("Snorlax", ["tackle", "splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] },
+    { choices: [["p1", "switch 2"]], queue: [] },
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "switch 2"]], queue: [] },
+  ]],
+  m1le_revival_no_fainted: [{
+    p1: [m1j("Mew", ["revivalblessing", "stompingtantrum"])],
+    p2: [m1j("Snorlax", ["splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  // Sucker Punch / Upper Hand / Thunderclap.
+  m1le_suckerpunch_vs_tackle: [{
+    p1: [m1j("Mew", ["suckerpunch", "splash"])],
+    p2: [m1j("Snorlax", ["tackle", "splash"])],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15, 0, 23, 15] }]],
+  m1le_suckerpunch_status_fail: [{
+    p1: [m1j("Mew", ["suckerpunch", "stompingtantrum"])],
+    p2: [m1j("Snorlax", ["swordsdance", "splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 2"], ["p2", "move 2"]], queue: [0, 23, 15] },
+  ]],
+  m1le_suckerpunch_already_moved: [{
+    p1: [m1j("Snorlax", ["suckerpunch", "splash"])],
+    p2: [m1j("Mew", ["quickattack", "splash"])],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] }]],
+  m1le_suckerpunch_vs_switch: [{
+    p1: [m1j("Mew", ["suckerpunch", "splash"])],
+    p2: [m1j("Snorlax", ["tackle", "splash"]), m1j("Pikachu", ["splash"])],
+  }, [{ choices: [["p1", "move 1"], ["p2", "switch 2"]], queue: [] }]],
+  m1le_suckerpunch_sleeping_foe: [{
+    p1: [m1j("Mew", ["spore", "suckerpunch", "splash"])],
+    p2: [m1j("Snorlax", ["tackle", "splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 1] },
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  m1le_upperhand_thunderclap: [{
+    p1: [m1j("Mew", ["upperhand", "splash"])],
+    p2: [m1j("Snorlax", ["quickattack", "tackle"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15, 99] },
+    { choices: [["p1", "move 1"], ["p2", "move 2"]], queue: [0, 23, 15] },
+  ]],
+  m1le_thunderclap_vs_tackle: [{
+    p1: [m1j("Mew", ["thunderclap", "splash"])],
+    p2: [m1j("Snorlax", ["tackle", "splash"])],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15, 0, 23, 15] }]],
+  // Focus Punch: priorityCharge al inicio del turno, -3 de prioridad, pierde foco con dano rival (sin gastar PP).
+  m1le_focuspunch_splash: [{
+    p1: [m1j("Mew", ["focuspunch", "splash"])],
+    p2: [m1j("Snorlax", ["splash"])],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] }]],
+  m1le_focuspunch_break: [{
+    p1: [m1j("Mew", ["focuspunch", "stompingtantrum"])],
+    p2: [m1j("Snorlax", ["tackle", "splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] },
+    { choices: [["p1", "move 2"], ["p2", "move 2"]], queue: [0, 23, 15] },
+  ]],
+  m1le_focuspunch_vs_suckerpunch: [{
+    p1: [m1j("Mew", ["focuspunch", "splash"])],
+    p2: [m1j("Snorlax", ["suckerpunch", "splash"])],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] }]],
+  m1le_focuspunch_vs_switch: [{
+    p1: [m1j("Mew", ["focuspunch", "splash"])],
+    p2: [m1j("Snorlax", ["splash"]), m1j("Pikachu", ["splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "switch 2"]], queue: [0, 23, 15] },
+    { choices: [["p2", "switch 2"]], queue: [] },
+  ]],
+  // Fake Out / First Impression (solo primera accion de movimiento desde que entra) y Mat Block.
+  m1le_fakeout_firstimpression: [{
+    p1: [m1j("Mew", ["fakeout", "firstimpression", "splash"]), m1j("Pikachu", ["fakeout", "splash"])],
+    p2: [m1j("Snorlax", ["tackle", "splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15, 99] },
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0, 23, 15] },
+    { choices: [["p1", "switch 2"], ["p2", "move 1"]], queue: [0, 23, 15] },
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15, 99] },
+  ]],
+  m1le_fakeout_fullpara: [{
+    p1: [m1j("Mew", ["splash", "fakeout"])],
+    p2: [m1j("Snorlax", ["thunderwave", "splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0] },
+    { choices: [["p1", "move 2"], ["p2", "move 2"]], queue: [0] },
+    { choices: [["p1", "move 2"], ["p2", "move 2"]], queue: [1] },
+  ]],
+  m1le_matblock: [{
+    p1: [m1j("Mew", ["matblock", "splash"])],
+    p2: [m1j("Snorlax", ["tackle", "swordsdance"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 1"], ["p2", "move 2"]], queue: [] },
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  m1le_matblock_status_pass: [{
+    p1: [m1j("Mew", ["matblock", "splash"])],
+    p2: [m1j("Snorlax", ["thunderwave", "tackle"])],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0] }]],
+  m1le_matblock_notfail_tantrum: [{
+    p1: [m1j("Mew", ["matblock", "splash"])],
+    p2: [m1j("Snorlax", ["tackle", "stompingtantrum"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 2"], ["p2", "move 2"]], queue: [0, 23, 15] },
+  ]],
+  m1le_matblock_slow_fail: [{
+    p1: [m1j("Snorlax", ["matblock", "splash"])],
+    p2: [m1j("Mew", ["tackle", "splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] },
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  // M1l-e con M1l-a (Sustituto): Shed Tail, Baton Pass con sub, U-turn/Dragon Tail contra sub y Focus Punch vs sub/Protect.
+  m1le_shedtail_no_bench: [{
+    p1: [m1j("Mew", ["shedtail", "stompingtantrum"])],
+    p2: [m1j("Snorlax", ["splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  m1le_shedtail_weak: [{
+    p1: [m1j("Mew", ["shedtail", "splash", "stompingtantrum"]), m1j("Pikachu", ["splash"])],
+    p2: [m1j("Snorlax", ["tackle", "splash"])],
+  }, [
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0, 23, 15] },
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0, 23, 15] },
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0, 23, 15] },
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0, 23, 15] },
+    { choices: [["p1", "move 1"], ["p2", "move 2"]], queue: [] },
+    { choices: [["p1", "move 3"], ["p2", "move 2"]], queue: [0, 23, 15] },
+  ]],
+  m1le_shedtail_has_sub: [{
+    p1: [m1j("Mew", ["substitute", "shedtail", "stompingtantrum"]), m1j("Pikachu", ["splash"])],
+    p2: [m1j("Snorlax", ["splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 3"], ["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  m1le_shedtail_sub_inherited: [{
+    p1: [m1j("Mew", ["shedtail", "splash"]), m1j("Pikachu", ["splash"])],
+    p2: [m1j("Pikachu", ["quickattack", "splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] },
+    { choices: [["p1", "switch 2"]], queue: [] },
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] },
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  m1le_batonpass_sub: [{
+    p1: [m1j("Mew", ["substitute", "swordsdance", "batonpass"]), m1j("Pikachu", ["splash"])],
+    p2: [m1j("Snorlax", ["splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 3"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "switch 2"]], queue: [] },
+  ]],
+  m1le_batonpass_sub_damaged: [{
+    p1: [m1j("Mew", ["substitute", "batonpass"]), m1j("Pikachu", ["splash"])],
+    p2: [m1j("Snorlax", ["tackle", "splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] },
+    { choices: [["p1", "move 2"], ["p2", "move 2"]], queue: [] },
+    { choices: [["p1", "switch 2"]], queue: [] },
+  ]],
+  m1le_uturn_vs_sub: [{
+    p1: [m1j("Mew", ["uturn", "splash"]), m1j("Pikachu", ["splash"])],
+    p2: [m1j("Snorlax", ["substitute", "splash"])],
+  }, [
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 1"], ["p2", "move 2"]], queue: [0, 23, 15] },
+    { choices: [["p1", "switch 2"]], queue: [] },
+  ]],
+  m1le_dragontail_vs_sub: [{
+    p1: [m1j("Mew", ["dragontail", "splash"])],
+    p2: [m1j("Snorlax", ["substitute", "splash"]), m1j("Pikachu", ["splash"])],
+  }, [
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 1"], ["p2", "move 2"]], queue: [0, 23, 15] },
+    { choices: [["p1", "move 1"], ["p2", "move 2"]], queue: [0, 23, 15] },
+  ]],
+  m1le_focuspunch_vs_sub: [{
+    p1: [m1j("Mew", ["substitute", "focuspunch", "splash"])],
+    p2: [m1j("Snorlax", ["tackle", "splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] },
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0, 23, 15, 0, 23, 15] },
+  ]],
+  m1le_focuspunch_vs_protect: [{
+    p1: [m1j("Mew", ["focuspunch", "splash"])],
+    p2: [m1j("Snorlax", ["protect", "splash"])],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] }]],
+  // ---------------- M1l-e + M1l-b: trapping vs pivotes/phazing, Baton Pass con volatiles M1l-b, legalidad -----------------
+  // Trapping (partiallytrapped) NO impide U-turn/Volt Switch/Flip Turn/Parting Shot/Teleport/Chilly Reception/Baton Pass/
+  // Shed Tail en Showdown 0.11.11: el pivote se ejecuta y el |switch| posterior (requestState switch) no comprueba trapped.
+  m1le_trap_uturn: [{
+    p1: [m1j("Mew", ["splash", "uturn", "swordsdance"]), m1j("Pikachu", ["splash"])],
+    p2: [m1j("Snorlax", ["bind", "splash"])],
+  }, [
+    { choices: [["p1", "move 3"], ["p2", "move 1"]], queue: [0, 23, 15, 0] },
+    { choices: [["p1", "move 2"], ["p2", "move 2"]], queue: [0, 23, 15] },
+    { choices: [["p1", "switch 2"]], queue: [] },
+  ]],
+  m1le_trap_voltswitch: [{
+    p1: [m1j("Mew", ["splash", "voltswitch", "swordsdance"]), m1j("Pikachu", ["splash"])],
+    p2: [m1j("Snorlax", ["bind", "splash"])],
+  }, [
+    { choices: [["p1", "move 3"], ["p2", "move 1"]], queue: [0, 23, 15, 0] },
+    { choices: [["p1", "move 2"], ["p2", "move 2"]], queue: [0, 23, 15] },
+    { choices: [["p1", "switch 2"]], queue: [] },
+  ]],
+  m1le_trap_flipturn: [{
+    p1: [m1j("Mew", ["splash", "flipturn", "swordsdance"]), m1j("Pikachu", ["splash"])],
+    p2: [m1j("Snorlax", ["bind", "splash"])],
+  }, [
+    { choices: [["p1", "move 3"], ["p2", "move 1"]], queue: [0, 23, 15, 0] },
+    { choices: [["p1", "move 2"], ["p2", "move 2"]], queue: [0, 23, 15] },
+    { choices: [["p1", "switch 2"]], queue: [] },
+  ]],
+  m1le_trap_partingshot: [{
+    p1: [m1j("Mew", ["splash", "partingshot", "swordsdance"]), m1j("Pikachu", ["splash"])],
+    p2: [m1j("Snorlax", ["bind", "splash"])],
+  }, [
+    { choices: [["p1", "move 3"], ["p2", "move 1"]], queue: [0, 23, 15, 0] },
+    { choices: [["p1", "move 2"], ["p2", "move 2"]], queue: [0] },
+    { choices: [["p1", "switch 2"]], queue: [] },
+  ]],
+  m1le_trap_teleport: [{
+    p1: [m1j("Mew", ["splash", "teleport", "swordsdance"]), m1j("Pikachu", ["splash"])],
+    p2: [m1j("Snorlax", ["bind", "splash"])],
+  }, [
+    { choices: [["p1", "move 3"], ["p2", "move 1"]], queue: [0, 23, 15, 0] },
+    { choices: [["p1", "move 2"], ["p2", "move 2"]], queue: [] },
+    { choices: [["p1", "switch 2"]], queue: [] },
+  ]],
+  m1le_trap_chilly: [{
+    p1: [m1j("Mew", ["splash", "chillyreception", "swordsdance"]), m1j("Pikachu", ["splash"])],
+    p2: [m1j("Snorlax", ["bind", "splash"])],
+  }, [
+    { choices: [["p1", "move 3"], ["p2", "move 1"]], queue: [0, 23, 15, 0] },
+    { choices: [["p1", "move 2"], ["p2", "move 2"]], queue: [] },
+    { choices: [["p1", "switch 2"]], queue: [] },
+  ]],
+  // Baton Pass estando atrapado: pivotea y el entrante hereda partiallytrapped (duracion restante y fuente) ademas de boosts.
+  m1le_trap_batonpass: [{
+    p1: [m1j("Mew", ["splash", "batonpass", "swordsdance"]), m1j("Pikachu", ["splash"])],
+    p2: [m1j("Snorlax", ["bind", "splash"])],
+  }, [
+    { choices: [["p1", "move 3"], ["p2", "move 1"]], queue: [0, 23, 15, 0] },
+    { choices: [["p1", "move 2"], ["p2", "move 2"]], queue: [] },
+    { choices: [["p1", "switch 2"]], queue: [] },
+    { choices: [["p1", "move 1"], ["p2", "move 2"]], queue: [] },
+  ]],
+  // Shed Tail estando atrapado: quita partiallytrapped en silencio, crea sustituto 43 y paga 88 (144 -> 56).
+  m1le_trap_shedtail: [{
+    p1: [m1j("Mew", ["splash", "shedtail", "swordsdance"]), m1j("Pikachu", ["splash"])],
+    p2: [m1j("Snorlax", ["bind", "splash"])],
+  }, [
+    { choices: [["p1", "move 3"], ["p2", "move 1"]], queue: [0, 23, 15, 0] },
+    { choices: [["p1", "move 2"], ["p2", "move 2"]], queue: [] },
+    { choices: [["p1", "switch 2"]], queue: [] },
+  ]],
+  // Phazing contra objetivo atrapado: Roar (y Dragon Tail) arrastran igual (dragIn ignora trapped) y limpian volatiles.
+  m1le_phaze_trapped_roar: [{
+    p1: [m1j("Mew", ["bind", "roar", "splash"])],
+    p2: [m1j("Snorlax", ["splash"]), m1j("Pikachu", ["splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15, 0] },
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0] },
+    { choices: [["p1", "move 3"], ["p2", "move 1"]], queue: [] },
+  ]],
+  m1le_phaze_trapped_dragontail: [{
+    p1: [m1j("Snorlax", ["bind", "dragontail", "splash"])],
+    p2: [m1j("Mew", ["splash"]), m1j("Pikachu", ["splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15, 0] },
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0, 23, 15, 0] },
+    { choices: [["p1", "move 3"], ["p2", "move 1"]], queue: [] },
+  ]],
+  // Roar sobre Snorlax con Leech Seed + Curse + Taunt: arrastra a Pikachu (110 intacto, sin residuales heredados).
+  m1le_phaze_leechseed_curse_taunt_roar: [{
+    p1: [m1j("Gengar", ["leechseed", "curse", "taunt", "roar"])],
+    p2: [m1j("Snorlax", ["splash", "tackle"]), m1j("Pikachu", ["splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0] },
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 3"], ["p2", "move 1"]], queue: [0] },
+    { choices: [["p1", "move 4"], ["p2", "move 2"]], queue: [0] },
+  ]],
+  // Baton Pass copia Leech Seed (Pikachu 110 -> 97 -> 84) y boosts (+2 Atk).
+  m1le_batonpass_leechseed: [{
+    p1: [m1j("Mew", ["splash", "swordsdance", "batonpass"]), m1j("Pikachu", ["splash"])],
+    p2: [m1j("Snorlax", ["leechseed", "splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0] },
+    { choices: [["p1", "move 2"], ["p2", "move 2"]], queue: [] },
+    { choices: [["p1", "move 3"], ["p2", "move 2"]], queue: [] },
+    { choices: [["p1", "switch 2"]], queue: [] },
+    { choices: [["p1", "move 1"], ["p2", "move 2"]], queue: [] },
+  ]],
+  // Baton Pass copia Curse Fantasma (Pikachu 110 -> 83 -> 56) y boosts.
+  m1le_batonpass_curse: [{
+    p1: [m1j("Mew", ["splash", "swordsdance", "batonpass"]), m1j("Pikachu", ["splash"])],
+    p2: [m1j("Gengar", ["curse", "splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 2"], ["p2", "move 2"]], queue: [] },
+    { choices: [["p1", "move 3"], ["p2", "move 2"]], queue: [] },
+    { choices: [["p1", "switch 2"]], queue: [] },
+    { choices: [["p1", "move 1"], ["p2", "move 2"]], queue: [] },
+  ]],
+  // Baton Pass copia Perish Song con su contador: Pikachu y Snorlax caen en el residual 24 de T5 (gana p1).
+  m1le_batonpass_perish: [{
+    p1: [m1j("Mew", ["splash", "batonpass"]), m1j("Pikachu", ["splash"])],
+    p2: [m1j("Snorlax", ["perishsong", "splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 2"], ["p2", "move 2"]], queue: [] },
+    { choices: [["p1", "switch 2"]], queue: [] },
+    { choices: [["p1", "move 1"], ["p2", "move 2"]], queue: [] },
+    { choices: [["p1", "move 1"], ["p2", "move 2"]], queue: [] },
+  ]],
+  // Z-Baton Pass (Mew Normalium Z) atraviesa Taunt y copia Taunt al entrar Pikachu (Showdown: T1 Taunt, Z-Baton Pass).
+  m1le_batonpass_z_taunt: [{
+    p1: [m1h("Mew", "Normalium Z", ["batonpass", "splash"]), m1j("Pikachu", ["splash"])],
+    p2: [m1h("Mew", "Choice Scarf", ["taunt", "splash"])],
+  }, [
+    { choices: [["p1", "move 1 zmove"], ["p2", "move 1"]], queue: [0] },
+    { choices: [["p1", "switch 2"]], queue: [] },
+  ], "gen9nationaldexag"],
+  // Baton Pass copia micleberry: Mew come Micle Berry (PS 10), Baton Pass a Pikachu; Thunderbolt con tirada 83 acierta
+  // (70 -> 84 con Micle) y hace 28 (Snorlax 235 -> 207).
+  m1le_batonpass_micle: [{
+    p1: [m1h("Mew", "Micle Berry", ["splash", "batonpass"]), m1j("Pikachu", ["thunderbolt", "splash"])],
+    p2: [m1j("Snorlax", ["splash"])],
+  }, [
+    { hp: { p1: 10 }, choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "switch 2"]], queue: [] },
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [83, 23, 15, 99] },
+  ]],
+  // Focus Punch + M1l-b: Disable aborta en BeforeMove tras el priorityCharge, sin gastar PP; Stomping Tantrum siguiente
+  // dobla BP (150) y debilita a Snorlax (75 -> 0).
+  m1le_fp_disable_stomping: [{
+    p1: [m1j("Mew", ["focuspunch", "splash", "stompingtantrum"])],
+    p2: [m1j("Snorlax", ["disable", "splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 2"]], queue: [0, 23, 15] },
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0] },
+    { choices: [["p1", "move 3"], ["p2", "move 2"]], queue: [0, 23, 15] },
+  ]],
+  // Focus Punch + Imprison aplicado en el mismo turno (Mew rival con EV Vel): BeforeMove aborta sin gastar PP;
+  // T3 Thunderbolt (no encarcelado) hace 34 (175 -> 141).
+  m1le_fp_imprison: [{
+    p1: [m1j("Mew", ["focuspunch", "thunderbolt", "splash"])],
+    p2: [m1j("Mew", ["imprison", "focuspunch", "splash"], { evs: { spe: 252 } })],
+  }, [
+    { choices: [["p1", "move 3"], ["p2", "move 3"]], queue: [] },
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 2"], ["p2", "move 3"]], queue: [0, 23, 15, 99] },
+  ]],
+  // Focus Punch + Torment en el mismo turno: Torment no tiene BeforeMove, Focus Punch golpea (235 -> 75).
+  m1le_fp_torment_midturn: [{
+    p1: [m1j("Mew", ["focuspunch", "splash"])],
+    p2: [m1j("Snorlax", ["torment", "splash"])],
+  }, [
+    { choices: [["p1", "move 2"], ["p2", "move 2"]], queue: [] },
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 0, 23, 15] },
+    { choices: [["p1", "move 2"], ["p2", "move 2"]], queue: [] },
+  ]],
+  // Encore sobre un Focus Punch elegido en el mismo turno: priorityCharge emite -singleturn igualmente (107), Encore
+  // fuerza Splash (OverrideAction) y Focus Punch no gasta PP.
+  m1le_fp_encore_override: [{
+    p1: [m1j("Mew", ["focuspunch", "splash"])],
+    p2: [m1j("Snorlax", ["encore", "splash"])],
+  }, [
+    { choices: [["p1", "move 2"], ["p2", "move 2"]], queue: [] },
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0] },
+    { choices: [["p1", "move 2"], ["p2", "move 2"]], queue: [] },
+  ]],
+  // Encore fuerza Focus Punch cuando se habia elegido Splash: sin priorityCharge no hay -singleturn ni volatil, pero
+  // Focus Punch se ejecuta igual (Mew 175 -> 144 -> 108).
+  m1le_fp_encore_forced: [{
+    p1: [m1j("Snorlax", ["focuspunch", "splash"])],
+    p2: [m1j("Mew", ["encore", "splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 2"]], queue: [0, 23, 15] },
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0, 23, 15, 0] },
+  ]],
+  // Un movimiento de estado (Leech Seed) no rompe el foco de Focus Punch; el drenaje posterior deja Mew 154, Snorlax 96.
+  m1le_fp_leechseed_no_break: [{
+    p1: [m1j("Mew", ["focuspunch", "splash"])],
+    p2: [m1j("Snorlax", ["leechseed", "splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 0, 23, 15] },
+    { choices: [["p1", "move 2"], ["p2", "move 2"]], queue: [] },
+  ]],
+  // Encore fuerza Fake Out en el turno 2: activeMoveActions = 2 > 1 -> onTry falla firstturn (gasta PP de Fake Out).
+  m1le_fakeout_encore: [{
+    p1: [m1j("Munchlax", ["fakeout", "splash"])],
+    p2: [m1j("Mew", ["encore", "splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 2"]], queue: [0, 23, 15, 0] },
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0] },
+  ]],
+  // Mat Block vs Z/Max (M1k): Breakneck Blitz / Max Strike pasan (checkMoveBypassesProtect) con bypassProtect:
+  // -zbroken y dano x0.25 (Mew 175 -> 160 / 161; Max Strike ademas baja Vel -1).
+  m1le_matblock_z: [{
+    p1: [m1j("Mew", ["matblock", "splash"])],
+    p2: [m1h("Snorlax", "Normalium Z", ["tackle", "splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1 zmove"]], queue: [23, 15] },
+  ], "gen9nationaldexag"],
+  m1le_matblock_max: [{
+    p1: [m1j("Mew", ["matblock", "splash"])],
+    p2: [m1j("Snorlax", ["tackle", "splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1 dynamax"]], queue: [23, 15] },
+  ], "gen8customgame"],
+  // Sucker Punch vs objetivo encorado a estado: falla (-fail, sin tiradas); encorado a Tackle: acierta (Snorlax 197)
+  // y Tackle encorado golpea despues (Mew 100). Upper Hand vs Quick Attack (+1): acierta (Snorlax 165) y flincha.
+  m1le_sucker_vs_encore_status: [{
+    p1: [m1j("Mew", ["suckerpunch", "encore", "splash"])],
+    p2: [m1j("Snorlax", ["splash", "tackle"])],
+  }, [
+    { choices: [["p1", "move 3"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0] },
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+  ]],
+  m1le_sucker_vs_encore_damaging: [{
+    p1: [m1j("Mew", ["suckerpunch", "encore", "splash"])],
+    p2: [m1j("Snorlax", ["tackle", "splash"])],
+  }, [
+    { choices: [["p1", "move 3"], ["p2", "move 1"]], queue: [0, 23, 15] },
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0, 0, 23, 15] },
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15, 0, 23, 15] },
+  ]],
+  m1le_upperhand_vs_priority: [{
+    p1: [m1j("Mew", ["upperhand", "splash"])],
+    p2: [m1j("Snorlax", ["quickattack", "splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15, 0] },
   ]],
 
   // ================= M1l-d x M1l-b: Destiny Bond, BeforeMove/selfdestruct, Taunt/Encore/Disable =================
@@ -5653,6 +6340,133 @@ const SCENARIOS = {
     ]],
   m1ld_fling_taunt: [{ p1: [m1h("Snorlax", "Leftovers", ["fling"])], p2: [m1j("Mew", ["taunt", "splash"])] },
     [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 0, 23, 15] }]],
+  // ---------------- M1l-e x M1l-d: Sucker/Upper/Focus Punch/Mat Block/pivotes contra BP0/OHKO/Explosion/Stockpile ------
+  // Sucker Punch acierta contra Explosion (dañino, prioridad 0) antes de que explote: Snorlax 235 -> 197 y luego
+  // Explosion deja Mew a 22; Snorlax cae por selfdestruct y gana p1.
+  m1le_sucker_vs_explosion: [{
+    p1: [m1j("Mew", ["suckerpunch", "splash"])],
+    p2: [m1j("Snorlax", ["explosion", "splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15, 0, 23, 15] },
+  ]],
+  // Sucker Punch contra OHKO (Fissure, dañino): acierta (Snorlax 197) y Fissure falla por precision (99).
+  m1le_sucker_vs_ohko: [{
+    p1: [m1j("Mew", ["suckerpunch", "splash"])],
+    p2: [m1j("Snorlax", ["fissure", "splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15, 99] },
+  ]],
+  // Upper Hand contra Explosion (prioridad 0): falla noeffect; Explosion deja Mew a 22 y Snorlax cae.
+  m1le_upperhand_vs_explosion: [{
+    p1: [m1j("Mew", ["upperhand", "splash"])],
+    p2: [m1j("Snorlax", ["explosion", "splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  // Sucker Punch contra Final Gambit (dañino): acierta (197); Final Gambit hace 197 a Mew (Banda Focus -> 1) y Snorlax cae.
+  m1le_sucker_vs_finalgambit: [{
+    p1: [m1h("Mew", "Focus Sash", ["suckerpunch", "splash"])],
+    p2: [m1j("Snorlax", ["finalgambit", "splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15, 0] },
+  ]],
+  // Focus Punch vs Explosion (con banca): Explosion golpea (Mew 22), Snorlax cae y Mew pierde el foco (cant Focus
+  // Punch, sin PP); no es [notarget] porque beforeMoveCallback va antes.
+  m1le_fp_vs_explosion: [{
+    p1: [m1h("Mew", "Focus Sash", ["focuspunch", "splash"])],
+    p2: [m1j("Snorlax", ["explosion", "splash"]), m1j("Blastoise", ["splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  // Focus Punch vs Explosion de Fantasma (Gengar inmune): no pierde foco; sin objetivo vivo el Focus Punch falla
+  // [notarget] (fallido).
+  m1le_fp_vs_explosion_ghost: [{
+    p1: [m1j("Gengar", ["focuspunch", "splash"])],
+    p2: [m1j("Snorlax", ["explosion", "splash"]), m1j("Blastoise", ["splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+  ]],
+  // Focus Punch vs Super Fang (daño fijo): Super Fang (acc 0) deja Mew 88 y rompe el foco (cant Focus Punch).
+  m1le_fp_vs_superfang: [{
+    p1: [m1j("Mew", ["focuspunch", "splash"])],
+    p2: [m1j("Snorlax", ["superfang", "splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0] },
+  ]],
+  // Mat Block vs Explosion: bloquea el daño (activate Mat Block), pero selfdestruct "always" debilita a Snorlax
+  // igualmente (Mew 175; gana p1).
+  m1le_matblock_vs_explosion: [{
+    p1: [m1j("Mew", ["matblock", "splash"])],
+    p2: [m1j("Snorlax", ["explosion", "splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+  ]],
+  // Mat Block vs OHKO (Fissure): bloqueado antes de precision (sin RNG; Mew 175, Snorlax 235).
+  m1le_matblock_vs_ohko: [{
+    p1: [m1j("Mew", ["matblock", "splash"])],
+    p2: [m1j("Snorlax", ["fissure", "splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+  ]],
+  // Mat Block vs Final Gambit (selfdestruct "ifHit"): al bloquearse no es "hit", Snorlax NO cae (235).
+  m1le_matblock_vs_finalgambit: [{
+    p1: [m1j("Mew", ["matblock", "splash"])],
+    p2: [m1j("Snorlax", ["finalgambit", "splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+  ]],
+  // Focus Punch vs Mat Block: bloqueado (NOT_FAIL), sin perder foco y gastando PP.
+  m1le_fp_vs_matblock: [{
+    p1: [m1j("Mew", ["focuspunch", "splash"])],
+    p2: [m1j("Snorlax", ["matblock", "splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+  ]],
+  // Baton Pass + Stockpile: Stockpile es noCopy en Showdown; Pikachu hereda los boosts +1 Def/+1 SpD pero no
+  // stockpile, asi que Spit Up falla noeffect.
+  m1le_batonpass_stockpile: [{
+    p1: [m1j("Mew", ["stockpile", "batonpass"]), m1j("Pikachu", ["spitup", "splash"])],
+    p2: [m1j("Snorlax", ["splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "switch 2"]], queue: [] },
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+  ]],
+  // Objeto Metronome vs bloqueo por Mat Block (NOT_FAIL): T1 Tackle 25 (Mew 150), T2 Tackle 30 (boost 4915, Mew
+  // 145), T3 Mat Block bloquea (lastTurnMoveSucceeded=false -> contador a 0), T4 Tackle 25 otra vez (Mew 120).
+  m1le_metronome_item_vs_matblock: [{
+    p1: [m1h("Snorlax", "Metronome", ["tackle", "splash"])],
+    p2: [m1j("Mew", ["splash"]), m1j("Mew", ["matblock", "splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] },
+    { choices: [["p1", "move 1"], ["p2", "switch 2"]], queue: [0, 23, 15] },
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 1"], ["p2", "move 2"]], queue: [0, 23, 15] },
+  ]],
+  // Sucker Punch contra Counter (prioridad -5, dañino con flags.protect): acierta (Snorlax 197); Counter devuelve
+  // 2x38=76 (Mew 99).
+  m1le_sucker_vs_counter: [{
+    p1: [m1j("Mew", ["suckerpunch", "splash"])],
+    p2: [m1j("Snorlax", ["counter", "splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15, 0] },
+  ]],
+  // Upper Hand contra Aqua Jet (+1): acierta (Snorlax 165) y flincha (secundario 100%).
+  m1le_upperhand_vs_aquajet: [{
+    p1: [m1j("Mew", ["upperhand", "splash"])],
+    p2: [m1j("Snorlax", ["aquajet", "splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15, 0] },
+  ]],
+  // Movimiento con ModifyMove (Magnitude) contra objetivo muerto por Explosion: consume Random(100) del onModifyMove
+  // (activate Magnitude 4), gasta PP y falla [notarget] (Snorlax 102 con Banda Focus; Snorlax no cae).
+  m1le_magnitude_vs_fainted_target: [{
+    p1: [m1h("Snorlax", "Focus Sash", ["magnitude", "splash"])],
+    p2: [m1j("Mew", ["explosion", "splash"]), m1j("Blastoise", ["splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15, 0] },
+  ]],
 };
 
 if (require.main === module) {
