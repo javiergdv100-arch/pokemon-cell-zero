@@ -65,7 +65,7 @@ en el otro monitor, usar el script o moverla cuando ya esté colocada.
 daño y combates individuales con equipos y cambios; RNG inyectable y eventos).
 
 ```powershell
-# Compilar y pasar los tests (109 tests, 6.054 comprobaciones; usa MSVC via vcvars64)
+# Compilar y pasar los tests (117 tests, 6.338 comprobaciones; usa MSVC via vcvars64)
 .\game\tools\core_tests\build.ps1
 
 # Sonda de paridad con Showdown real (RNG guionizado): saca los números dorados
@@ -158,9 +158,9 @@ node game\tools\parity\random_battles.cjs --profile p0 --case 20261228 --cases 1
     Los movimientos de estado sin efectos modelados (Splash, Celebrate, Protect, Sustituto…) se tratan
     como éxito sin efecto y no cuentan como movimiento fallido para Stomping Tantrum/Temper Flare; si
     un movimiento de estado con estado primario falla al aplicarlo (Toxic Thread sobre un objetivo ya
-    envenenado, tras bajar Velocidad), cuenta como fallido aunque las etapas se apliquen. Los 22
-    movimientos dañinos con `basePower: 0` aún sin soporte (Beat Up, Spit Up, OHKO, Counter/Mirror Coat,
-    Endeavor, Super Fang…) fallan con `Failed "nobp"` tras la precisión y sin crítico ni tirada de daño;
+    envenenado, tras bajar Velocidad), cuenta como fallido aunque las etapas se apliquen. Los movimientos dañinos
+    con `basePower: 0` sin callback soportado (Bide y Guardian of Alola, L3) fallan con `Failed "nobp"` tras la
+    precisión y sin crítico ni tirada de daño; el resto está implementado en M1l-d (más abajo);
   - **evento `StatusCured`** al despertar, descongelarse (natural, `defrost`, Fuego/`thawsTarget`) o
     curarse con Smelling Salts/Wake-Up Slap;
   - **habilidades (M1g, primer lote de 34):** `BattlePokemon.abilityId` (id en minúsculas; vacío = sin
@@ -256,7 +256,7 @@ node game\tools\parity\random_battles.cjs --profile p0 --case 20261228 --cases 1
     Niebla impide estados primarios y confusión a grounded (sin tiradas de duración) y baja Dragón ×0,5
     contra objetivos grounded. Movimientos: Rising Voltage ×2 BP si el objetivo está grounded y hay terreno
     eléctrico; Expanding Force ×1,5 con usuario grounded en psíquico; Misty Explosion ×1,5 en niebla (el
-    `selfdestruct: always` que debilita al usuario no se modela); Grassy Glide +1 de prioridad en herboso con
+    `selfdestruct: always` que debilita al usuario se modela desde M1l-d); Grassy Glide +1 de prioridad en herboso con
     usuario grounded; Terrain Pulse ×2 BP y cambia de tipo (Eléctrico/Planta/Psíquico/Hada) si el usuario
     está grounded; Steel Roller falla sin terreno (antes de precisión, sin tiradas; Stomping Tantrum siguiente
     dobla), con terreno 130 BP y limpia el terreno tras golpear (también si debilita; no si es inmune);
@@ -592,9 +592,21 @@ node game\tools\parity\random_battles.cjs --profile p0 --case 20261228 --cases 1
     **Total objetos implementados M1h2–M1h5: 171** (los 171 implementables de la matriz; 581 en `items.json`).
     `items.json` exporta además `isBerry` (77), `isGem` (18), `boosts` (13) e `itemUser`; `MoveData` lee `flags.powder`
     (8 movimientos), `flags.sound` (33) y `flags.punch` (24); `SecondaryData.hasSelf` para Covert Cloak. 235 escenarios
-    nuevos `m1h2_*`–`m1h5_*` (551 en la sonda); los 551 se ejecutan sin errores y todos los `m1h*` con `queueLeft` vacío.- **Aún fuera (M1k+):** resto de movimientos con autoconmutación (U-turn, Volt Switch, Flip Turn, Baton Pass,
-  Parting Shot, Shed Tail, Teleport, Revival Blessing) y `selfdestruct: "always"` de Misty Explosion/Explosion/
-  Self-Destruct (el usuario no cae), resto de `sideCondition` (Tailwind, Safeguard, Mist, Quick/Wide Guard…),
+    nuevos `m1h2_*`–`m1h5_*` (551 en la sonda); los 551 se ejecutan sin errores y todos los `m1h*` con `queueLeft` vacío.
+  - **movimientos dañinos con `basePower: 0` y `selfdestruct` (M1l-d):** `MoveData.ohko` (`fissure`/`guillotine`/`horndrill` `true`, `sheercold` `ice`) y `MoveData.selfdestruct` (`explosion`/`selfdestruct`/`mistyexplosion` `always`, `finalgambit` y otros de estado `ifHit`); `ItemData` gana `hasFling`/`flingBasePower`/`flingStatus`/`flingVolatileStatus` (488 objetos con `fling` en `items.json`) y `hasNaturalGift`/`naturalGiftBasePower`/`naturalGiftType` (77 bayas). Nuevos eventos `Activate` (Magnitude: `value` = 4..10), `Volatile` (`stockpile`, `value` = capas; 0 = fin) e `Item` (`text` = objeto consumido por `fling`).
+    - **OHKO (Fissure, Guillotine, Horn Drill, Sheer Cold):** precisión 30 (20 Sheer Cold si el usuario no es Hielo) + `nivel_usuario − nivel_objetivo` si el usuario tiene nivel ≥ y (OHKO normal o el objetivo no es Hielo); si no, `Failed "ohkoimmune"` sin tirada; ignora etapas de precisión/evasión, `ModifyAccuracy`, Micle y Blunder Policy; daño = PS máximos del objetivo pasado por Focus Sash (deja 1 PS y se consume) / Focus Band (Random(10)), sin crítico, tirada, STAB ni tipos; inmunidad de tipo antes de precisión (Fissure vs Volador sin tirada).
+    - **Counter / Mirror Coat:** al elegir el movimiento se arma su volátil al inicio del turno (`beforeTurn`, antes de cambios/movimientos; dura 1 turno aunque el usuario luego no actúe). `RecordFoeDamage` guarda por golpe el último daño real de un movimiento rival del turno (incluye daño fijo; multigolpe sobrescribe con el último golpe): Counter ×2 al físico, Mirror Coat ×2 al especial. `onTry` falla con `Failed "noeffect"` si no hay volátil/golpe; precisión 100 normal (Random(100)) y daño fijo = 2× último golpe; inmunidad de tipo (Counter Lucha vs Fantasma) antes de precisión sin tirada.
+    - **Metal Burst / Comeuppance:** `onTry` exige haber recibido daño de un movimiento rival este turno (`lastDamagedByThisTurn`, se reinicia en `FinishTurn`); daño = trunc(último daño × 1.5) mín 1 (22→33, 50→75), precisión 100 y sin crítico/tirada; en individuales el objetivo es el rival activo.
+    - **Endeavor / Super Fang / Ruination / Nature's Madness / Psywave / Final Gambit:** callbacks de daño fijo sin crítico/tirada/STAB/tipos (pero con inmunidad de tipo, precisión y Focus Sash / Focus Band; alimentan Counter/Metal Burst). Endeavor es inmune (`Failed "immune"`) si PS usuario ≥ PS objetivo antes de precisión; Super Fang/Ruination/Nature's Madness `max(1, floor(PS objetivo/2))`; Psywave `random(50,151) × nivel / 100` truncado (después de la precisión); Final Gambit daña el PS actual del usuario y lo debilita dentro del cálculo (no cae si falla precisión, es inmune o bloqueado; `-damage` y luego `Faint` del usuario; si ambos equipos caen, v0 deja `winner = -1`).
+    - **Explosion / Self-Destruct / Misty Explosion:** `selfdestruct: "always"`: tras `MoveUsed` el usuario cae (PS 0, `Faint`) antes de `onTry`, inmunidad de tipo, precisión y Protect; el movimiento sigue resolviéndose (daño Gen 9 sin mitad de Def; si es inmune por tipo o falla precisión el usuario cae igual y el rival no recibe daño; sin tirada si es inmune). `CheckWinner` se evalúa tras la acción en `Step` para los caminos de fallo.
+    - **Beat Up:** golpes = usuario (siempre, aunque tenga estado) + aliados no debilitados y sin estado, en el orden de `side.pokemon` de Showdown (`partyOrder`: activo en [0], swaps al cambiar; probado con Rayquaza/Mew/Pikachu); BP de cada golpe = `5 + floor(base Atk/10)` de la especie de ese aliado (15/16/10 para Mew/Snorlax/Pikachu); stats/etapas del usuario; sin tirada de conteo, crítico y tirada por golpe.
+    - **Magnitude / Present:** Magnitude mantiene su `Random(100)` antes de precisión y ahora emite `Activate` con el número (10 BP → 4 … 150 BP → 10). Present tira `Random(10)` antes de `MoveUsed`/precisión: <2 cura `round(maxPS/4)` al objetivo (sin BP; `healNum=1/4`, 235→59; a PS lleno `Failed "heal"` y movimiento fallido), <6 40 BP, <9 80 BP, si no 120 BP; la precisión 90 se tira también en la rama de curación; contra Fantasma (inmune a Normal) se consume `Random(10)` y luego es inmune sin tirada.
+    - **Fling / Natural Gift:** `Fling` falla en `onPrepareHit` sin objeto o sin `fling` (`Failed "noitem"`, sin tirada); fija BP del objeto; si es baya, al golpear se aplica su `Eat` al objetivo (Sitrus cura floor(maxPS/4), Lum cura estado/confusión, Oran cura 10); White Herb limpia etapas negativas del objetivo en silencio; `fling.status` (Flame Orb `brn`, Toxic Orb `tox`, Light Ball `par`) se añade como secundario con `Random(100)`; el objeto se consume en el siguiente `RunUpdate` (evento `Item`, también si Fling falla precisión/inmunidad). `Natural Gift` cambia tipo y BP según `naturalGift` del objeto y lo consume en `onPrepareHit` (también si luego es inmune por tipo; con objeto sin naturalGift falla sin consumir). Mew+Restos Fling 6 (235→229); Mew+Baya Zidra Natural Gift Psíquico 80 con STAB 64 (235→171); Baya Ziuela Volador 80 sin STAB 43 (235→192).
+    - **Stockpile / Spit Up / Swallow:** Stockpile acumula 1–3 capas (`+1 Def/SpD` por capa, con deuda por stat de solo lo que subió, incluso con tope +6), 4.ª capa falla sin RNG; Spit Up exige Stockpile, BP 100/200/300 (100×capas; 35/70/104 de daño a Snorlax), y un `SpitUpCleanup` destruye Stockpile al salir de `ResolveAction` aunque falle precisión o sea inmune (deshace boosts y emite `Volatile` 0); Swallow exige Stockpile, cura `ModifyDamage(maxPS, 1024/2048/4096)` = 44/87/175 en Mew (100→144, 75→162, 10→175), a PS lleno emite `Failed "heal"` pero consume Stockpile y cuenta como éxito (Stomping Tantrum siguiente no dobla: 40).
+    - **Pendiente en M1l-d (documentado):** Bide y Guardian of Alola (L3) siguen fallando con `nobp`; `Fling` con `fling.effect` distinto de White Herb (Mental Herb) y `Eat` de bayas distintas de Sitrus/Lum/Oran no aplican el efecto (el objeto sí se consume); `Natural Gift` no modela `lastItem`/AfterUseItem; no hay evento `-ohko` propio; Sturdy y Protect/Sustituto son de otras ramas (M1l-a).
+- **Aún fuera (M1k+):** resto de movimientos con autoconmutación (U-turn, Volt Switch, Flip Turn, Baton Pass,
+  Parting Shot, Shed Tail, Teleport, Revival Blessing), `selfdestruct: "ifHit"` de Healing Wish/Lunar Dance/Memento,
+  resto de `sideCondition` (Tailwind, Safeguard, Mist, Quick/Wide Guard…),
   objetos bloqueados hasta M1k+ (Ability Shield, Booster Energy, Eject Button/Pack, Red Card, Binding Band,
   Grip Claw, Mental Herb, Power Herb, Room Service, Shed Shell) y los 376 fuera de combate (Mega, Z, TR, Poké
   Balls, evolución, fósiles, recuerdos, drives, bayas Past/EVs...); interacciones de objetos no modeladas
@@ -605,11 +617,10 @@ node game\tools\parity\random_battles.cjs --profile p0 --case 20261228 --cases 1
   Mold Breaker, Cloud Nine/Air Lock, Overcoat, Protosynthesis/Quark Drive, Surge Surfer, Sand Spit…),
   Mega/Tera/Z/Dinamax, STAB Tera, **dobles y triples**, y el envoltorio
   Unreal (módulo `CellZeroCore` + tests de automatización). En v0 aún no se calculan: callbacks
-  multi-turno o de campo (Fury Cutter, Rollout,
-  Ice Ball, Echoed Voice, Spit Up, Pursuit, Beat Up; Round usa 60 BP fijo en individuales porque solo
-  dobla si otro Round lo llama en el mismo turno; Weather Ball usa 50 BP fijo, Terablast 80 fijo); los 21
-  movimientos dañinos con `basePower: 0` sin soporte (Beat Up, Spit Up, OHKO, Counter/Mirror Coat, Endeavor,
-  Super Fang…; Magnitude ya se calcula); efectos `onHit`/`onTry` no implementados (salvo curar/despertar de
+  multi-turno o de campo (Fury Cutter, Rollout, Ice Ball, Echoed Voice, Pursuit, Bide; Round usa 60 BP fijo en
+  individuales porque solo dobla si otro Round lo llama en el mismo turno; Weather Ball usa 50 BP fijo,
+  Terablast 80 fijo); los movimientos dañinos con `basePower: 0` Bide y Guardian of Alola (L3: bloqueo
+  multi-turno y Z-move) siguen fallando con `nobp`; efectos `onHit`/`onTry` no implementados (salvo curar/despertar de
   Smelling Salts/Wake-Up Slap, Steel Roller/Aurora Veil y la rotura de pantallas; p. ej. Clangorous Soul no
   pierde PS, Dream Eater no exige rival dormido), efectos de secundarios con `volatileStatus` distinto de
   confusión/flinch (Protección, Sustituto, Trampa…), `secondaries[]` con `onHit` propio, otros
@@ -642,11 +653,13 @@ node game/tools/build_data/check_data.mjs
 - 19 tipos (tabla de daño ya convertida a multiplicadores), **1.416 especies** (sin CAP/Custom;
   `nfe: true` en las 489 que pueden evolucionar, para Mineral Evolución),
   **951 movimientos** (con `sideCondition` en las 15 trampas/pantallas, `weather` en los 6 movimientos de
-  clima, `terrain` en los 4 de terreno, `selfSwitch` en 9 y `breaksScreens` en Brick Break/Psychic Fangs/
-  Raging Bull; el motor modela las 4 trampas, las 3 pantallas, los 5 climas, los 4 terrenos y Chilly
-  Reception), **317 habilidades** (flags en `moves.json`: `contact` 277, `bullet` 26, `sound` 33, `punch` 24,
+  clima, `terrain` en los 4 de terreno, `selfSwitch` en 9, `breaksScreens` en Brick Break/Psychic Fangs/
+  Raging Bull, `ohko` en los 4 OHKO y `selfdestruct` en 7 — `always` en Explosion/Self-Destruct/Misty
+  Explosion, `ifHit` en Final Gambit/Healing Wish/Lunar Dance/Memento; el motor modela las 4 trampas, las 3
+  pantallas, los 5 climas, los 4 terrenos y Chilly Reception), **317 habilidades** (flags en `moves.json`: `contact` 277, `bullet` 26, `sound` 33, `punch` 24,
   `bite` 10, `pulse` 7, `slicing` 26 y `powder` 8, cargados en `MoveData` para M1g2 y validados en `check_data`),
-  **25 naturalezas**, **581 objetos** (`isBerry` 77, `isGem` 18, `boosts` 13 e `itemUser`), **1.416 learnsets** (set completo por herencia) y **1.416 learnLevels**
+  **25 naturalezas**, **581 objetos** (`isBerry` 77, `isGem` 18, `boosts` 13, `itemUser`, `fling` en 488 y
+  `naturalGift` en 77 para M1l-d), **1.416 learnsets** (set completo por herencia) y **1.416 learnLevels**
   (niveles de subida; 0 = evolución); `growthRate` y `baseExp` Gen 9 en todas las especies.
 - Nombres EN + ES en todo; `meta.json` lleva `esFallbacks`: 0 especies base sin ES, 47 formas
   compuestas (base + forma), 33 movimientos G-Max sin nombre ES en PokeAPI (se quedan en EN),
