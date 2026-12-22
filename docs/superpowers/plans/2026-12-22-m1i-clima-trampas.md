@@ -1,0 +1,42 @@
+# M1i — Clima y trampas de entrada (CellZeroCore)
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+
+**Goal:** Añadir a `CellZeroCore` clima (sol, lluvia, arena, nieve y granizo) y trampas de entrada (Stealth Rock, Spikes, Toxic Spikes, Sticky Web) fieles a Showdown 0.11.11, con Defog/Rapid Spin, Thunder/Hurricane/Blizzard, Dry Skin con clima, habilidades de clima y objetos de clima/trampas.
+
+**Architecture:** `Battle` gana estado de campo (`Weather weather`, `weatherTurns`) y `SideConds sides[2]` (capas + orden de creación). `CalcDamage` recibe `Weather` (modificador de clima tras `+2` antes de crítico/tirada/STAB/tipos; SpD de Roca en arena y Def de Hielo en nieve encadenados en `defMod`; Sand Force en `bpMod`; Solar Power en `atkMod`). `EffectiveSpeed` recibe `Weather` (habilidades ×2 encadenadas con Choice Scarf y luego parálisis). `EffectiveBasePower` recibe `Weather` (Gyro/Electro Ball). `ResolveAction` aplica clima (movimientos), `sideCondition`, Defog (evasión −1 + limpieza de ambos lados), Rapid Spin (limpieza tras golpear), precisión de Thunder/Hurricane (lluvia = siempre; sol = 50) y Blizzard (nieve/granizo = siempre), ModifyAccuracy de Sand Veil/Snow Cloak y bloqueo de congelación en sol. `SwitchIn` aplica trampas y después habilidad de entrada; `Start` y reemplazos aplican habilidades de entrada en orden de velocidad. `ApplyEndOfTurn` añade clima (orden 1: descuenta duración, tick de arena/granizo y `onWeather` de habilidades) y Hydration (orden 5, suborden 3).
+
+**Spec:** `docs/superpowers/specs/2026-12-21-motor-combate-design.md` (§6.3, §8, §7 M1)
+
+## Global Constraints
+
+- Rama `feat/m1i-clima-trampas` (worktree `.worktrees/m1i-clima-trampas`); `main` en `fbb8d7e`.
+- C++20 puro; RNG inyectable; oráculo Showdown 0.11.11 con sonda `probe.cjs` (habilidad "Run Away" inerte para el resto; sin empates de velocidad entre activos para evitar `PRNG.shuffle`).
+- Reglas Showdown verificadas en fuente y sonda:
+  - Clima (`sun`, `rain`, `sand`, `snow`, `hail`): duración 5; con roca del setter (Heat/Damp/Smooth/Icy Rock) 8, también si lo pone una habilidad. Mismo clima al usar el movimiento → falla (cuenta como movimiento fallido para Stomping Tantrum; gasta PP); otro clima lo sustituye y reinicia duración. En residual (orden 1) se descuenta duración; si llega a 0 termina sin tick (`Weather` text "none"); si no, tick de arena/granizo (1/16 trunc a no inmunes; Magic Guard lo bloquea; inmunes arena: Roca/Tierra/Acero + Sand Veil/Sand Rush/Sand Force; granizo: Hielo + Ice Body/Snow Cloak) y `onWeather` de habilidades en orden de velocidad (Dry Skin: lluvia cura 1/8, sol daña 1/8; Rain Dish lluvia cura 1/16; Ice Body granizo/nieve cura 1/16; Solar Power sol daña 1/8).
+  - Sol impide congelar (inmunidad de estado, no de tipo). Modificadores de daño de clima (`WeatherModifyDamage`) tras `+2` y antes de crítico/tirada: sol Fuego ×1.5 y Agua ×0.5 (Hydro Steam ×1.5 en sol); lluvia Agua ×1.5 y Fuego ×0.5. Stats: arena SpD ×1.5 a Roca; nieve Def ×1.5 a Hielo. Habilidades: Drizzle/Drought/Sand Stream/Snow Warning ponen clima al entrar (5/8 turnos); Swift Swim/Chlorophyll/Sand Rush/Slush Rush ×2 Vel. con clima (encadenado con Choice Scarf, luego parálisis); Solar Power SpA ×1.5 en sol; Sand Force ×1.3 BP Roca/Tierra/Acero en arena; Sand Veil/Snow Cloak ×3277/4096 a la precisión de los ataques recibidos en su clima (100→80).
+  - Thunder/Hurricane: lluvia → precisión `true` (sin tirada); sol → 50. Blizzard: nieve/granizo → `true`; si no 70.
+  - Trampas: Stealth Rock (1), Spikes (hasta 3; 3/24, 4/24, 6/24 de PS máx. trunc), Toxic Spikes (hasta 2; 1 capa `psn`, 2 `tox`; veneno no volador las absorbe; Acero y Botas Ligeras las ignoran; no voladores no se ven afectados), Sticky Web (1; Vel −1 a no voladores). Fijar de más falla (movimiento fallido, sin RNG).
+  - Al entrar (en orden de creación de las trampas): Stealth Rock daña `maxPS × 2^typeMod / 8` (typeMod de Roca sumado por tipo, límite ±6, trunc, mín 1) a cualquier Pokémon salvo Botas Ligeras; Spikes/Web/TSpikes solo a no voladores (`!Volador` y sin Levitate). Magic Guard bloquea el daño de SR/Spikes (no el estado de TSpikes ni la Vel. de Web). Tras trampas se dispara la habilidad de entrada (clima/Intimidate); si el que entra cae por trampas no hay habilidad.
+  - Defog: evasión −1 al rival, limpia las 4 trampas en lado rival y luego en el propio (orden Spikes, TSpikes, Stealth Rock, Sticky Web); falla si no baja evasión ni limpia nada. Rapid Spin: 50 BP Normal físico, +1 Vel. propio (secundario), tras golpear con daño limpia las 4 trampas del lado del usuario (también si debilita; bloqueado por inmunidad Fantasma, no por Casco Dentado si cae el usuario).
+  - Sonda (goldens): rain_duration_watergun (22×4 y luego 15), sun_duration_flamethrower (40×4 y 27), weather_damage_modifiers (7 y 23), rain_twice_tantrum (80), sand_residual_duration (165/155/145/135 y Rhydon 180), sand_leftovers_burn (165→155), snow_def_ice (134/155), hail_residual_duration (Mew 165→135, Snorlax 221→179), sand_spdef_rock (Rhydon 117), thunder/hurricane/blizzard, sun_blocks_freeze (203), hydrosteam_sun (192), weather_leads_order (226/152), drizzle_switch (205), drought_switch (226), sandstream_switch (165), snowwarning_switch (134), dryskin_rain_heal (214/193), dryskin_sun_damage (206/127), raindish_rain_heal (199/163), icebody_hail_heal (199/163), solarpower_sun (206; Mew 139), hydration_rain (235 sin estado), swiftswim/chlorophyll/sandrush/slushrush_order (Rhydon 169→158 y evasión +1), heatrock_duration (228…186 y 171), damp_rock_drizzle (166→46 y 36), icyrock_snowwarning (330→124, T9 falla con 99), smoothrock_sandstream (221→137 y luego estable), sandforce_accelerock (221→155→113), sandveil/snowcloak_accuracy (raw 79 acierta, 80 falla), hazards_all_switch (Blastoise 135→116 psn vel−1→97; Pidgeot 119), spikes_toxicspikes_max (Blastoise 116→107 tox; Pidgeot 158), toxicspikes_interactions, stealthrock_types (Charizard 77, Blastoise 135, Rhydon 169, Snorlax 206), hazards_magicguard (235 psn vel−1), hazards_boots (235 limpio), defog_clears, defog_six_then_fail_tantrum (80), rapidspin_clears (Mew 144, Snorlax +1 Vel, Mew entra 175), rapidspin_ko_clears, rapidspin_ghost (Mew 154), hazard_then_weather_ability (206→192; Mew 165), stealthrock_twice_tantrum (80).
+- Datos: `build_data.mjs` exporta `sideCondition` y `weather` en `moves.json`; `check_data.mjs` los valida (15 sideCondition y 6 weather moves en datos; solo las 4 trampas y los 5 movimientos de clima + Chilly Reception se modelan en el motor).
+- Fuera de M1i (documentar en README): terreno, pantallas (Reflect/Light Screen/Aurora Veil…), Chilly Reception, resto de habilidades (Flash Fire, Cloud Nine/Air Lock, Overcoat, Protosynthesis…), resto de objetos (Utility Umbrella, Air Balloon, cintas de tipo, bayas de stats…), Mega/Tera/Z/Dinamax, **dobles y triples**, callbacks multi-turno, 22 movimientos con `basePower: 0`, envoltorio Unreal.
+- Revisión fresca final + arreglos Important con test; merge + push al terminar.
+
+## Review Focus
+
+- Duración/tick del clima (5/8 turnos, sin tick al terminar), orden de residuales (clima 1 → Hydration/Shed Skin 5,3 → Restos 5,4 → psn/tox 9 → brn 10) y orden de habilidades de clima por velocidad.
+- Orden de aplicación de trampas al entrar (orden de creación) y prioridad Stealth Rock/Spikes/TSpikes/Web; Magic Guard y Botas Ligeras; Levitate/Volador; absorción de TSpikes por Veneno.
+- Modificadores de clima en el punto exacto de la fórmula (tras `+2`, antes de crítico/tirada/STAB/tipos) y stats defensivas encadenadas con Eviolite/Chaleco.
+- Precisión: Thunder/Hurricane en lluvia (sin tirada, aunque haya evasion) y sol (50); Blizzard en nieve/granizo; Sand Veil/Snow Cloak sobre la precisión numérica antes de etapas; multiaccuracy.
+- `EffectiveSpeed` con habilidad ×2 + Scarf + parálisis; Gyro/Electro Ball.
+- Defog (éxito/fallo, orden de limpieza, evasión) y Rapid Spin (KO, Fantasma, Casco Dentado, orden boost→limpieza→Vidasfera).
+- Habilidades de clima al entrar: líderes en orden de velocidad (el lento sustituye), cambio voluntario, reemplazo; trampas antes que habilidad; rocas en habilidad.
+
+---
+
+### Task 1: Datos — `sideCondition`/`weather` en `moves.json` + chequeo
+### Task 2: Sonda — escenarios M1i en `probe.cjs` y dorados
+### Task 3: Motor — tests primero (rojo) → implementación → verde
+### Task 4: README + plan as-built + revisión + merge/push
