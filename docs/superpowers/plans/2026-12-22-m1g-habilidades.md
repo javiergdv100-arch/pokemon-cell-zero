@@ -40,8 +40,36 @@
 
 ## As-built
 
-- **Sonda:** 39 escenarios nuevos M1g en `probe.cjs` (habilidades explícitas en cada Pokémon; "Run Away" inerte). Nota: en Showdown las elecciones `switch N` usan el orden actual de `side.pokemon` (el activo se intercambia con el slot al cambiar), por eso `natural_cure` usa `switch 2` para volver a Snorlax; el motor usa índices de equipo estables.
+- **Sonda:** 49 escenarios nuevos M1g en `probe.cjs` (39 iniciales + 10 de la revisión: Thousand
+  Arrows vs Levitate/Volador, Spikes/Rain Dance/Water Sport, Fire Punch+Fluffy, Technician con Low
+  Kick y con Dry Skin, Volt Absorb vs Thunder Wave, Guts+Thick Fat con EV/IV). Las habilidades se ponen
+  explícitamente en cada Pokémon de la sonda ("Run Away" inerte). Nota: en Showdown las elecciones
+  `switch N` usan el orden actual de `side.pokemon` (el activo se intercambia con el slot al cambiar),
+  por eso `natural_cure` usa `switch 2` para volver a Snorlax; el motor usa índices de equipo estables.
+  Evitar Mew vs Mew en sondas (misma velocidad provoca llamadas `PRNG.shuffle` de desempate).
 - **Datos/CcData:** `MoveData.contact` desde `flags.contact` (sin regenerar JSON).
-- **Motor:** `BattlePokemon.abilityId`; `CalcDamage` con mods de habilidad; `ResolveAction` con `onTryHit` + Levitate; `ApplyStatus`/`ApplyVolatileConfusion` con inmunidades; `SwitchIn` Natural Cure + Intimidate; `Start` Intimidate; `ApplyEndOfTurn` Shed Skin + Magic Guard; retroceso saltado con Rock Head/Magic Guard.
-- **Pruebas:** 65 tests, 788 comprobaciones, 0 fallos (rojo previo: 78 fallos). Tests: `ability_damage_modifiers`, `ability_type_immunities`, `ability_status_immunities`, `ability_switch_and_residual`; los 61 tests anteriores siguen verdes con `abilityId` vacío.
-- **Sigue fuera:** resto de habilidades, objetos, clima/terreno/trampas, Mega/Tera/Z/Dinamax, dobles y triples, callbacks multi-turno, 22 movimientos con `basePower: 0` y envoltorio Unreal.
+- **Motor:** `BattlePokemon.abilityId`; `CalcDamage` con mods de habilidad encadenados (`ChainMod`);
+  `ResolveAction` con `onTryHit` solo contra objetivos rivales + Levitate; `ApplyStatus`/
+  `ApplyVolatileConfusion` con inmunidades; `SwitchIn` Natural Cure + Intimidate (reemplazos
+  simultáneos: entran ambos y luego se dispara en orden de velocidad); `Start` Intimidate;
+  `ApplyEndOfTurn` Shed Skin + Magic Guard; retroceso saltado con Rock Head/Magic Guard.
+- **Pruebas:** 66 tests, 843 comprobaciones, 0 fallos (rojo previo: 78 fallos). Tests:
+  `ability_damage_modifiers`, `ability_type_immunities`, `ability_status_immunities`,
+  `ability_switch_and_residual`, `ability_review_regressions`; los 61 tests anteriores siguen verdes
+  con `abilityId` vacío.
+- **Revisión final (3 Important + 1 Minor):**
+  - Important 1: `onTryHit` se disparaba con movimientos de lado/campo (Spikes, Water Sport, Rain
+    Dance…). Ahora solo con objetivos rivales (`OnTryHitTargetsFoe`); sondas `spikes_earth_eater`,
+    `water_sport_storm_drain`, `rain_dance_water_absorb`.
+  - Important 2: Intimidate del bando 0 se perdía si ambos bandos reemplazaban a la vez (el rival
+    aún estaba debilitado). Ahora entran todos los reemplazos y luego se dispara Intimidate en orden
+    de velocidad (bloque de reemplazo simultáneo en `ability_review_regressions`).
+  - Important 3: `IgnoresTypeImmunity` miraba los tipos del defensor en vez del tipo del movimiento:
+    Thousand Arrows quedaba bloqueado por Levitate/Volador. Corregido en el helper y en el bucle de
+    tipos de `CalcDamage`; sondas `thousand_arrows_levitate` (138) y `thousand_arrows_flying` (111).
+  - Minor: modificadores encadenados como `chainModify` (Guts + Thick Fat, Technician + Dry Skin,
+    etc.) con `ChainMod` y aplicación única; sonda `guts_thick_fat` (47, Snorlax 188). Tests extra:
+    Fluffy Fuego+contacto, Technician con Low Kick, Volt Absorb vs Thunder Wave, contador de tóxico
+    con Magic Guard, Shed Skin por velocidad con ambos activos, Intimidate en reemplazo simple.
+- **Sigue fuera:** resto de habilidades, objetos, clima/terreno/trampas, Mega/Tera/Z/Dinamax, dobles y
+  triples, callbacks multi-turno, 22 movimientos con `basePower: 0` y envoltorio Unreal.

@@ -157,6 +157,11 @@ int ModifyDamage(int value, int mod4096) {
     return (value * mod4096 + 2047) / 4096;
 }
 
+// chainModify de Showdown: encadena modificadores (unidades 4096) con redondeo mitad hacia arriba.
+int ChainMod(int prev4096, int next4096) {
+    return static_cast<int>((static_cast<long long>(prev4096) * next4096 + 2048) >> 12);
+}
+
 int CalcDamage(const CcData& data, const BattlePokemon& attacker, const BattlePokemon& defender,
                const MoveData& move, bool crit, int roll, int basePower) {
     if (!move.IsDamaging()) return 0;
@@ -165,19 +170,23 @@ int CalcDamage(const CcData& data, const BattlePokemon& attacker, const BattlePo
     const int defStatIdx = physical ? StatDef : StatSpd;
     // ignoreDefensive (Sacred Sword, Chip Away, Darkest Lariat, NiHiLight): Def/SpD del defensor sin etapas.
     int D = move.ignoreDefensive ? defender.stats[defStatIdx] : BoostedStat(data, defender, defStatIdx);
-    // Habilidades que modifican las stats ofensivas (Showdown ModifyAtk/ModifySpA).
-    if (physical && (attacker.abilityId == "hugepower" || attacker.abilityId == "purepower")) A = ModifyDamage(A, 8192);
-    if (physical && attacker.abilityId == "guts" && attacker.status != Status::None) A = ModifyDamage(A, 6144);
-    if (defender.abilityId == "thickfat" && (move.type == "fire" || move.type == "ice")) A = ModifyDamage(A, 2048);
+    // Habilidades que modifican las stats ofensivas, encadenadas como chainModify de Showdown.
+    int atkMod = 4096;
+    if (physical && (attacker.abilityId == "hugepower" || attacker.abilityId == "purepower")) atkMod = ChainMod(atkMod, 8192);
+    if (physical && attacker.abilityId == "guts" && attacker.status != Status::None) atkMod = ChainMod(atkMod, 6144);
+    if (defender.abilityId == "thickfat" && (move.type == "fire" || move.type == "ice")) atkMod = ChainMod(atkMod, 2048);
+    if (atkMod != 4096) A = ModifyDamage(A, atkMod);
     if (A < 1) A = 1;
     if (D < 1) D = 1;
 
     const long long level = attacker.level;
     int bp = basePower >= 0 ? basePower : move.basePower;
-    // Habilidades que modifican la potencia (Showdown BasePower event).
-    if (attacker.abilityId == "technician" && bp <= 60) bp = ModifyDamage(bp, 6144);
-    if (attacker.abilityId == "toughclaws" && move.contact) bp = ModifyDamage(bp, 5325);
-    if (defender.abilityId == "dryskin" && move.type == "fire") bp = ModifyDamage(bp, 5120);
+    // Potencia: primero el atacante (Technician mira la potencia base; Tough Claws) y luego Dry Skin del defensor.
+    int bpMod = 4096;
+    if (attacker.abilityId == "technician" && bp <= 60) bpMod = ChainMod(bpMod, 6144);
+    if (attacker.abilityId == "toughclaws" && move.contact) bpMod = ChainMod(bpMod, 5325);
+    if (defender.abilityId == "dryskin" && move.type == "fire") bpMod = ChainMod(bpMod, 5120);
+    if (bpMod != 4096) bp = ModifyDamage(bp, bpMod);
     long long base = ((2 * level / 5 + 2) * bp * A) / D;
     base = base / 50 + 2;
     int dmg = static_cast<int>(base);
@@ -191,12 +200,18 @@ int CalcDamage(const CcData& data, const BattlePokemon& attacker, const BattlePo
 
     const SpeciesData& defSp = data.Species(defender.speciesId);
     const double typeEff = TypeEffectiveness(data, move.type, defSp.types);
+    // Si el movimiento ignora la inmunidad de su tipo (Thousand Arrows), el 0 de tipo cuenta como neutro.
+    const bool ignoresImmunity = move.ignoreImmunity ||
+        std::find(move.ignoreImmunityTypes.begin(), move.ignoreImmunityTypes.end(), move.type) != move.ignoreImmunityTypes.end();
     // Tipo por cada tipo del defensor: x2 multiplica; x0.5 divide truncando (doble resistencia = dos /2, como Showdown)
     for (const std::string& dt : defSp.types) {
         const TypeData& td = data.Type(dt);
         auto it = td.damageTaken.find(move.type);
         const double m = (it != td.damageTaken.end()) ? it->second : 1.0;
-        if (m <= 0.0) return 0;
+        if (m <= 0.0) {
+            if (!ignoresImmunity) return 0;
+            continue;
+        }
         if (m >= 1.5) dmg *= 2;
         else if (m < 1.0) dmg /= 2;
     }
@@ -234,14 +249,16 @@ int ResolveTargetSide(const std::string& target, int userSide) {
     return 1 - userSide;
 }
 
-bool IgnoresTypeImmunity(const MoveData& mv, const std::vector<std::string>& defTypes) {
+bool IgnoresTypeImmunity(const MoveData& mv) {
     if (mv.ignoreImmunity) return true;
-    for (const std::string& t : defTypes) {
-        if (std::find(mv.ignoreImmunityTypes.begin(), mv.ignoreImmunityTypes.end(), t) != mv.ignoreImmunityTypes.end()) {
-            return true;
-        }
-    }
-    return false;
+    return std::find(mv.ignoreImmunityTypes.begin(), mv.ignoreImmunityTypes.end(), mv.type) != mv.ignoreImmunityTypes.end();
+}
+
+// Movimientos cuyo objetivo es un Pokemon rival (pasan por TryHit); los de lado/campo (foeSide, allySide, all...)
+// no disparan habilidades onTryHit (Showdown usa TryHitSide/TryHitField).
+bool OnTryHitTargetsFoe(const std::string& target) {
+    return target == "normal" || target == "any" || target == "adjacentFoe" ||
+           target == "allAdjacent" || target == "allAdjacentFoes" || target == "randomNormal";
 }
 
 // Redondeo mitad hacia arriba para valores positivos (Math.round de Showdown): round(num/den).
@@ -568,7 +585,7 @@ void Battle::CheckWinner() {
     Emit(w);
 }
 
-void Battle::SwitchIn(int side, int teamIndex) {
+void Battle::SwitchIn(int side, int teamIndex, bool runEntryAbility) {
     BattlePokemon& out = team[side][active[side]];
     if (!out.fainted) {
         // Natural Cure: cura el estado al salir.
@@ -611,7 +628,7 @@ void Battle::SwitchIn(int side, int teamIndex) {
     e.value = teamIndex;
     e.text = in.speciesId;
     Emit(e);
-    ApplyIntimidate(side);
+    if (runEntryAbility) ApplyIntimidate(side);
 }
 
 void Battle::ApplyIntimidate(int side) {
@@ -853,8 +870,7 @@ void Battle::ResolveAction(int side, int idx) {
 
     // Habilidades con onTryHit (Showdown hitStepTryHitEvent, ANTES de inmunidad de tipo y precision: sin tirada).
     {
-        const int tgtSide = ResolveTargetSide(mv.target, side);
-        if (tgtSide == foe && !def.abilityId.empty()) {
+        if (OnTryHitTargetsFoe(mv.target) && !def.abilityId.empty()) {
             const std::string& ab = def.abilityId;
             bool immune = false;
             bool healQuarter = false;
@@ -911,7 +927,7 @@ void Battle::ResolveAction(int side, int idx) {
     // Los movimientos de estado ignoran la inmunidad de tipo salvo si ignoreImmunity es false (Onda Trueno).
     // Levitate: inmune a Tierra por habilidad (runImmunity: tambien se ignora con ignoreImmunity/Thousand Arrows).
     const bool levitateGround = (def.abilityId == "levitate" && mv.type == "ground");
-    if (!IgnoresTypeImmunity(mv, defSp.types) &&
+    if (!IgnoresTypeImmunity(mv) &&
         (TypeEffectiveness(data, mv.type, defSp.types) <= 0.0 || levitateGround)) {
         Event e;
         e.type = EventType::Failed;
@@ -1373,14 +1389,24 @@ void Battle::Step() {
         chosen[0] = Choice{};
         chosen[1] = Choice{};
         pendingMove[0] = pendingMove[1] = false;
+        // Primero entran todos los reemplazos y despues se disparan las habilidades de entrada (Intimidate)
+        // en orden de velocidad de los que entran (Showdown completa los cambios antes de los Start).
+        std::vector<int> entered;
         for (int s = 0; s < 2; ++s) {
             if (NeedsReplacement(s)) {
-                SwitchIn(s, c[s].index);
+                SwitchIn(s, c[s].index, false);
                 // En Showdown el reemplazo ocurre antes del endTurn, que limpia newlySwitched: en el turno
                 // siguiente el que entro por reemplazo NO cuenta como recien cambiado (sonda payback_after_replacement).
                 team[s][active[s]].newlySwitched = false;
+                entered.push_back(s);
             }
         }
+        if (entered.size() == 2) {
+            const int sp0 = BoostedStat(data, team[entered[0]][active[entered[0]]], StatSpe);
+            const int sp1 = BoostedStat(data, team[entered[1]][active[entered[1]]], StatSpe);
+            if (sp1 > sp0) std::swap(entered[0], entered[1]);
+        }
+        for (int s : entered) ApplyIntimidate(s);
         return;
     }
 

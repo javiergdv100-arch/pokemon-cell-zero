@@ -1006,6 +1006,51 @@ const SCENARIOS = {
     p1: [{ species: "Snorlax", level: 50, ability: "Intimidate", moves: ["splash"] }],
     p2: [{ species: "Mew", level: 50, ability: "Own Tempo", moves: ["splash"] }],
   }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] }]],
+  // Revision M1g: Thousand Arrows vs Levitate/Flying, movimientos de lado/campo no disparan onTryHit,
+  // Fluffy fuego+contacto, Technician con Low Kick y con Dry Skin, Volt Absorb vs Thunder Wave, Guts+Thick Fat encadenado
+  thousand_arrows_levitate: [{
+    p1: [{ species: "Snorlax", level: 50, ability: "Run Away", moves: ["thousandarrows"] }],
+    p2: [{ species: "Mew", level: 50, ability: "Levitate", moves: ["splash"] }],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] }]],
+  thousand_arrows_flying: [{
+    p1: [{ species: "Snorlax", level: 50, ability: "Run Away", moves: ["thousandarrows"] }],
+    p2: [{ species: "Pidgeot", level: 50, ability: "Run Away", moves: ["splash"] }],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] }]],
+  spikes_earth_eater: [{
+    p1: [{ species: "Mew", level: 50, ability: "Run Away", moves: ["spikes"] }],
+    p2: [{ species: "Snorlax", level: 50, ability: "Earth Eater", moves: ["splash"] }],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] }]],
+  water_sport_storm_drain: [{
+    p1: [{ species: "Mew", level: 50, ability: "Run Away", moves: ["watersport"] }],
+    p2: [{ species: "Snorlax", level: 50, ability: "Storm Drain", moves: ["splash"] }],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] }]],
+  rain_dance_water_absorb: [{
+    p1: [{ species: "Mew", level: 50, ability: "Run Away", moves: ["raindance"] }],
+    p2: [{ species: "Snorlax", level: 50, ability: "Water Absorb", moves: ["splash"] }],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] }]],
+  fluffy_fire_contact: [{
+    p1: [{ species: "Mew", level: 50, ability: "Run Away", moves: ["firepunch"] }],
+    p2: [{ species: "Snorlax", level: 50, ability: "Fluffy", moves: ["splash"] }],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15, 99] }]],
+  technician_low_kick: [{
+    p1: [{ species: "Snorlax", level: 50, ability: "Technician", moves: ["lowkick"] }],
+    p2: [{ species: "Mew", level: 50, ability: "Run Away", moves: ["splash"] }],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] }]],
+  technician_dry_skin_flamecharge: [{
+    p1: [{ species: "Mew", level: 50, ability: "Technician", moves: ["flamecharge"] }],
+    p2: [{ species: "Snorlax", level: 50, ability: "Dry Skin", moves: ["splash"] }],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15, 99] }]],
+  volt_absorb_thunderwave: [{
+    p1: [{ species: "Mew", level: 50, ability: "Run Away", moves: ["thunderwave"] }],
+    p2: [{ species: "Snorlax", level: 50, ability: "Volt Absorb", moves: ["splash"] }],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] }]],
+  guts_thick_fat: [{
+    p1: [{ species: "Ursaring", level: 50, ability: "Guts", moves: ["firepunch", "splash"], evs: { atk: 20 } }],
+    p2: [{ species: "Snorlax", level: 50, ability: "Thick Fat", moves: ["willowisp", "splash"], ivs: { def: 28 } }],
+  }, [
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0] },
+    { choices: [["p1", "move 1"], ["p2", "move 2"]], queue: [0, 23, 0, 99] },
+  ]],
 };
 
 if (require.main === module) {

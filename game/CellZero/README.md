@@ -65,7 +65,7 @@ en el otro monitor, usar el script o moverla cuando ya esté colocada.
 daño y combates individuales con equipos y cambios; RNG inyectable y eventos).
 
 ```powershell
-# Compilar y pasar los tests (65 tests, 788 comprobaciones; usa MSVC via vcvars64)
+# Compilar y pasar los tests (66 tests, 843 comprobaciones; usa MSVC via vcvars64)
 .\game\tools\core_tests\build.ps1
 
 # Sonda de paridad con Showdown real (RNG guionizado): saca los números dorados
@@ -170,7 +170,12 @@ node game\tools\parity\probe.cjs
     Armor (congelación), Insomnia/Vital Spirit (sueño), Own Tempo (confusión e Intimidate); Natural
     Cure (cura al salir); Shed Skin (33 % al final del turno, antes de los residuales); Intimidate
     (al entrar, inicial o cambio: Atk rival −1). Cada habilidad se activa solo si `abilityId` coincide
-    (sin habilidad por defecto asignada a la especie).
+    (sin habilidad por defecto asignada a la especie). Los modificadores de un mismo cálculo se
+    encadenan como `chainModify` (p. ej. Guts + Thick Fat); Thousand Arrows ignora la inmunidad de su
+    tipo (Levitate y el 0 de Volador); las habilidades `onTryHit` solo actúan sobre objetivos rivales
+    (Spikes, Rain Dance, Water Sport… no las disparan); Intimidate en reemplazos simultáneos se
+    dispara cuando ya han entrado ambos; `innerfocus`/`oblivious`/`scrappy` solo se modelan como
+    inmunes a Intimidate.
 - **Paridad:** los números de daño/turno de los tests salen de `probe.cjs` ejecutando Showdown
   `0.11.11` real con cola de tiradas guionizada (p. ej. Pikachu L50 Trueno→Blastoise L50: 60 con roll
   15, 72 con roll 0, 90 crítico; Surf→Pikachu 76/91; Tackle de Snorlax quemado 15 vs 31; Mew Aerial
@@ -208,7 +213,10 @@ node game\tools\parity\probe.cjs
   Water/Volt Absorb y Earth Eater 135→193 (+58), Dry Skin 235/196, Sap Sipper/Lightning Rod/Storm
   Drain/Motor Drive +1, Wonder Guard bloquea Tackle y deja pasar Aura Sphere 2×→179, Immunity/Limber/
   Water Veil/Magma Armor/Insomnia/Vital Spirit/Own Tempo, Natural Cure al cambiar, Shed Skin 235
-  (cura) vs 221 (falla), Intimidate inicial/en cambio y Own Tempo inmune).
+  (cura) vs 221 (falla), Intimidate inicial/en cambio y Own Tempo inmune; Thousand Arrows a Levitate
+  →138 y a Pidgeot→111; Spikes/Rain Dance/Water Sport no disparan habilidades; Volt Absorb absorbe
+  Thunder Wave; Fire Punch (Fuego+contacto) contra Fluffy→195; Technician Low Kick→169 y Flame
+  Charge + Dry Skin→184; Guts + Thick Fat encadenado→47 (Snorlax 188)).
 - **Aún fuera (M1h+):** **objetos**, el resto de habilidades (Flash Fire, habilidades de clima/
   terreno, contacto como Static/Flame Body/Rough Skin, Clear Body, Contrary, Unaware, Mold Breaker…),
   clima/terreno/trampas, Mega/Tera/Z/Dinamax, crítico que ignora boosts, STAB Tera, **dobles y
