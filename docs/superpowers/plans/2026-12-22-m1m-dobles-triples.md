@@ -9,6 +9,54 @@ dobles, más 42 sondas `m1m_*` y tests C++ con dorados.
 
 **Spec:** `docs/superpowers/specs/2026-12-22-m1m-dobles-triples.md` (reglas verificadas y tablas §2–§4).
 
+## Fusión con main (`b9b5e38`) — as-built final
+
+- **Alcance de la fusión:** `main` en `b9b5e38` (M1k Mega/Primal/Ultra/Tera/Z/Dynamax, M1l-a Protect/Endure/Feint/
+  Substitute con stall, revisión L1 y revisión de objetos; 130 tests / 8.292 comprobaciones / 724 escenarios) integrado
+  en `feat/m1m-dobles-triples` (commits previos `dbd3320`, `f506ee9`, `5f7366f`). `docs/` y datos de main se conservan;
+  `CcData.h/.cpp` reciben solo `MoveData.dance/smartTarget/tracksTarget` (sin regenerar JSON; `check_data.mjs` OK).
+- **Arquitectura elegida (una ruta compartida):** se tomó la arquitectura de main como base y se injertó M1m:
+  - `ResolveActionSlot(SlotRef user, SlotRef target, idx, ActiveMove)` es la única resolución single-target (daño y
+    estado con toda la lógica M1a–M1l de main); `ResolveAction(side, idx, am)` es un wrapper singles (slot 0) que
+    conserva eventos/RNG. Para acciones multiobjetivo, `BeforeMoveChecksMulti` replica las comprobaciones previas de main
+    (sueño/congelación/flinch/confusión/parálisis/PP/Choice/Metronome/Magnitude/Terrain Pulse/Raging Bull/eventos Z-Max/
+    RunZPower/climas extremos/onTry/stall) y los ejecutores `ExecuteSpreadDamage`/`ExecuteMultiStatus` aplican el daño o
+    estado por objetivo.
+  - Daño compartido vía `CalcDamageEx`/`DamageContext` (main) extendido con `MultiCalcContext` (spread ×0.75,
+    Helping Hand, Battery/Power Spot/Steely Spirit, Plus/Minus, Friend Guard por velocidad de cada poseedor); los
+    ejecutores por objetivo usan `ActiveMove` (Z/Max/Tera/Sheer Force/ignoreAbility), escudos/sustituto de M1l-a,
+    Tera Stellar y efectos Max/Z tras golpear. `CalcDamage` clásico intacto.
+  - `Step()` singles es el de main sin cambios funcionales (mismos eventos/RNG/tiradas); `Step()` despacha a
+    `StepMulti()` para dobles/triples. `StepMultiNormal` replica el orden de main: cambios voluntarios 103 →
+    gimmicks por ranura 104 Mega/Ultra → 105 Dynamax/G-Max → 106 Tera → movimientos 200 con `BuildActiveMove`, cola
+    `SortQueue` (Fisher-Yates en empates), re-sort dinámico Gen 8/9 (`RecomputeAndSortQueue`), pivote multi
+    (`pivotQueue`), Shift order 200 y `FinishTurn`. `StepReplacementMulti` incluye Primal Reversion/healreplacement;
+    `ApplyEndOfTurn`/`FinishTurn`/`RunUpdate`/helpers de entrada recorren todas las ranuras activas (con residual G-Max,
+    Healer, escudos/stall, Dynamax y auto-centro de triples).
+  - Estado: `active[2][3]`, `chosen[2][3]`, `pendingGimmick[2][3]`, `pendingMove[2][3]`, `turnMoveResult[2][3]`,
+    `replacementDone[2][3]`; `BattlePokemon` conserva los campos M1m (`lastMoveTarget*`, `helpingHandStacks`,
+    `ragePowder`, `followMeOrder`/`ragePowderOrder`, `allySwitchCounter/Turns`, `attackedByMask`) y los de main;
+    `SwapPositions` intercambia `active` y transfiere `pendingMove`/`turnMoveResult` para que el resultado de turno siga
+    al Pokémon. `Event.slot/otherSlot/targetSlot` se rellena explícitamente o por contexto (`SetEmitContext`).
+  - APIs de main generalizadas a ranura real (`Can*/GetZMove/GetMaxMove/Set*Choice/BuildActiveMove/RunMegaOrUltra/
+    RunPrimalIfAny/StartDynamax/EndDynamax/RunTerastallize/RunZPower/ApplyMaxEffects/ApplyHealReplacement/
+    SyncTailwindFlags/...`) con sobrecargas/wrappers singles slot 0; `ChooseMove/ChooseSwitch` legacy limpian/copian
+    gimmicks como main. Otras ramas en vuelo pueden usar la API multi-ranura documentada.
+  - **Conflictos resueltos:** `CcBattle.cpp/.h` (main + puerto M1m completo), `CcData.h/.cpp` (main + 3 campos M1m),
+    `tests.cpp` (main + bloque M1m de 679 líneas insertado antes de `main()`), `probe.cjs` (main + `runScenario` híbrido
+    string/opts + helper `m1m` + 42 escenarios), `README.md` (main + sección M1m actualizada), plan M1g2 (main).
+- **Verificación final:** `build.ps1` → **144 tests, 8.550 comprobaciones, 0 fallos** (130 main + 14 M1m);
+  `check_data.mjs` → OK; `probe.cjs` → **766 escenarios** (724 main + 42 `m1m_*`; 34 dobles + 8 triples), ejecución
+  completa con `SD_CACHE` sin errores y `queueLeft` vacío en todos los `m1m_*`.
+- **Riesgos/notas:** (1) el merge commit integra `b9b5e38` (el `main` solicitado); durante el trabajo `main` avanzó a
+  `3cf4c5a` (merge de `feat/m1l-b-volatiles`), que no forma parte de este merge y requerirá una fusión posterior;
+  (2) en dobles/triples el re-sort dinámico Gen 8/9 y los empates de velocidad usan la convención del motor (los probes
+  Gen 6 de triples omiten el re-sort; los tests C++ añaden las llamadas extra); (3) `ResolveActionSlot` conserva el
+  comportamiento singles de main (incluidos flags/NotFail/eventos), mientras `ExecuteSpreadDamage/MultiStatus` cubren
+  Protección/Sustituto/Z-Max/Tera por ranura con cobertura de probe limitada a los 42 escenarios M1m; (4) las
+  habilidades/movimientos fuera del lote A y M1l-b+ siguen fuera (listados en README); (5) `moveThisTurnResult` se
+  gestiona por ranura con transferencia en `SwapPositions` (equivalente al estado por Pokémon de M1m previo).
+
 ## Architecture
 
 - **`Format` (`BattleFormat` alias)** `{Singles=1, Doubles=2, Triples=3}`, `kMaxActive=3`, `SlotRef{side,slot}`.

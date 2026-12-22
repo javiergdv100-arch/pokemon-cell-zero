@@ -1,12 +1,19 @@
 #pragma once
 
-// Motor de combate CellZeroCore (M1a-M1m): estadisticas Gen 9, tipos, dano, turnos
-// individuales/dobles/triples con equipos, cambios, reemplazos, empates de velocidad, criticos,
-// estados, confusion/flinch, multi-golpe, secondaries[], potencia variable, precision/evasion,
-// callbacks de estado de turno, efectos basicos, habilidades M1g/M1g2, objetos M1h, clima,
-// trampas, terreno, pantallas, Chilly Reception, y desde M1m formatos de 2/3 activos por bando
-// (objetivos, adyacencia, redireccion, spread x0.75, habilidades/objetos/movimientos de dobles).
-// Sin Mega/Tera/Z/Dinamax (M1k+).
+// Motor de combate CellZeroCore (M1a-M1g2/M1k): estadisticas Gen 9, tipos, dano, turnos
+// individuales con equipos, cambios, reemplazos, empates de velocidad, criticos con ratio,
+// estados (brn/par/psn/slp/frz), confusion/flinch, multi-golpe, secondaries[],
+// potencia variable, etapas de precision/evasion, callbacks de estado de turno, efectos basicos,
+// habilidades de M1g y lote L1 de 47 habilidades (M1g2), objetos de M1h y M1h2-M1h5,
+// clima (sol/lluvia/arena/nieve/granizo), habilidades y objetos de clima, trampas de entrada
+// (Stealth Rock, Spikes, Toxic Spikes, Sticky Web) con Defog y Rapid Spin, terreno (electrico,
+// herboso, psiquico, niebla) con movimientos, habilidades Surge y semillas, pantallas (Reflect,
+// Light Screen, Aurora Veil), Chilly Reception con pivote a mitad de turno, M1l-a (familia
+// Protect/escudos con stall, Endure, Feint/breaksProtect, sustituto con PS propio, bypasssub,
+// drenaje/retroceso capeado y AfterSubDamage de Rapid Spin/Mortal Spin), Mega/Primal/Ultra
+// Burst, Teracristalizacion (incl. Stellar), Z-movimientos, Dynamax/Gigantamax/Max Guard,
+// Tailwind y climas extremos (Desolate Land/Primordial Sea/Delta Stream).
+// Sin dobles (M1m).
 
 #include "CcData.h"
 
@@ -24,17 +31,18 @@ enum class Status : uint8_t { None = 0, Burn, Paralysis, Poison, BadlyPoisoned, 
 const char* StatusCode(Status s);               // "brn","par","psn","tox","slp","frz" o "" si None
 Status StatusFromCode(const std::string& code); // desconocido -> None
 
-// Clima de campo. Codigos del motor: "", "sun", "rain", "sand", "snow", "hail".
-enum class Weather : uint8_t { None = 0, Sun, Rain, Sand, Snow, Hail };
+// Clima de campo (singles). Codigos del motor: "", "sun", "rain", "sand", "snow", "hail",
+// "desolateland", "primordialsea", "deltastream" (climas extremos de Primal Groudon/Kyogre y Mega Rayquaza).
+enum class Weather : uint8_t { None = 0, Sun, Rain, Sand, Snow, Hail, DesolateLand, PrimordialSea, DeltaStream };
 const char* WeatherCode(Weather w);
 Weather WeatherFromCode(const std::string& code); // acepta codigos y nombres Showdown ("SunnyDay","RainDance","Sandstorm","snowscape","hail")
 
-// Terreno de campo. Codigos del motor: "", "electric", "grassy", "psychic", "misty".
+// Terreno de campo (singles). Codigos del motor: "", "electric", "grassy", "psychic", "misty".
 enum class Terrain : uint8_t { None = 0, Electric, Grassy, Psychic, Misty };
 const char* TerrainCode(Terrain t);
 Terrain TerrainFromCode(const std::string& code); // acepta codigos ("electric"...) e ids Showdown ("electricterrain"...)
 
-// Formato de combate: numero de activos por bando (1/2/3).
+// Formato de combate (M1m): numero de activos por bando (1/2/3).
 enum class Format : uint8_t { Singles = 1, Doubles = 2, Triples = 3 };
 using BattleFormat = Format;
 constexpr int kMaxActive = 3;
@@ -48,23 +56,23 @@ struct SlotRef {
     bool operator!=(const SlotRef& o) const { return !(*this == o); }
 };
 
+// Contexto multi-ranura para CalcDamageImpl (M1m): spread x0.75, Helping Hand, habilidades de aliado.
+struct MultiCalcContext {
+    bool spreadHit = false;
+    int helpingHandStacks = 0; // 0, 1 (x1.5) o 2 (x2.25 en triples)
+    int allyBattery = 0;       // aliados vivos con Battery (solo movimientos especiales)
+    int allyPowerSpot = 0;     // aliados vivos con Power Spot (cualquier movimiento danino)
+    int allySteelSpirit = 0;   // aliados vivos con Steely Spirit (el propio atacante se cuenta aparte)
+    bool plusMinus = false;    // atacante Plus/Minus con aliado vivo Plus/Minus -> SpA x1.5
+    std::vector<int> friendGuardSpeeds; // un speed por aliado vivo del defensor con Friend Guard (x0.75 cada uno)
+};
+
 // Modificadores de campo para CalcDamage: terreno activo y pantallas del lado del defensor.
 struct FieldMods {
     Terrain terrain = Terrain::None;
     bool reflect = false;     // Reflect activo en el lado del defensor
     bool lightScreen = false; // Light Screen activo en el lado del defensor
     bool auroraVeil = false;  // Aurora Veil activa en el lado del defensor
-};
-
-// Contexto multi-ranura para CalcDamageImpl (M1m): spread x0.75, Helping Hand, habilidades de aliado.
-struct CalcContext {
-    bool spreadHit = false;
-    int helpingHandStacks = 0; // 0, 1 (x1.5) o 2 (x2.25 en triples)
-    int allyBattery = 0;       // aliados vivos con Battery (solo movimientos especiales)
-    int allyPowerSpot = 0;     // aliados vivos con Power Spot (cualquier movimiento danino)
-    int allySteelSpirit = 0;   // aliados vivos (mas el propio atacante) con Steely Spirit
-    bool plusMinus = false;    // atacante Plus/Minus con aliado vivo Plus/Minus -> SpA x1.5
-    std::vector<int> friendGuardSpeeds; // un elemento por aliado vivo del defensor con Friend Guard (x0.75 cada uno)
 };
 
 // Indices de stat (mismo orden que stats[]/iv[]/ev[]). Las etapas (boosts[]) incluyen
@@ -107,8 +115,34 @@ struct BattlePokemon {
     bool swordBoostUsed = false;  // Intrepid Sword
     bool shieldBoostUsed = false; // Dauntless Shield
     bool syrupUsed = false;       // Supersweet Syrup
+    // --- M1l-a: volatiles de proteccion/sustituto (se limpian SIEMPRE al salir y al entrar; serializar en M1n-a) ---
+    int subHp = -1;               // PS restantes del sustituto (-1 = sin sustituto; al crearlo = floor(maxPS/4))
+    std::string protectKind;      // escudo activo este turno: "", "protect", "banefulbunker", "kingsshield",
+                                  // "spikyshield", "obstruct", "burningbulwark", "silktrap", "endure"
+    int stallTurns = 0;           // duracion restante de stall (0 = sin stall); decrementa al final del residual
+    int stallCounter = 0;         // contador de stall: 3, 9, 27, 81, 243, 729 (solo válido con stallTurns > 0)
+    std::string lastMoveId;       // ultimo movimiento usado (se fija tras descontar PP; se limpia al salir)
+    int activeTurns = 0;          // turnos activo (0 al entrar, ++ al final del turno; base para M1l-b)
+    // --- M1m: estado por Pokemon para multi-ranura ---
+    int lastMoveTargetSide = -1;
+    int lastMoveTargetSlot = -1;
+    int lastMoveTargetLoc = 0;
+    int helpingHandStacks = 0;    // 0 sin volatil; 1 = x1.5; 2 = x2.25 (triples)
+    bool ragePowder = false;      // volatil ragepowder (duracion 1 turno)
+    int followMeOrder = 0;
+    int ragePowderOrder = 0;
+    int allySwitchCounter = 0;    // contador de Ally Switch: 0 inactivo, 3, 9, 27...
+    int allySwitchTurns = 0;      // duracion restante de Ally Switch (2 al usarlo)
+    uint8_t attackedByMask[2] = {0, 0}; // bit s: la ranura s del bando i le hizo dano este turno
+    // Reservado M1l-b (ya se limpia al salir/entrar y lo consultan Rapid Spin/Substitute; serializar en M1n-a):
+    bool leechSeed = false;       // volatil Leech Seed
+    int partialTrapTurns = 0;     // duracion restante de la trampa parcial (0 = sin ella)
+    std::string partialTrapMove;  // id del movimiento que aplico la trampa parcial
+    int partialTrapDivisor = 8;   // 8 (o 6 con Banda Atadura)
+    int partialTrapSourceSide = -1; // lado de la fuente
+    int partialTrapSourceTeam = -1; // indice de equipo de la fuente
     // Estado de objetos (M1h3/M1h4):
-    bool focusEnergy = false;      // volatil focusenergy (Lansat Berry / Focus Energy); se pierde al cambiar
+    bool focusEnergy = false;      // volatil focusenergy (Focus Energy / Lansat Berry / Z crit2); +2 ratio critico; se pierde al cambiar
     bool gemActive = false;        // volatil gem (gema consumida): potencia el movimiento actual; se limpia al final del turno
     bool micleBerry = false;       // volatil micleberry (Micle Berry); se pierde al usarse o al cambiar
     int micleBerryTurns = 0;       // duracion restante del volatil micleberry (duration 2 en Showdown)
@@ -116,21 +150,30 @@ struct BattlePokemon {
     bool mirrorHerbReady = false;
     std::string metronomeLastMove; // objeto Metronome: ultimo movimiento usado
     int metronomeCount = 0;        // usos consecutivos con exito (tabla 4096..8192)
-    // --- M1m: estado multi-ranura / dobles / triples (por Pokemon, no por ranura) ---
-    int pendingMoveThisTurn = 0;   // 1 si su accion de movimiento sigue pendiente en la cola (queue.willMove)
-    int moveThisTurnResult = 0;    // 0 = sin definir, 1 = exito, 2 = fallo (moveThisTurnResult)
-    std::string lastMoveId;        // ultimo movimiento usado (Instruct/Encore)
-    int lastMoveTargetSide = -1;   // bando objetivo original del ultimo movimiento
-    int lastMoveTargetSlot = -1;   // ranura objetivo original del ultimo movimiento
-    int lastMoveTargetLoc = 0;     // loc relativa del ultimo movimiento (Showdown lastMoveTargetLoc)
-    int helpingHandStacks = 0;     // 0 = sin volatil; 1 = x1.5; 2 = x2.25 (triples)
-    bool followMe = false;         // volatil followme (duracion 1 turno)
-    int followMeOrder = 0;
-    bool ragePowder = false;       // volatil ragepowder (duracion 1 turno)
-    int ragePowderOrder = 0;
-    int allySwitchCounter = 0;     // contador del volatil allyswitch: 0 inactivo, 3, 9, 27...
-    int allySwitchTurns = 0;       // duracion restante del volatil allyswitch (2 al usarlo)
-    uint8_t attackedByMask[2] = {0, 0}; // bit s: la ranura s del bando i le hizo dano este turno (Avalanche/Revenge)
+
+    // --- M1k: formas especiales (Mega/Ultra/Primal/Tera) y Dynamax ---
+    std::string baseSpeciesId;     // especie del set al iniciar (InitBattlePokemon: si vacio = speciesId)
+    std::string megaFormId;        // forma Mega/Ultra cacheada al iniciar ("" si no puede)
+    std::string teraType;          // tipo Tera configurado (id minuscula, "stellar" incluido); vacio => primer tipo de baseSpeciesId
+    std::string teraTypeActive;    // tipo Tera activo cuando terastallized == true
+    bool terastallized = false;
+    bool megad = false;            // ya Mega-Evolucionado o Ultra Burst
+    bool primal = false;           // ya en forma Primigenia (Red/Blue Orb)
+    bool gigantamaxFactor = false; // "factor G" (set.gigantamax): habilita G-Max si la especie tiene canGigantamax
+    bool dynamaxed = false;
+    int dynamaxTurns = 0;          // 0..3; +1 por residual; expira al llegar a 3 al final del turno
+    int dynamaxLevel = 10;         // 0..10 (default 10 => ratio 2.0)
+    int baseMaxHp = 0;             // PS maximos SIN Dynamax (stats[StatHp] es el maximo efectivo)
+    std::array<bool, 19> stellarBoosted{}; // tipos de movimiento ya potenciados con Tera Stellar (18 tipos + stellar=18)
+    int gmaxChiStrikeLayers = 0;   // volatil G-Max Chi Strike (0..3 capas; crit +capas)
+    // Protect/Max Guard basicos y volatiles de Z/Tailwind (protectKind/stallCounter/stallTurns/lastMoveId
+    // estan en el bloque M1l-a compartido)
+    bool followMe = false;         // volatil followme (Z redirect); dura el turno
+    bool tailwind = false;         // espejo del SideConds.tailwind del lado para EffectiveSpeed
+    // M1k: ultimo movimiento intentado (para G-Max Depletion; se limpia al cambiar)
+    std::string lastMoveBaseId;    // movimiento base elegido en la ranura
+    bool lastMoveWasZ = false;
+    bool lastMoveWasMax = false;
 };
 
 // RNG con la misma semantica que el PRNG de Showdown: random(from) -> [0,from);
@@ -188,14 +231,95 @@ int CalcDamage(const CcData& data, const BattlePokemon& attacker, const BattlePo
                const MoveData& move, bool crit, int roll, int basePower = -1, Weather weather = Weather::None,
                FieldMods field = {});
 
+// Movimiento activo (copia de MoveData con overrides de Z/Max/Tera) para ResolveAction y CalcDamageEx.
+struct ActiveMove {
+    MoveData move;
+    std::string baseMoveId;        // movimiento base elegido (ranura)
+    bool isZ = false;              // Z activo (dañino generico/especifico o copia de estado)
+    bool isSpecificZ = false;      // Z especifico (Stoked Sparksurfer...)
+    bool isZStatus = false;        // Z de estado (copia del base con isZ)
+    bool isMax = false;            // Max/G-Max activo
+    bool isGMax = false;
+    bool isMaxGuard = false;
+    bool isZOrMaxPowered = false;
+    bool bypassProtect = false;    // Z/Max que atraviesa Protect (x0.25 y -zbroken)
+    int actionPriority = 0;        // prioridad para la cola de turno
+    bool sheerForce = false;       // el movimiento activo recibe el boost de Sheer Force (sin secundarios)
+    bool ignoreAbility = false;    // G-Max Drum Solo/Fireball/Hydrosnipe y Z que ignoran habilidades del objetivo
+    bool teraBlastStellarDrop = false; // Tera Blast Stellar: tras golpear, -1 Atk y -1 SpA al usuario
+};
+
+// Contexto de dano para CalcDamageEx (M1k): bypassProtect = -zbroken x0.25; stellarBoosted = move.stellarBoosted
+// (se reutiliza entre golpes del mismo movimiento; in/out); ignoreAbility = ignora habilidades del objetivo.
+struct DamageContext {
+    bool bypassProtect = false;
+    bool stellarBoosted = false;
+    bool ignoreAbility = false;
+    bool sheerForce = false;
+    // M1m: contexto multi-ranura (spread x0.75, Helping Hand, habilidades de aliado)
+    MultiCalcContext multi;
+};
+
+// Tipos actuales (defensivos/ofensivos para STAB): Tera no-Stellar => solo teraTypeActive; Stellar o no-Tera => tipos
+// de la especie actual (para Mega/Primal ya es la especie nueva).
+std::vector<std::string> CurrentTypes(const CcData& data, const BattlePokemon& p);
+bool HasCurrentType(const CcData& data, const BattlePokemon& p, const std::string& type);
+
+int CalcDamageEx(const CcData& data, BattlePokemon& attacker, BattlePokemon& defender,
+                 const ActiveMove& move, bool crit, int roll, int basePower, Weather weather,
+                 const FieldMods& field, DamageContext& ctx);
+
+struct ZMoveInfo {
+    bool valid = false;
+    bool isSpecific = false;   // true: se usa el Z-move especifico tal cual
+    bool isStatus = false;     // true: copia del base + runZPower (Z-<base>)
+    std::string moveId;        // id del movimiento activo (Z-move id, o base id si isStatus)
+    std::string displayName;   // "Shattered Psyche", "Z-Splash", "Pulverizing Pancake"...
+    std::string type;          // tipo del Z activo (minusculas)
+    std::string category;      // "Physical"/"Special"/"Status"
+    int basePower = 0;         // zMoveBasePower para genericos dañinos
+    int actionPriority = 0;    // prioridad de accion: 0 dañinos/especificos; base.priority si isStatus
+};
+
+struct MaxMoveInfo {
+    bool valid = false;
+    bool isGmax = false;
+    bool isMaxGuard = false;
+    std::string moveId;        // "maxstrike", "gmaxwildfire", "maxguard"
+    std::string baseMoveId;    // movimiento base elegido
+    std::string type;          // tipo del Max/G-Max/Max Guard ("normal" para Max Guard)
+    std::string category;      // categoria del base ("Physical"/"Special"/"Status")
+    int basePower = 0;         // maxMovePower del base (160 en gmaxdrumsolo/fireball/hydrosnipe; 0 en Max Guard)
+    int actionPriority = 0;    // 4 si Max Guard; 0 en el resto
+};
+
 enum class EventType {
     MoveUsed, Miss, Crit, Effectiveness, Damage, StatusApplied, StatusCured, Boost, BoostFailed,
     StatusDamage, Faint, Winner, TurnEnd, Failed, Switched, Heal, Drain, Recoil,
     Weather,       // clima puesto/cambiado (text = codigo del clima, value = turnos) o terminado (text = "none")
     Terrain,       // terreno puesto/cambiado (text = "electric"/"grassy"/"psychic"/"misty", value = turnos) o terminado ("none")
     SideCondition, // trampa puesta/actualizada (value = capas), pantalla puesta (value = turnos) o eliminada (value = 0)
-    Swapped,       // M1m: intercambio de ranuras (Ally Switch/Shift/auto-centro); slot = nueva ranura, value = anterior, text = motivo
-    Activated,     // M1m: activacion informativa (After You, Dancer, habilidades de redireccion/absorcion, etc.)
+    Volatile,     // M1l-a: volatil de Pokemon iniciado/actualizado/terminado: text = id ("protect","spikyshield",...,
+                  // "endure","stall","substitute","partiallytrapped","leechseed"); value = duracion/counter/PS/0
+    // M1k
+    FormeChange,      // side, text = speciesId nueva, value = 0 Mega, 1 Ultra, 2 Primal (3 Tera-forme)
+    Mega,             // side, text = itemId (piedra), moveId = forma mega
+    UltraBurst,       // side, text = "ultranecroziumz", moveId = "necrozmaultra"
+    Primal,           // side, text = "redorb"|"blueorb", moveId = forma primigenia
+    Terastallize,     // side, text = tipo Tera activo ("fire".."stellar")
+    ZPower,           // side, moveId = Z-move id (o base si estado), text = baseMoveId (protocolo -zpower)
+    DynamaxStart,     // side, text = "gmax" si G-Max, value = nuevo maxPS
+    DynamaxEnd,       // side, value = PS restaurado
+    ZBroken,          // side = defensor, otherSide = atacante, moveId
+    ClearNegativeBoost, // side = usuario, moveId
+    HealReplacement,  // side = usuario, moveId (slot condition activada)
+    Activate,         // activacion (M1l-a: "protect","feint","broken","substitute","endure"; M1k: "maxguard",
+                      // "focusenergy","followme"...): side = dueno, otherSide = atacante/usuario, moveId, value
+    ClearAllBoosts,   // side -1, text = "haze"
+    MaxMove,          // side, moveId = max/gmax id, text = baseMoveId
+    // M1m:
+    Swapped,          // intercambio de ranuras (Ally Switch/Shift/auto-centro): side, slot = nueva, value = anterior, text = motivo
+    Activated,        // activacion informativa M1m (telepathy, dancer, afteryou, instruct, helpinghand, healer, redireccion)
 };
 
 struct Event {
@@ -214,70 +338,68 @@ struct Event {
     int targetSlot = -1;  // para MoveUsed: ranura objetivo principal (informativo)
 };
 
-// Combate con dos equipos (hasta 6 en el juego; aqui cualquier tamano >= 1) y 1/2/3 activos por bando.
-// Flujo: Start() -> [ChooseMove/ChooseSwitch/ChooseShift/ChooseReplacement -> Step()]...
-// - Singles: misma API y comportamiento que M1a-M1l (sobrecargas legadas sobre la ranura 0).
-// - Dobles/triples: elecciones por ranura (ChooseMove(side, slot, moveIndex, targetSide, targetSlot),
-//   ChooseSwitch(side, slot, teamIndex), ChooseShift(side, slot), ChooseReplacement(side, slot, teamIndex)).
-//   Step() resuelve cambios voluntarios, turno (cola con prioridad/velocidad/shuffle, re-sort dinamico
-//   tras cada accion), residual y limpieza; los reemplazos por ranura se resuelven en un Step() aparte
-//   (no cuenta turno ni gasta tiradas de precision/dano, igual que singles).
+// Combate individual con dos equipos (hasta 6 en el juego; aqui cualquier tamano >= 1).
+// Flujo: Start() -> [ChooseMove/ChooseSwitch -> Step()]...
+// - Turno normal: ambos eligen movimiento o cambio voluntario; Step() resuelve cambios (antes que
+//   los movimientos), luego movimientos por prioridad/velocidad (empate: Random(2), 1 -> bando 1)
+//   y por ultimo residuos.
+// - Si el activo de un bando se debilito y le queda banca: NeedsReplacement(side) = true. El
+//   siguiente Step() SOLO requiere ChooseSwitch de los bandos que deban reemplazar (el otro bando
+//   no elige); aplica el cambio, emite Switched y NO cuenta como turno ni gasta tiradas.
+// - Pivote a mitad de turno (Chilly Reception): el movimiento autoconmuta al usuario, el turno se pausa con
+//   NeedsPivotSwitch(side) = true y solo ese bando elige un cambio valido (ChooseSwitch + BothChosen + Step).
+//   Ese Step introduce al nuevo activo (trampas, habilidad, semilla, Update), resuelve los movimientos rivales
+//   pendientes y cierra el turno (residual incluido). No gasta tiradas de mas.
 // - Ganador cuando todos los miembros de un equipo estan debilitados.
 class Battle {
 public:
-    // Constructores existentes (singles, equipo 1v1 o equipos):
     Battle(const CcData& data, std::vector<BattlePokemon> team1, std::vector<BattlePokemon> team2, IBattleRng& rng);
     // Atajo 1v1 (equipos de un solo Pokemon).
     Battle(const CcData& data, BattlePokemon p1, BattlePokemon p2, IBattleRng& rng);
-    // Nuevo constructor con formato (orden del vector = orden de equipo; los N primeros vivos son activos iniciales):
+    // M1m: constructor con formato (orden del vector = equipo; los N primeros vivos son activos iniciales).
     Battle(const CcData& data, BattleFormat fmt, std::vector<BattlePokemon> team1,
            std::vector<BattlePokemon> team2, IBattleRng& rng);
 
     void Start();
-
-    // --- Singles (ranura 0), se mantienen tal cual ---
     void ChooseMove(int side, int moveIndex);
     void ChooseSwitch(int side, int teamIndex);
     bool HasChosen(int side) const;
     bool BothChosen() const;
-    // --- Multi-ranura ---
-    // moveIndex = 0..3; targetSide/targetSlot = -1 si el movimiento no admite objetivo explicito.
-    // Devuelve false (y no registra eleccion) si la eleccion es invalida para esa ranura.
+    // M1m: API multi-ranura
     bool ChooseMove(int side, int slot, int moveIndex, int targetSide = -1, int targetSlot = -1);
-    bool ChooseSwitch(int side, int slot, int teamIndex); // slot = ranura del activo que sale; teamIndex = indice ESTABLE de banca
-    bool ChooseShift(int side, int slot);                 // solo triples: ranura 0 o 2 -> intercambia con 1
-    // Reemplazos: se elige ranura caida y teamIndex de banca; el entrante ocupa esa misma ranura.
-    bool ChooseReplacement(int side, int slot, int teamIndex); // alias de ChooseSwitch en fase de reemplazo
+    bool ChooseSwitch(int side, int slot, int teamIndex);
+    bool ChooseReplacement(int side, int slot, int teamIndex);
+    bool ChooseShift(int side, int slot);
     bool HasChosen(int side, int slot) const;
-    bool SideReady(int side) const;   // todas las elecciones requeridas de ese bando completas
-    bool AllChosen() const;           // ambos bandos listos (sustituye a BothChosen en multi-ranura)
+    bool SideReady(int side) const;
+    bool AllChosen() const;
     void Step();
 
     // Consulta
     BattleFormat GetFormat() const { return format; }
     BattleFormat Format() const { return format; }
     int ActivePerHalf() const { return activePerHalf; }
-    const BattlePokemon* Active(int side, int slot) const; // nullptr si slot vacio/fuera de rango
-    const BattlePokemon& Get(int side) const { return Get(side, 0); } // legacy singles
-    const BattlePokemon& Get(int side, int slot) const;               // requiere ranura valida
+    const BattlePokemon* Active(int side, int slot) const; // nullptr si ranura vacia/fuera de rango
+    const BattlePokemon& Get(int side) const { return Get(side, 0); }        // legacy singles
+    const BattlePokemon& Get(int side, int slot) const;
     // Acceso mutable al activo (tras Start) para cargar estado guardado o preparar pruebas.
-    BattlePokemon& Mutable(int side) { return Mutable(side, 0); } // legacy singles
+    BattlePokemon& Mutable(int side) { return Mutable(side, 0); }            // legacy singles
     BattlePokemon& Mutable(int side, int slot);
     int TeamSize(int side) const { return static_cast<int>(team[side].size()); }
     const BattlePokemon& TeamMember(int side, int idx) const { return team[side][idx]; }
     BattlePokemon& MutableTeamMember(int side, int idx) { return team[side][idx]; }
-    int ActiveIndex(int side) const { return ActiveIndex(side, 0); } // legacy singles
-    int ActiveIndex(int side, int slot) const;                       // teamIndex o -1
-    int SlotOfTeamIndex(int side, int teamIndex) const;              // -1 si esta en banca
-    std::vector<int> BenchIndices(int side) const;                   // indices estables de banca vivos
+    int ActiveIndex(int side) const { return ActiveIndex(side, 0); }        // legacy singles
+    int ActiveIndex(int side, int slot) const;
+    int SlotOfTeamIndex(int side, int teamIndex) const;
+    std::vector<int> BenchIndices(int side) const;
     bool NeedsReplacement(int side) const;
     bool NeedsReplacement(int side, int slot) const;
-    // Validacion (misma tabla que validTargetLoc de Showdown):
+    // Validacion multi-ranura (misma tabla que validTargetLoc de Showdown)
     bool IsValidTarget(int side, int slot, int moveIndex, int targetSide, int targetSlot) const;
     bool IsValidMoveChoice(int side, int slot, int moveIndex, int targetSide, int targetSlot) const;
     bool IsValidSwitchChoice(int side, int slot, int teamIndex) const;
     bool IsValidShift(int side, int slot) const;
-    // Helpers de objetivos (traduccion directa de Showdown):
+    bool IsValidTargetLoc(int side, int slot, int targetSide, int targetSlot, const std::string& targetType) const;
     std::vector<SlotRef> GetMoveTargets(int side, int slot, const MoveData& mv,
                                         int targetSide = -1, int targetSlot = -1, bool applyRedirection = true);
     SlotRef RandomTarget(int side, int slot, const MoveData& mv, bool consumeRng = true);
@@ -286,7 +408,6 @@ public:
     std::vector<SlotRef> AdjacentFoes(int side, int slot) const;
     std::vector<SlotRef> Allies(int side, int slot) const;
     std::vector<SlotRef> Foes(int side, int slot, bool includeFainted = false) const;
-
     int TurnCount() const { return turnCount; }
     int Winner() const { return winner; } // -1 sin ganador
     Weather CurrentWeather() const { return weather; }
@@ -294,59 +415,107 @@ public:
     Terrain CurrentTerrain() const { return terrain; }
     int TerrainTurnsLeft() const { return terrainTurns; } // turnos que le quedan al terreno (0 si no hay)
     // Trampa de entrada o pantalla en el lado `side` (0/1) por id:
+    // - trampas ("stealthrock","spikes","toxicspikes","stickyweb"): 0 ausente; capas (1..3 Spikes, 1..2 TSpikes, 1 resto).
+    // - pantallas ("reflect","lightscreen","auroraveil"): 1 activa, 0 ausente.
     int SideLayers(int side, const std::string& id) const;
     // Turnos restantes de una pantalla (0 si no esta activa).
     int SideConditionTurnsLeft(int side, const std::string& id) const;
     // Pivote a mitad de turno: true si el bando `side` debe elegir cambio (Chilly Reception) y aun no se ha reanudado.
     bool NeedsPivotSwitch(int side) const { return pivotPending && pivotSide == side; }
+    // M1l-a: PS restantes del sustituto del activo (mismo que Get(side).subHp; -1 = sin sustituto).
+    int SubstituteHp(int side) const { return team[side][active[side][0]].subHp; }
+    int SubstituteHp(int side, int slot) const { return Get(side, slot).subHp; }
     const std::vector<Event>& Events() const { return events; }
     const Event* FindEvent(EventType type) const;
     const Event* FindEvent(EventType type, int side, int slot) const;
 
+    // --- M1k: Mega/Primal/Ultra, Tera, Z-movimientos y Dynamax/G-Max ---
+    // Consultas de disponibilidad (no mutan)
+    bool CanMegaEvolve(int side, int slot = 0) const;
+    bool CanUltraBurst(int side, int slot = 0) const;
+    bool CanTerastallize(int side, int slot = 0) const;
+    bool CanDynamax(int side, int slot = 0) const;
+    bool CanGigantamax(int side, int slot = 0) const;
+    bool HasAnyZMove(int side, int slot = 0) const;
+    ZMoveInfo GetZMove(int side, int moveIndex, int slot = 0) const;
+    MaxMoveInfo GetMaxMove(int side, int moveIndex, int slot = 0) const;
+    // Declaracion de la gimmick para el proximo Step (false si no procede; no cambia estado si false)
+    bool SetMegaChoice(int side, bool on = true);
+    bool SetZMoveChoice(int side, bool on = true);
+    bool SetTeraChoice(int side, const std::string& typeId); // "" => usar p.teraType; valida tipo en {18 tipos, "stellar"}
+    bool SetDynamaxChoice(int side, bool on = true);
+    // M1m: variantes por ranura
+    bool SetMegaChoice(int side, int slot, bool on = true);
+    bool SetZMoveChoice(int side, int slot, bool on = true);
+    bool SetTeraChoice(int side, int slot, const std::string& typeId);
+    bool SetDynamaxChoice(int side, int slot, bool on = true);
+    void ClearGimmickChoices(int side); // pending = {} (y banderas de la eleccion)
+    // Estado de solo lectura
+    bool MegaUsed(int side) const { return side >= 0 && side <= 1 && megaUsed[side]; }
+    bool DynamaxUsed(int side) const { return side >= 0 && side <= 1 && dynamaxUsed[side]; }
+    bool TeraUsed(int side) const { return side >= 0 && side <= 1 && teraUsed[side]; }
+    bool ZMoveUsed(int side) const { return side >= 0 && side <= 1 && zMoveUsed[side]; }
+    bool IsDynamaxed(int side) const { return side >= 0 && side <= 1 && Get(side, 0).dynamaxed; }
+    bool IsTerastallized(int side) const { return side >= 0 && side <= 1 && Get(side, 0).terastallized; }
+    int DynamaxTurnsLeft(int side) const { if (side < 0 || side > 1) return 0; const auto& p = Get(side, 0); return p.dynamaxed ? 3 - p.dynamaxTurns : 0; }
+    bool IsDynamaxed(int side, int slot) const { return side >= 0 && side <= 1 && slot >= 0 && slot < activePerHalf && Get(side, slot).dynamaxed; }
+    bool IsTerastallized(int side, int slot) const { return side >= 0 && side <= 1 && slot >= 0 && slot < activePerHalf && Get(side, slot).terastallized; }
+    int DynamaxTurnsLeft(int side, int slot) const { if (side < 0 || side > 1 || slot < 0 || slot >= activePerHalf) return 0; const auto& p = Get(side, slot); return p.dynamaxed ? 3 - p.dynamaxTurns : 0; }
+
 private:
     enum class ChoiceKind : uint8_t { None = 0, Move, Switch, Shift };
+    struct GimmickChoice {
+        bool mega = false;
+        bool zmove = false;
+        bool tera = false;
+        bool dynamax = false;
+        std::string teraType; // "" => usar BattlePokemon.teraType
+    };
     struct Choice {
         ChoiceKind kind = ChoiceKind::None;
-        int index = -1;          // Move: indice 0..3; Switch: teamIndex estable de banca
-        int targetSide = -1;     // -1 = sin objetivo explicito (spread/self/lado/campo)
+        int index = -1;
+        // M1m: objetivo explicito (solo elecciones normales; -1 = sin objetivo explicito)
+        int targetSide = -1;
         int targetSlot = -1;
-        // Reservado M1k/M1l:
-        bool megax = false, megay = false;
-        bool zMove = false, dynamax = false, terastallize = false;
+        // copia de pendingGimmick[side][slot] en el momento de ChooseMove
+        bool mega = false;
+        bool zmove = false;
+        bool tera = false;
+        bool dynamax = false;
         std::string teraType;
     };
     struct QueuedAction {
         int side = 0;
         int teamIndex = -1;   // identidad estable del Pokemon en team[side]
-        ChoiceKind kind = ChoiceKind::Move; // Move o Shift
-        int moveIndex = -1;
+        ChoiceKind kind = ChoiceKind::Move; // Move, Switch o Shift
+        int moveIndex = -1;   // Move: indice 0..3; Switch: teamIndex entrante
         int targetLoc = 0;    // loc relativa (signo por bando) resuelta al construir la cola
         int originalTargetSide = -1;
-        int originalTargetTeam = -1; // teamIndex del originalTarget (tracksTarget)
-        int priorityTenths = 0; // prioridad*10 + fractionalPriority
-        int fractional = 0;     // fractionalPriority en decimas (+1 = +0.1)
+        int originalTargetTeam = -1;
+        int priorityTenths = 0;
+        int fractional = 0;
         int speed = 0;
         int order = 200;
         int seq = 0;
+        ActiveMove am;        // movimiento activo (Z/Max/Tera) para acciones Move
     };
-    struct SideConds {
-        int stealthrock = 0;
-        int spikes = 0;
-        int toxicspikes = 0;
-        int stickyweb = 0;
-        int reflectTurns = 0;
-        int lightScreenTurns = 0;
-        int auroraVeilTurns = 0;
-        std::vector<std::string> order;
+    struct PendingMove {
+        int side = -1;
+        int slot = 0;
+        int index = -1;
+        ActiveMove am;
     };
 
     void Emit(Event e);
     bool AnyAlive(int side) const;
-    const BattlePokemon* MonPtr(SlotRef s) const; // nullptr si ranura vacia
+    const BattlePokemon* MonPtr(SlotRef s) const;
     BattlePokemon* MutableMonPtr(SlotRef s);
     const BattlePokemon& MonAt(SlotRef s) const { return team[s.side][active[s.side][s.slot]]; }
     BattlePokemon& MonAt(SlotRef s) { return team[s.side][active[s.side][s.slot]]; }
+    bool IsValidMoveChoice(int side, int moveIndex) const;
+    bool IsValidSwitchChoice(int side, int teamIndex) const;
     bool IsValidChoice(int side, const Choice& c) const;
+    bool IsValidChoiceSlot(int side, int slot, const Choice& c) const;
     bool ValidTargetGeom(SlotRef source, SlotRef target, const std::string& targetType) const;
     bool TracksTarget(SlotRef user, const MoveData& mv) const;
     bool IsSmartTargetMove(const MoveData& mv) const;
@@ -365,113 +534,158 @@ private:
     bool WillMoveTeam(int side, int teamIndex) const;
     void SwapPositions(int side, int fromSlot, int toSlot, const std::string& reason);
     void SetEmitContext(SlotRef actor, SlotRef target);
-
-    // Singles legacy + multi-slot shared internals:
-    bool BeforeMoveChecks(SlotRef user, int idx, MoveData& mv, int& magnitudeBp, bool external = false, const MoveData* overrideMove = nullptr);
-    void ResolveSingleTargetBody(SlotRef user, int idx, MoveData mv, int magnitudeBp, SlotRef usedTarget, SlotRef target, bool external);
-    void ExecuteSpreadDamage(SlotRef user, int idx, MoveData mv, int magnitudeBp, std::vector<SlotRef> targets, bool spreadHit, bool smartTargetActive, bool external);
-    void ExecuteMultiStatus(SlotRef user, int idx, MoveData mv, int magnitudeBp, std::vector<SlotRef> targets, bool spreadHit, bool external);
-    void ResolveQueuedMove(const QueuedAction& a, bool external = false, const SlotRef* externalTarget = nullptr, const MoveData* overrideMove = nullptr, const Choice* overrideChoice = nullptr);
-    void RunDancer(SlotRef user, const MoveData& mv, SlotRef primaryTarget, bool didSomething);
-    CalcContext BuildCalcContext(SlotRef user, SlotRef target, bool spreadHit);
-
     void SwitchIn(int side, int teamIndex, bool runEntryAbility = true, bool runHazards = true, bool runUpdate = true);
     void SwitchInSlot(int side, int slot, int teamIndex, bool runEntryAbility = true, bool runHazards = true, bool runUpdate = true);
-    void ResolveAction(int side, int moveIndex);
+    void ResolveAction(int side, int moveIndex, const ActiveMove& am);
+    void ResolveActionSlot(SlotRef user, SlotRef target, int moveIndex, const ActiveMove& am);
+    bool ApplyStatus(int targetSide, Status st, bool quiet = false);
     bool ApplyStatus(SlotRef target, Status st, bool quiet = false, SlotRef source = {}, bool secondary = false);
-    bool ApplyStatus(int targetSide, Status st, bool quiet = false) { return ApplyStatus(SlotRef{targetSide, 0}, st, quiet); }
+    bool ApplyBoosts(int targetSide, const std::map<std::string, int>& boosts, const std::string& moveId, int sourceSide);
     bool ApplyBoosts(SlotRef target, const std::map<std::string, int>& boosts, const std::string& moveId, SlotRef source, bool secondary = false);
-    bool ApplyBoosts(int targetSide, const std::map<std::string, int>& boosts, const std::string& moveId, int sourceSide) {
-        return ApplyBoosts(SlotRef{targetSide, 0}, boosts, moveId, SlotRef{sourceSide, 0});
-    }
+    bool ApplyVolatileConfusion(int targetSide);
     bool ApplyVolatileConfusion(SlotRef target);
-    bool ApplyVolatileConfusion(int targetSide) { return ApplyVolatileConfusion(SlotRef{targetSide, 0}); }
+    void ApplySubstituteDamage(int attackerSide, int targetSide, const MoveData& mv, int dmg);
+    void ApplySubstituteDamage(SlotRef attacker, SlotRef target, const MoveData& mv, int dmg);
+    bool RunSpinCleanup(int side, const std::string& moveId);
+    bool RunSpinCleanup(SlotRef user, const std::string& moveId);
+    void ApplyLifeOrbRecoil(int side);
+    void ApplyLifeOrbRecoil(SlotRef user);
     void ApplyEndOfTurn();
     void HealerResidual(SlotRef user);
+    void ApplyIntimidate(int side);
     void ApplyIntimidate(SlotRef user);
-    void ApplyEntryAbility(SlotRef s);  // clima/terreno de habilidad al entrar + Intimidate + entrada L1
-    void ApplyEntryAbility(int side) { ApplyEntryAbility(SlotRef{side, 0}); }
+    void ApplyEntryAbility(int side);  // clima/terreno de habilidad al entrar + Intimidate + entrada L1
+    void ApplyEntryAbility(SlotRef s);
+    void ApplyEntryHazards(int side);  // trampas del lado al entrar el activo
     void ApplyEntryHazards(SlotRef s);
-    void ApplyEntryHazards(int side) { ApplyEntryHazards(SlotRef{side, 0}); }
-    void RunUpdateCures();
     bool SetWeather(Weather w, int duration, int sourceSide, const std::string& moveId = "");
+    void WeatherAbilityTick(int side); // onWeather de habilidades (Dry Skin, Rain Dish, Ice Body, Solar Power)
     void WeatherAbilityTick(SlotRef s);
+    int IndirectDamage(int side, int amount, const std::string& source);
     int IndirectDamage(SlotRef target, int amount, const std::string& source);
-    int IndirectDamage(int side, int amount, const std::string& source) { return IndirectDamage(SlotRef{side, 0}, amount, source); }
+    int HealMon(int side, int amount, const std::string& source);
     int HealMon(SlotRef target, int amount, const std::string& source);
-    int HealMon(int side, int amount, const std::string& source) { return HealMon(SlotRef{side, 0}, amount, source); }
+    bool ApplySideCondition(int targetSide, const std::string& cond, int userSide, const std::string& moveId);
     bool ApplySideCondition(int targetSide, const std::string& cond, SlotRef user, const std::string& moveId);
     bool RemoveSideCondition(int side, const std::string& cond, const std::string& moveId);
-    bool RemoveAllHazards(int side, const std::string& moveId);
-    bool RemoveScreens(int side, const std::string& moveId);
+    bool RemoveAllHazards(int side, const std::string& moveId); // orden Spikes, TSpikes, Stealth Rock, Sticky Web
+    bool RemoveScreens(int side, const std::string& moveId);    // Reflect, Light Screen, Aurora Veil (orden Showdown)
     bool SetTerrain(Terrain t, int duration, int sourceSide, const std::string& moveId = "");
     bool ClearTerrain(const std::string& moveId = "");
-    void ApplyTerrainSeeds();
+    void ApplyTerrainSeeds();      // onTerrainChange: semillas de los activos que coincidan con el terreno (por velocidad)
+    void ApplyEntrySeed(int side); // onStart (prioridad -1) al entrar
     void ApplyEntrySeed(SlotRef s);
-    void ApplyEntrySeed(int side) { ApplyEntrySeed(SlotRef{side, 0}); }
+    void TryUseSeed(int side);     // consume la semilla del activo si el terreno coincide y sube Def/SpD +1
     void TryUseSeed(SlotRef s);
-    void TryUseSeed(int side) { TryUseSeed(SlotRef{side, 0}); }
     bool AnyAliveBench(int side) const;
-    void FinishTurn();
-    void RunUpdate();
-    void ApplySwitchInItems();
-    void ApplyAfterMoveItems();
+    void FinishTurn(); // residual + limpieza + TurnEnd (se reutiliza al reanudar un pivote)
+    void RunUpdate();  // eachEvent("Update") de Showdown: handlers de objeto de ambos activos en orden de velocidad
+    void ApplySwitchInItems(); // onAnySwitchIn: White Herb (prioridad -2) y Mirror Herb (-3)
+    void ApplyAfterMoveItems(); // onAnyAfterMove: White Herb y Mirror Herb
+    bool ApplyWhiteHerb(int side);
     bool ApplyWhiteHerb(SlotRef s);
-    bool ApplyWhiteHerb(int side) { return ApplyWhiteHerb(SlotRef{side, 0}); }
+    bool ApplyMirrorHerb(int side);
     bool ApplyMirrorHerb(SlotRef s);
-    bool ApplyMirrorHerb(int side) { return ApplyMirrorHerb(SlotRef{side, 0}); }
+    bool ConsumeUseItem(int side, const std::string& itemId, const std::map<std::string, int>& boosts);
     bool ConsumeUseItem(SlotRef s, const std::string& itemId, const std::map<std::string, int>& boosts);
-    bool ConsumeUseItem(int side, const std::string& itemId, const std::map<std::string, int>& boosts) {
-        return ConsumeUseItem(SlotRef{side, 0}, itemId, boosts);
-    }
     void CheckWinner();
-    bool IsGrounded(const BattlePokemon& p) const;
+    bool IsGrounded(const BattlePokemon& p) const; // usa tipos actuales (Tera) y Levitate
     bool PowderImmune(const BattlePokemon& p) const;
-    bool HasLivingAllyAbility(SlotRef s, const char* ability, const char* alsoAbility = nullptr) const;
     SlotRef FindAllyAbilityHolder(SlotRef s, const char* ability, bool includeSelf) const;
+    bool HasLivingAllyAbility(SlotRef s, const char* ability, const char* alsoAbility = nullptr) const;
+    MultiCalcContext BuildMultiCalcContext(SlotRef user, SlotRef target, bool spreadHit);
+    bool BeforeMoveChecksMulti(SlotRef user, SlotRef primaryTarget, int idx, ActiveMove& am, int& magnitudeBp, bool external, const MoveData* overrideMove);
+    void ExecuteSpreadDamage(SlotRef user, int idx, ActiveMove am, int magnitudeBp, std::vector<SlotRef> targets, bool spreadHit, bool smartTargetActive, bool external);
+    void ExecuteMultiStatus(SlotRef user, int idx, ActiveMove am, int magnitudeBp, std::vector<SlotRef> targets, bool spreadHit, bool external);
+    void ResolveQueuedMove(const QueuedAction& a, bool external = false, const MoveData* overrideMove = nullptr, const ActiveMove* overrideAm = nullptr);
+    void RunDancer(SlotRef user, const MoveData& mv, SlotRef primaryTarget, bool didSomething);
     void StepMulti();
     void StepReplacementMulti();
-    void RunQueuedActionsMulti();
     void StepMultiNormal();
+    void RunQueuedActionsMulti();
     void SortQueue(std::vector<QueuedAction>& q);
     void RecomputeAndSortQueue();
-    void BuildMoveQueue(const std::array<std::array<Choice, kMaxActive>, 2>& c);
     void CheckAutoCenter();
+
+    // M1k: helpers de gimmicks
+    bool RunMegaOrUltra(int side);
+    bool RunMegaOrUltra(SlotRef s);
+    bool RunPrimalIfAny(int side);
+    bool RunPrimalIfAny(SlotRef s);
+    void StartDynamax(int side);
+    void StartDynamax(SlotRef s);
+    void EndDynamax(int side);
+    void EndDynamax(SlotRef s);
+    bool RunTerastallize(int side, const std::string& typeId);
+    bool RunTerastallize(SlotRef s, const std::string& typeId);
+    void RunZPower(int side, const ActiveMove& am);
+    void RunZPower(SlotRef s, const ActiveMove& am);
+    void ApplyMaxEffects(int side, const ActiveMove& am, int hitsDone);
+    void ApplyMaxEffects(SlotRef user, SlotRef target, const ActiveMove& am, int hitsDone);
+    ActiveMove BuildActiveMove(int side, const Choice& c, int moveIndex) const;
+    ActiveMove BuildActiveMove(int side, int slot, const Choice& c, int moveIndex) const;
+    void ApplyHealReplacement(int side);
+    void ApplyHealReplacement(SlotRef s);
+    void SyncTailwindFlags(int side);
+    static bool IsValidTeraType(const std::string& type);
+
+    struct SideConds {
+        int stealthrock = 0;
+        int spikes = 0;
+        int toxicspikes = 0;
+        int stickyweb = 0;
+        int reflectTurns = 0;
+        int lightScreenTurns = 0;
+        int auroraVeilTurns = 0;
+        // M1k
+        int gmaxwildfire = 0, gmaxvinelash = 0, gmaxcannonade = 0, gmaxvolcalith = 0; // turnos restantes (0..4)
+        bool gmaxsteelsurge = false;
+        bool healreplacement = false;
+        int tailwindTurns = 0;
+        std::vector<std::string> order; // orden de creacion (Showdown aplica las trampas al entrar en este orden)
+    };
 
     const CcData& data;
     std::vector<BattlePokemon> team[2];
     BattleFormat format = cc::Format::Singles;
     int activePerHalf = 1;
-    std::array<int, kMaxActive> active[2] = {{-1, -1, -1}, {-1, -1, -1}}; // teamIndex por ranura; -1 = vacia
+    std::array<int, kMaxActive> active[2] = {{0, -1, -1}, {0, -1, -1}}; // teamIndex por ranura; -1 = vacia (slot 0 = 0 pre-Start legacy)
     std::array<std::array<Choice, kMaxActive>, 2> chosen{};
     std::array<std::array<bool, kMaxActive>, 2> replacementDone{};
+    std::array<std::array<GimmickChoice, kMaxActive>, 2> pendingGimmick{};
     IBattleRng& rng;
     int turnCount = 0;
     int winner = -1;
     Weather weather = Weather::None;
     int weatherTurns = 0;
+    int extremeWeatherSource = -1; // bando cuyo Pokemon mantiene un clima extremo (Desolate Land/Primordial Sea/Delta Stream); -1 = ninguno
     Terrain terrain = Terrain::None;
     int terrainTurns = 0;
     SideConds sides[2];
+    // M1k: cupos por bando y batalla
+    bool megaUsed[2] = {false, false};
+    bool dynamaxUsed[2] = {false, false};
+    bool teraUsed[2] = {false, false};
+    bool zMoveUsed[2] = {false, false};
+    // Estado de turno compartido:
+    bool pendingMove[2][kMaxActive] = {{false, false, false}, {false, false, false}}; // queue.willMove por ranura
+    int turnMoveResult[2][kMaxActive] = {{0, 0, 0}, {0, 0, 0}}; // 0 sin definir, 1 exito, 2 fallo, 3 NOT_FAIL
+    bool actionSelfSwitch = false;        // el ultimo ResolveAction pidio autoconmutacion (Chilly Reception / Parting Shot)
+    int actionSelfSwitchSide = -1;
+    int actionSelfSwitchSlot = 0;
     bool pivotPending = false;            // turno pausado esperando ChooseSwitch del bando que pivota
     int pivotSide = -1;
     int pivotSlot = 0;
-    std::vector<std::pair<int, int>> pivotRemaining; // singles: (bando, indice movimiento) pendientes tras el pivote
+    std::vector<PendingMove> pivotRemaining; // movimientos pendientes tras el pivote (con su ActiveMove)
     std::vector<QueuedAction> queue;      // multi: cola de acciones pendientes del turno (sin la actual)
-    std::vector<QueuedAction> pivotQueue; // multi: cola pendiente tras Chilly Reception
-    bool actionSelfSwitch = false;        // el ultimo ResolveAction pidio autoconmutacion (Chilly Reception)
-    int actionSelfSwitchSide = -1;
-    int actionSelfSwitchSlot = 0;
+    std::vector<QueuedAction> pivotQueue; // multi: cola pendiente tras autoconmutacion
     std::vector<Event> events;
-    // Contexto para rellenar slot/otherSlot de eventos generados por el codigo single-target heredado:
+    // Contexto para rellenar slot/otherSlot de eventos generados por codigo single-target heredado:
     SlotRef evActor{-1, -1};
     SlotRef evTarget{-1, -1};
     bool evHasContext = false;
+    bool resolvingExternal = false;
     int effectOrderCounter = 0;
-
-public:
-    // Helpers internos expuestos para tests de tablas de objetivos:
-    bool IsValidTargetLoc(int side, int slot, int targetSide, int targetSlot, const std::string& targetType) const;
 };
 
 } // namespace cc
