@@ -18,11 +18,18 @@ struct SpeciesData {
     std::vector<std::string> types; // ids en minusculas ("electric")
     StatBlock baseStats;
     std::map<std::string, std::string> abilities; // "0","1","H","S" -> nombre EN
+    std::map<std::string, std::string> abilityIds; // "0","1","H","S" -> id en minusculas
     double weightkg = 0.0;
     int weighthg = 0; // peso en hectogramos (Showdown getWeight sin habilidades/objetos)
     int gen = 0;
     bool nfe = false; // puede evolucionar (Eviolite)
     std::string forme, baseSpecies, isNonstandard;
+    // M1k: Mega/Primal/Ultra/G-Max/Tera-formas
+    std::string baseSpeciesId; // id de la especie base (siempre; p. ej. "charizard" para Charizard-Mega-X)
+    std::string canGigantamax; // id del G-Max move ("gmaxwildfire") o ""
+    std::string requiredItem, requiredMove, changesFrom; // ids en minusculas o ""
+    std::vector<std::string> battleOnly; // ids de especies (formas solo de batalla)
+    bool isMega = false, isPrimal = false, cannotDynamax = false;
 };
 
 struct SecondaryData {
@@ -68,6 +75,7 @@ struct MoveData {
     int recoilNum = 0, recoilDen = 1;  // recoil [num, den] (retroceso: dana al usuario)
     bool defrost = false;              // flags.defrost (Scald, Flame Wheel...): puede usarse congelado y lo cura
     bool contact = false;              // flags.contact (Tough Claws, Fluffy)
+    // M1g2/M1h3/M1h4: flags de movimiento
     bool bullet = false;               // flags.bullet (Bulletproof)
     bool sound = false;                // flags.sound (Soundproof)
     bool punch = false;                // flags.punch (Iron Fist)
@@ -78,6 +86,19 @@ struct MoveData {
     bool wind = false;                 // flags.wind (Wind Rider)
     bool heal = false;                 // flags.heal (Triage)
     bool sheerForceActive = false;     // transitorio: Sheer Force elimino secondaries/self del movimiento actual
+    // flags de proteccion/sustituto (M1l-a) y campos de Z/Max/Tera (M1k)
+    bool protectFlag = false;          // flags.protect (lo bloquean los escudos de la familia Protect / Max Guard)
+    bool bypassSub = false;            // flags.bypasssub (ignora el sustituto)
+    bool stallingMove = false;         // stallingMove de Showdown (familia Protect, Endure, Max Guard, Mat Block)
+    bool breaksProtect = false;        // breaksProtect de Showdown (Feint, Phantom Force, Shadow Force, Hyperspace Fury/Hole)
+    std::string nonGhostTarget;        // nonGhostTarget de Showdown (Curse: "self") o ""
+    int maxMovePower = 0;              // maxMove.basePower (0 si no aplica: Z, Max, estado y Struggle)
+    int zMoveBasePower = 0;            // zMove.basePower (solo movimientos daninos genericos Z)
+    bool hasZMove = false;             // existe el bloque zMove en los datos
+    std::map<std::string, int> zMoveBoost; // zMove.boost (Z de estado)
+    std::string zMoveEffect;           // zMove.effect (Z de estado)
+    bool basePowerCallback = false;    // el movimiento tiene basePowerCallback en Showdown (excepcion boost Tera 60)
+    std::string selfVolatileStatus;    // move.self.volatileStatus (p. ej. "mustrecharge")
     SecondaryData secondary;           // bloque secondary (respaldo; Showdown usa secondaries[])
     std::vector<SecondaryData> secondaries; // secondaries[] (Fire Fang, Triple Arrows...): una tirada Random(100) por entrada
     std::string shortDescEn;
@@ -107,13 +128,18 @@ struct AbilityData {
 struct ItemData {
     std::string id, nameEn, nameEs, shortDescEn, isNonstandard;
     int num = 0;
-    std::map<std::string, std::string> megaStone;
-    std::vector<std::string> itemUser;
-    bool hasZMove = false;
-    std::string zMoveName, zMoveType, zMoveFrom;
+    std::map<std::string, std::string> megaStone; // clave especie (nombre EN normalizado al cargar) -> forma Mega (id)
+    std::vector<std::string> itemUser;    // especies (nombres EN, como en Showdown/items.json)
+    std::vector<std::string> itemUserIds; // especies (ids normalizados) para el motor (Z especifico / M1k)
     bool isBerry = false;
     bool isGem = false;
     std::map<std::string, int> boosts; // boosts aplicados al consumirse (useItem)
+    bool isPrimalOrb = false;
+    bool hasZMove = false;
+    bool zMoveGeneric = false;         // zMove === true (cristal generico por tipo)
+    std::string zMoveName, zMoveType, zMoveFrom; // nombres/valores originales (zMoveType en minusculas)
+    std::string zMoveId;               // id del Z move especifico ("" si generico)
+    std::string zMoveFromId;           // id del movimiento base requerido ("" si generico)
 };
 
 struct CcData {

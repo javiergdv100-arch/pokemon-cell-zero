@@ -184,6 +184,13 @@ ok(M.chillyreception?.weather === "snowscape" && M.chillyreception?.selfSwitch =
 ok(M.defog?.target === "normal" && M.defog?.accuracy === true, `defog = ${JSON.stringify({ t: M.defog?.target, a: M.defog?.accuracy })}`);
 ok(M.rapidspin?.basePower === 50 && M.rapidspin?.secondaries?.[0]?.self?.boosts?.spe === 1, `rapidspin = ${JSON.stringify({ b: M.rapidspin?.basePower, s: M.rapidspin?.secondaries })}`);
 ok(M.thunder?.accuracy === 70 && M.hurricane?.accuracy === 70 && M.blizzard?.accuracy === 70, `thunder/hurricane/blizzard acc = ${JSON.stringify({ t: M.thunder?.accuracy, h: M.hurricane?.accuracy, b: M.blizzard?.accuracy })}`);
+// M1l: familia Protect (stallingMove), rotura de Protect (breaksProtect) y Curse (nonGhostTarget)
+const stallMoves = moves.filter((m) => m.stallingMove === true).map((m) => m.id).sort();
+ok(JSON.stringify(stallMoves) === JSON.stringify(["banefulbunker", "burningbulwark", "detect", "endure", "kingsshield", "matblock", "maxguard", "obstruct", "protect", "silktrap", "spikyshield"]), `stallingMove = ${JSON.stringify(stallMoves)}`);
+const breakProtectMoves = moves.filter((m) => m.breaksProtect === true).map((m) => m.id).sort();
+ok(JSON.stringify(breakProtectMoves) === JSON.stringify(["feint", "hyperspacefury", "hyperspacehole", "phantomforce", "shadowforce"]), `breaksProtect = ${JSON.stringify(breakProtectMoves)}`);
+ok(M.curse?.nonGhostTarget === "self" && M.tackle?.nonGhostTarget === undefined, `nonGhostTarget = ${JSON.stringify({ curse: M.curse?.nonGhostTarget, tackle: M.tackle?.nonGhostTarget })}`);
+ok(M.protect?.stallingMove === true && M.substitute?.stallingMove === undefined && M.detect?.stallingMove === true && M.feint?.breaksProtect === true && M.tackle?.breaksProtect === undefined, "stallingMove/breaksProtect en movimientos de referencia");
 ok(moves.every((m) => m.nameEn && m.nameEs), "hay movimientos sin nameEn/nameEs");
 ok(dupCount(moves.map((m) => m.id)) === 0, `moves: hay ${dupCount(moves.map((m) => m.id))} ids duplicados`);
 const hpVariants = moves.filter((m) => m.id.startsWith("hiddenpower"));
@@ -209,8 +216,9 @@ const I = Object.fromEntries(items.map((i) => [i.id, i]));
 ok(I.leftovers?.nameEs === "Restos", `leftovers nameEs = ${I.leftovers?.nameEs}`);
 ok(!!I.charizarditex, "falta charizarditex");
 ok(dupCount(items.map((i) => i.id)) === 0, `items: hay ${dupCount(items.map((i) => i.id))} ids duplicados`);
-ok(I.charizarditex?.megaStone?.Charizard === "Charizard-Mega-X", `charizarditex megaStone = ${JSON.stringify(I.charizarditex?.megaStone)}`);
-ok(I.normaliumz?.zMoveType === "Normal", `normaliumz zMoveType = ${JSON.stringify(I.normaliumz?.zMoveType)}`);
+const idOf = (s) => String(s).toLowerCase().replace(/[^a-z0-9]/g, "");
+ok(idOf(Object.keys(I.charizarditex?.megaStone || {})[0] || "") === "charizard" && idOf(I.charizarditex?.megaStone?.Charizard || "") === "charizardmegax", `charizarditex megaStone = ${JSON.stringify(I.charizarditex?.megaStone)}`);
+ok(I.normaliumz?.zMoveType === "Normal" && I.normaliumz?.zMove === true, `normaliumz = ${JSON.stringify({ z: I.normaliumz?.zMove, t: I.normaliumz?.zMoveType })}`);
 ok(I.snorliumz?.zMove === "Pulverizing Pancake" && I.snorliumz?.zMoveFrom === "Giga Impact", `snorliumz = ${JSON.stringify({ zMove: I.snorliumz?.zMove, zMoveFrom: I.snorliumz?.zMoveFrom })}`);
 // M1h2/M1h3/M1h4: flags y boosts de objeto
 ok(items.filter((i) => i.isBerry === true).length === 77, `items isBerry = ${items.filter((i) => i.isBerry === true).length} (se esperaban 77)`);
@@ -230,6 +238,95 @@ ok(JSON.stringify(powderMoves) === JSON.stringify(["cottonspore", "magicpowder",
 ok(moves.filter((m) => m.flags?.sound).length === 33, `sound moves = ${moves.filter((m) => m.flags?.sound).length} (se esperaban 33)`);
 ok(moves.filter((m) => m.flags?.punch).length === 24, `punch moves = ${moves.filter((m) => m.flags?.punch).length} (se esperaban 24)`);
 ok(M.icepunch?.flags?.punch === 1 && M.icepunch?.flags?.contact === 1 && M.hypervoice?.flags?.sound === 1 && M.spore?.flags?.powder === 1, "flags punch/sound/powder mal");
+
+// --- M1k: Mega/Primal/Ultra/G-Max/Tera-formas, Z-movimientos y Max moves ---
+const ID_RE = /^[a-z0-9]+$/;
+const megaSpecies = species.filter((s) => s.isMega === true);
+const primalSpecies = species.filter((s) => s.isPrimal === true);
+ok(megaSpecies.length === 97, `species isMega = ${megaSpecies.length} (se esperaban 97)`);
+ok(primalSpecies.length === 2, `species isPrimal = ${primalSpecies.length} (se esperaban 2)`);
+ok(primalSpecies.every((s) => s.isPrimal && s.requiredItem && S[s.changesFrom]), "primigenias sin requiredItem/changesFrom");
+ok(S.groudonprimal?.isPrimal === true && S.groudonprimal?.changesFrom === "groudon" && S.groudonprimal?.requiredItem === "redorb", `groudonprimal = ${JSON.stringify(S.groudonprimal && { p: S.groudonprimal.isPrimal, c: S.groudonprimal.changesFrom, r: S.groudonprimal.requiredItem })}`);
+ok(S.kyogreprimal?.isPrimal === true && S.kyogreprimal?.changesFrom === "kyogre" && S.kyogreprimal?.requiredItem === "blueorb", "kyogreprimal mal");
+ok(S.rayquazamega?.isMega === true && S.rayquazamega?.requiredMove === "dragonascent", `rayquazamega = ${JSON.stringify(S.rayquazamega && { m: S.rayquazamega.isMega, r: S.rayquazamega.requiredMove })}`);
+ok(species.filter((s) => s.canGigantamax).length === 41, `species canGigantamax = ${species.filter((s) => s.canGigantamax).length} (se esperaban 41)`);
+ok(species.every((s) => s.canGigantamax === undefined || (ID_RE.test(s.canGigantamax) && M[s.canGigantamax]?.isMax === true)), "canGigantamax debe ser id de un Max move existente");
+ok(S.charizard?.canGigantamax === "gmaxwildfire" && S.snorlax?.canGigantamax === "gmaxreplenish" && S.alcremie?.canGigantamax === "gmaxfinale", `canGigantamax ejemplos = ${S.charizard?.canGigantamax}/${S.snorlax?.canGigantamax}/${S.alcremie?.canGigantamax}`);
+const cannotDyn = species.filter((s) => s.cannotDynamax === true).map((s) => s.id).sort();
+ok(JSON.stringify(cannotDyn) === JSON.stringify(["eternatus", "eternatuseternamax", "zacian", "zaciancrowned", "zamazenta", "zamazentacrowned"]), `cannotDynamax = ${JSON.stringify(cannotDyn)}`);
+ok(species.filter((s) => s.requiredItem).length === 131, `species requiredItem = ${species.filter((s) => s.requiredItem).length} (se esperaban 131)`);
+ok(species.filter((s) => s.requiredMove).length === 3, `species requiredMove = ${species.filter((s) => s.requiredMove).length} (se esperaban 3)`);
+ok(species.filter((s) => s.changesFrom).length === 235, `species changesFrom = ${species.filter((s) => s.changesFrom).length} (se esperaban 235)`);
+ok(species.filter((s) => s.battleOnly).length === 129, `species battleOnly = ${species.filter((s) => s.battleOnly).length} (se esperaban 129)`);
+ok(species.every((s) => Array.isArray(s.battleOnly) ? s.battleOnly.length > 0 && s.battleOnly.every((x) => ID_RE.test(x) && !!S[x]) : s.battleOnly === undefined), "battleOnly debe ser array de ids existentes");
+ok(species.every((s) => typeof s.baseSpeciesId === "string" && ID_RE.test(s.baseSpeciesId) && !!S[s.baseSpeciesId]), "baseSpeciesId ausente o invalido");
+ok(S.charizardmegax?.baseSpeciesId === "charizard" && S.meowsticf?.baseSpeciesId === "meowstic" && S.zygardecomplete?.baseSpeciesId === "zygarde", "baseSpeciesId ejemplos mal");
+ok(JSON.stringify(S.terapagosterastal?.battleOnly) === JSON.stringify(["terapagos"]) && JSON.stringify(S.terapagosstellar?.battleOnly) === JSON.stringify(["terapagos"]), "battleOnly de Terapagos");
+ok(JSON.stringify(S.ogerpontealtera?.battleOnly) === JSON.stringify(["ogerpon"]) && JSON.stringify(S.ogerponwellspringtera?.battleOnly) === JSON.stringify(["ogerponwellspring"]) && S.ogerponwellspringtera?.requiredItem === "wellspringmask", "battleOnly/requiredItem de Ogerpon-Tera");
+const megaItems = items.filter((i) => i.megaStone);
+ok(megaItems.length === 92, `items megaStone = ${megaItems.length} (se esperaban 92)`);
+let megaStoneBad = 0;
+for (const it of megaItems) {
+  const entries = Object.entries(it.megaStone);
+  ok(entries.length > 0, `${it.id}: megaStone vacio`);
+  for (const [k, v] of entries) {
+    const ki = idOf(k), vi = idOf(v);
+    if (!ID_RE.test(ki) || !ID_RE.test(vi) || !S[ki] || !S[vi]?.isMega) { megaStoneBad++; break; }
+  }
+}
+ok(megaStoneBad === 0, `megaStone con claves/valores no normalizables o especies invalidas: ${megaStoneBad}`);
+ok(idOf(I.magearnite?.megaStone?.Magearna || "") === "magearnamega" && idOf(I.magearnite?.megaStone?.["Magearna-Original"] || "") === "magearnaoriginalmega", `magearnite = ${JSON.stringify(I.magearnite?.megaStone)}`);
+ok(idOf(I.tatsugirinite?.megaStone?.["Tatsugiri-Droopy"] || "") === "tatsugiridroopymega" && idOf(I.zygardite?.megaStone?.["Zygarde-Complete"] || "") === "zygardemega", "tatsugirinite/zygardite megaStone mal");
+ok(items.filter((i) => i.itemUser).length === 153, `items itemUser = ${items.filter((i) => i.itemUser).length} (se esperaban 153)`);
+const badItemUser = [];
+for (const it of items) {
+  if (!it.itemUser) continue;
+  if (!Array.isArray(it.itemUser) || it.itemUser.some((x) => !S[idOf(x)])) badItemUser.push(it.id);
+}
+ok(badItemUser.length === 0, `itemUser con especies invalidas: ${badItemUser.slice(0, 5).join(",")}`);
+ok(I.snorliumz?.itemUser?.map(idOf).includes("snorlax") && I.ultranecroziumz?.itemUser?.map(idOf).includes("necrozmaultra") && I.pikashuniumz?.itemUser?.map(idOf).includes("pikachualola"), "itemUser de cristales Z mal");
+ok(I.redorb?.isPrimalOrb === true && I.blueorb?.isPrimalOrb === true && items.filter((i) => i.isPrimalOrb).length === 2, `isPrimalOrb = ${items.filter((i) => i.isPrimalOrb).map((i) => i.id)}`);
+ok(I.redorb?.megaStone === undefined && I.blueorb?.megaStone === undefined, "orbes primigenios no deben tener megaStone");
+const zItems = items.filter((i) => i.zMove !== undefined);
+ok(zItems.length === 35, `items zMove = ${zItems.length} (se esperaban 35)`);
+ok(zItems.filter((i) => i.zMove === true).length === 18, `items zMove genericos = ${zItems.filter((i) => i.zMove === true).length} (18)`);
+ok(zItems.filter((i) => i.zMove === true).every((i) => typeof i.zMoveType === "string" && i.zMoveType.length > 0), "cristal Z generico sin zMoveType");
+ok(zItems.filter((i) => typeof i.zMove === "string").length === 17, `items zMove especificos = ${zItems.filter((i) => typeof i.zMove === "string").length} (17)`);
+const zSpecBad = [];
+for (const it of zItems) {
+  if (typeof it.zMove !== "string") continue;
+  if (!it.zMoveId || !ID_RE.test(it.zMoveId) || !M[it.zMoveId]?.isZ) zSpecBad.push(it.id + ":z");
+  if (!it.zMoveFromId || !ID_RE.test(it.zMoveFromId) || !M[it.zMoveFromId]) zSpecBad.push(it.id + ":from");
+  if (!Array.isArray(it.itemUser) || !it.itemUser.length) zSpecBad.push(it.id + ":user");
+}
+ok(zSpecBad.length === 0, `cristales Z especificos mal: ${zSpecBad.slice(0, 5).join(",")}`);
+ok(I.ultranecroziumz?.zMoveId === "lightthatburnsthesky" && I.ultranecroziumz?.zMoveFromId === "photongeyser", "ultranecroziumz zMoveId/zMoveFromId mal");
+ok(M.terablast?.basePower === 80 && M.terablast?.maxMovePower === 130 && M.terablast?.zMove?.basePower === 160 && M.terablast?.isZ === undefined && M.terablast?.isMax === undefined, `terablast = ${JSON.stringify({ b: M.terablast?.basePower, mm: M.terablast?.maxMovePower, z: M.terablast?.zMove, isZ: M.terablast?.isZ, isMax: M.terablast?.isMax })}`);
+ok(M.terastarstorm?.basePower === 120 && M.terastarstorm?.maxMovePower === 140 && M.terastarstorm?.isMax === undefined, `terastarstorm = ${JSON.stringify({ b: M.terastarstorm?.basePower, mm: M.terastarstorm?.maxMovePower })}`);
+ok(moves.filter((m) => m.isZ === true).length === 35, `moves isZ = ${moves.filter((m) => m.isZ === true).length} (35)`);
+ok(moves.filter((m) => m.isMax === true).length === 52, `moves isMax = ${moves.filter((m) => m.isMax === true).length} (52)`);
+ok(moves.filter((m) => m.maxMovePower > 0).length === 594, `moves maxMovePower>0 = ${moves.filter((m) => m.maxMovePower > 0).length} (se esperaban 594)`);
+const maxMoveMissing = moves.filter((m) => m.category !== "Status" && !m.isZ && !m.isMax && m.id !== "struggle" && !(m.maxMovePower > 0));
+ok(maxMoveMissing.length === 0, `movimientos daninos sin maxMovePower: ${maxMoveMissing.slice(0, 5).map((m) => m.id).join(",")}`);
+ok(moves.every((m) => (m.isZ || m.isMax || m.category === "Status" || m.id === "struggle") ? m.maxMovePower === undefined : Number.isInteger(m.maxMovePower) && m.maxMovePower > 0), "maxMovePower presente en Z/Max/estado o no entero");
+ok(M.flamethrower?.maxMovePower === 130 && M.brickbreak?.maxMovePower === 90 && M.tackle?.maxMovePower === 90 && M.struggle?.maxMovePower === undefined, `maxMovePower ejemplos = ${M.flamethrower?.maxMovePower}/${M.brickbreak?.maxMovePower}/${M.tackle?.maxMovePower}`);
+ok(M.eruption?.maxMovePower === 150 && M.vcreate?.maxMovePower === 150 && M.selfdestruct?.maxMovePower === 150 && M.explosion?.maxMovePower === 150, `maxMovePower 150 ejemplos mal`);
+ok(moves.filter((m) => m.zMove !== undefined).length === 829, `moves con zMove = ${moves.filter((m) => m.zMove !== undefined).length} (se esperaban 829)`);
+ok(moves.filter((m) => m.zMove && m.zMove.boost).length === 163, `zMove.boost = ${moves.filter((m) => m.zMove && m.zMove.boost).length} (163)`);
+ok(moves.filter((m) => m.zMove && m.zMove.effect).length === 72, `zMove.effect = ${moves.filter((m) => m.zMove && m.zMove.effect).length} (72)`);
+ok(moves.filter((m) => m.zMove && m.zMove.basePower).length === 594, `zMove.basePower = ${moves.filter((m) => m.zMove && m.zMove.basePower).length} (594)`);
+ok(M.psychic?.zMove?.basePower === 175 && M.gigaimpact?.zMove?.basePower === 200 && M.extremespeed?.zMove?.basePower === 160 && M.splash?.zMove?.boost?.atk === 3 && M.haze?.zMove?.effect === "heal", "zMove ejemplos mal");
+const zStatusMoves = moves.filter((m) => m.category === "Status" && !m.isZ && !m.isMax);
+ok(zStatusMoves.filter((m) => m.zMove).length === 235 && zStatusMoves.filter((m) => !m.zMove).length === 34, `estado con/sin zMove = ${zStatusMoves.filter((m) => m.zMove).length}/${zStatusMoves.filter((m) => !m.zMove).length}`);
+ok(M.splash?.zMove?.boost?.atk === 3 && M.spore?.zMove?.effect === "clearnegativeboost" && M.memento?.zMove?.effect === "healreplacement" && M.partingshot?.zMove?.effect === "healreplacement" && M.tailwind?.zMove?.effect === "crit2" && M.sing?.zMove?.boost?.spe === 1 && M.destinybond?.zMove?.effect === "redirect" && M.curse?.zMove?.effect === "curse", "zMove efectos concretos mal");
+ok(M.protect?.volatileStatus === "protect" && M.protect?.priority === 4 && M.maxguard?.volatileStatus === "maxguard" && M.maxguard?.priority === 4 && M.maxguard?.isMax === true, "protect/maxguard datos mal");
+ok(M.tackle?.flags?.protect === 1 && M.protect?.flags?.protect === undefined && M.gmaxwildfire?.flags && Object.keys(M.gmaxwildfire.flags).length === 0, "flags.protect mal");
+ok(moves.filter((m) => m.basePowerCallback === true).length >= 50 && M.eruption?.basePowerCallback === true && M.lowkick?.basePowerCallback === true && M.tackle?.basePowerCallback === undefined, `basePowerCallback = ${moves.filter((m) => m.basePowerCallback === true).length}`);
+ok(M.maxstrike?.isMax === true && M.maxstrike?.priority === 0 && M.maxguard?.priority === 4 && M.gmaxwildfire?.isMax === true && M.gmaxdrumsolo?.isMax === true, "max moves datos mal");
+ok(moves.filter((m) => m.id.startsWith("gmax") && m.isMax).length === 33, `gmax moves = ${moves.filter((m) => m.id.startsWith("gmax") && m.isMax).length} (33)`);
+ok(moves.every((m) => m.isMax !== true || (m.accuracy === true && m.priority === (m.id === "maxguard" ? 4 : 0))), "max moves precision/prioridad mal");
+ok(M.partingshot?.selfSwitch === true && M.memento?.selfSwitch === undefined, `selfSwitch partingshot/memento = ${JSON.stringify({ p: M.partingshot?.selfSwitch, m: M.memento?.selfSwitch })}`);
+ok(M.rapidspin?.flags?.protect === 1 && M.defog?.flags?.protect === 1 && M.stealthrock?.flags?.protect === undefined, "flags.protect mas mal");
 
 // --- learnsets ---
 const lsKeys = Object.keys(learnsets);
