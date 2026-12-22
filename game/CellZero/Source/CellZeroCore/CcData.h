@@ -109,6 +109,7 @@ struct MoveData {
     bool isZ = false, isMax = false;
     int critRatio = 1; // 1 = 1/24, 2 = 1/8, 3 = 1/2, 4 = siempre (tabla gen 7+)
     int willCrit = -1; // -1 = no definido (tirar), 0 = nunca, 1 = siempre critico (sin tirada)
+    std::string ohko;         // "", "true" (Fissure/Guillotine/Horn Drill), "ice" (Sheer Cold)
 
     bool IsDamaging() const { return category == "Physical" || category == "Special"; }
     bool TargetsSelf() const { return target == "self"; }
@@ -137,6 +138,13 @@ struct ItemData {
     bool isBerry = false;
     bool isGem = false;
     std::map<std::string, int> boosts; // boosts aplicados al consumirse (useItem)
+    bool hasFling = false;             // el objeto se puede lanzar con Fling
+    int flingBasePower = 0;            // item.fling.basePower
+    std::string flingStatus;           // item.fling.status ("brn","par","tox"...) o ""
+    std::string flingVolatileStatus;   // item.fling.volatileStatus ("flinch") o ""
+    bool hasNaturalGift = false;       // el objeto da tipo/potencia a Natural Gift
+    int naturalGiftBasePower = 0;      // item.naturalGift.basePower
+    std::string naturalGiftType;       // item.naturalGift.type en minusculas ("psychic","flying"...)
     bool isPrimalOrb = false;
     bool hasZMove = false;
     bool zMoveGeneric = false;         // zMove === true (cristal generico por tipo)
@@ -152,6 +160,8 @@ struct CcData {
     std::map<std::string, NatureData> natures;
     std::map<std::string, AbilityData> abilities;
     std::map<std::string, ItemData> items;
+    std::string showdownVersion; // meta.json -> showdownVersion (referencia de la instantanea de batalla)
+    std::string dataHash;        // meta.json -> dataHash (vacio hasta M1n-b; si existe, la instantanea lo exige)
 
     const SpeciesData& Species(const std::string& id) const;
     const MoveData& Move(const std::string& id) const;
@@ -159,7 +169,7 @@ struct CcData {
     const NatureData* Nature(const std::string& id) const; // nullptr si id vacio o desconocido
 };
 
-// Carga species.json, moves.json, types.json, natures.json, abilities.json e items.json de dataDir.
+// Carga species.json, moves.json, types.json, natures.json, abilities.json, items.json y meta.json de dataDir.
 // Lanza std::runtime_error si algo falta o esta mal formado.
 CcData LoadCcData(const std::string& dataDir);
 

@@ -337,6 +337,8 @@ async function main() {
     if (m.isMax) o.isMax = true;
     if (m.willCrit !== undefined) o.willCrit = m.willCrit;
     if (m.thawsTarget !== undefined) o.thawsTarget = m.thawsTarget;
+    if (m.selfdestruct !== undefined) o.selfdestruct = m.selfdestruct; // "always" (Explosion...) o "ifHit" (Final Gambit...)
+    if (m.ohko !== undefined) o.ohko = m.ohko; // true (Fissure/Guillotine/Horn Drill) o "Ice" (Sheer Cold)
     if (m.isNonstandard) o.isNonstandard = m.isNonstandard;
     // M1k: potencia del Max Move (solo movimientos base: no Z ni Max; 594 movimientos)
     if (!m.isZ && !m.isMax && m.maxMove && typeof m.maxMove.basePower === "number") o.maxMovePower = m.maxMove.basePower;
@@ -402,6 +404,14 @@ async function main() {
       o.zMoveFrom = it.zMoveFrom;
       o.zMoveFromId = toId(it.zMoveFrom);
     }
+    if (it.fling) {
+      const fl = {};
+      if (typeof it.fling.basePower === "number") fl.basePower = it.fling.basePower;
+      if (typeof it.fling.status === "string") fl.status = it.fling.status;
+      if (typeof it.fling.volatileStatus === "string") fl.volatileStatus = it.fling.volatileStatus;
+      if (Object.keys(fl).length) o.fling = fl;
+    }
+    if (it.naturalGift) o.naturalGift = { basePower: it.naturalGift.basePower, type: it.naturalGift.type };
     if (it.isNonstandard) o.isNonstandard = it.isNonstandard;
     items.push(o);
   }
