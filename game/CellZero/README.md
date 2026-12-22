@@ -65,7 +65,7 @@ en el otro monitor, usar el script o moverla cuando ya esté colocada.
 daño y combates individuales con equipos y cambios; RNG inyectable y eventos).
 
 ```powershell
-# Compilar y pasar los tests (109 tests, 6.054 comprobaciones; usa MSVC via vcvars64)
+# Compilar y pasar los tests (119 tests, 6.325 comprobaciones; usa MSVC via vcvars64)
 .\game\tools\core_tests\build.ps1
 
 # Sonda de paridad con Showdown real (RNG guionizado): saca los números dorados
@@ -438,6 +438,65 @@ node game\tools\parity\random_battles.cjs --profile p0 --case 20261228 --cases 1
   46; Icy Rock da 8 turnos y Snow Warning al entrar con la misma nieve no reinicia (termina T8); con nieve
   ya activa y banca autoconmuta igual; sin banca pone nieve y no pide cambio (Stomping 201), y con nieve ya
   activa falla (Stomping siguiente 133)). 48 escenarios `m1j_*` en total (316 en la sonda).
+- **M1l-c — dormir, curación y estados de equipo:** datos: `moves.json` exporta `sleepUsable` (Sleep Talk y Snore),
+  `slotCondition` (`wish`, `healingwish`, `lunardance`, `revivalblessing`) y `selfdestruct` (7 movimientos);
+  `MoveData` lee además `flags.nosleeptalk` y `flags.charge` (`sleepUsable`, `noSleepTalk`, `charge`,
+  `slotCondition`, `selfdestruct`), validado en `check_data.mjs`. Nuevos eventos: `SetHp` (Pain Split),
+  `ClearBoosts` (Haze `side=-1/text="all"`, Clear Smog `side=objetivo/text="target"`), `SetBoost` (Belly Drum
+  `stat="atk"/value=6`) y `SlotCondition` (`text=id`, `value=1` al crear y `0` al consumirse); los movimientos
+  llamados por Sleep Talk emiten `MoveUsed` con `text="sleeptalk"` (`[from] move: Sleep Talk`). Antes de moverse:
+  `slp` con `sleepUsable` emite el `cant` (`Failed "asleep"`) y **continúa** (el `onTry` del movimiento exige seguir
+  dormido: Sleep Talk/Snore despiertos fallan con `Failed "awake"` sin RNG; al despertar en ese mismo intento se
+  emite `StatusCured`, se gasta PP y falla el `onTry`). **Rest:** `onTry` falla si ya duerme, con PS llenos
+  (`Failed "heal"`) o con Insomnia/Vital Spirit (`Failed "insomnia"/"vitalspirit"`), sin RNG; `onHit` aplica `slp`
+  (consume `Random(2,5)` en `ApplyStatus`, también con Baya Ziuela; Sweet Veil/terreno eléctrico o niebla
+  interrumpen el estado y fallan), fija el contador a 3 y cura a tope (`Heal` con `moveId="rest"`); ciclo T2/T3
+  `cant` y T4 despierta y actúa; con Baya Ziuela el sueño se cura al instante pero la curación de PS ocurre igual.
+  **Sleep Talk:** elige entre las ranuras en orden excluyendo vacías, `flags.nosleeptalk`, `flags.charge`, Z con
+  `basePower !== 1` y Max con `Random(N)` (también con N=1 gasta tirada) y ejecuta `ResolveAction(..., called=true)`:
+  sin BeforeMove, sin comprobar/gastar PP (un movimiento llamado con 0 PP funciona), sin fijar choice lock ni el
+  objeto Metronome; `turnMoveResult` de Sleep Talk es el del movimiento llamado (éxito/fallo/inmune) y Rest llamado
+  dormido falla (`Failed "asleep"`, sin curar). Sin elegibles falla con `Failed "noeffect"` sin RNG. **Snore:** Normal
+  especial 50 BP, precisión 100, `sound`/`bypasssub`, requiere dormido; secundario flinch 30% (`Random(100)` por
+  golpe); Soundproof lo bloquea antes de precisión (también llamado por Sleep Talk) sin RNG; su `bypasssub` no tiene
+  efecto mientras no exista Sustituto en main. **Dream Eater:** Psíquico especial 100 BP, drena 1/2
+  (`round(daño_real/2)`, mín 1); `onTryImmunity` exige objetivo dormido **después** de la inmunidad de tipo (Dark
+  inmune primero) y **antes** de precisión: despierto emite `Failed "typeimmune"` sin tiradas; dormido daña y drena
+  (`Drain`). **Pain Split:** media `floor((PS objetivo + PS usuario)/2)` (mín 1) y `sethp` con clamp 1..maxPS de cada
+  uno; eventos `SetHp` (primero objetivo, luego usuario); sin RNG; ignora inmunidad de tipo (funciona con Fantasma);
+  PS lleno no falla; el clamp se ve con Blissey 330 vs Snorlax L1 (maxPS 14) → 172/14. **Belly Drum:** falla si
+  `PS*2 <= maxPS` (118 pasa, 117 no), Atk ya +6 o maxPS 1, sin RNG; si pasa, `Damage` por `floor(maxPS/2)` (sin
+  `hurtThisTurn`, como directDamage) y `SetBoost` Atk 6; el AfterBoost del boost hace que Mirror Herb del rival
+  copie el delta real (+6) y se consuma; Contrary/Simple no modeladas. **Haze:** `ClearBoosts` global y etapas a 0 en
+  ambos activos (incluidas precisión/evasión); siempre tiene éxito, sin RNG. **Clear Smog:** Veneno especial 50 BP
+  con precisión `true`; tras el daño limpia solo las etapas del objetivo (`ClearBoosts`) aunque lo debilite; Acero
+  inmune antes de precisión sin limpiar; sin tirada de precisión (sí crítico `Random(24)` y `Random(16)`). **Heal
+  Bell/Aromatherapy:** curan el estado primario de todos los miembros vivos del equipo (activo y banca) y fallan con
+  `Failed "noeffect"` si nadie tenía estado; sin RNG; no curan confusión. En Showdown 0.11.11 gen9 las habilidades
+  de Pokémon en banca se ignoran (`ignoringAbility`) y en individuales no hay aliado activo distinto del usuario, así
+  que Soundproof/Sap Sipper **no** bloquean a compañeros de banca en individuales (verificado en sonda: Pikachu
+  Soundproof/Sap Sipper en banca se cura); Heal Bell es `sound` y activa Throat Spray con éxito (Aromatherapy no).
+  **Wish:** `slotCondition` por bando con `startingTurn = turnCount % 256` (getOverflowedTurnCount), duración nula;
+  repetir Wish con el slot activo falla (`Failed "noeffect"`); residual orden 4 (después del clima, antes de Grassy
+  Terrain/Restos/estado): en el residual del turno siguiente (`turnCount % 256 > startingTurn`) elimina el slot
+  (evento `SlotCondition` 0) y cura `floor(maxPS del usuario original / 2)` al activo de la ranura (175→87, 50→137;
+  con Blissey 330 → +165; cambiar a Pikachu 50 PS → 110; a PS lleno o debilitado elimina sin curar); con Wish en ambos
+  lados resuelve primero el activo más rápido. **Healing Wish/Lunar Dance:** sin banca viva fallan con
+  `Failed "noswitch"` sin debilitarse; con banca ponen `slotCondition`, el usuario se debilita (`Faint`, selfdestruct
+  `ifHit`) y `turnMoveResult` es 1 si el slot era nuevo; si el mismo slot ya estaba activo el usuario cae igualmente,
+  sin `Failed` y con `turnMoveResult` fallido (verificado en sonda). Al entrar en la ranura (cambio voluntario,
+  pivote o reemplazo) el slotCondition se aplica **antes** de las trampas de entrada y de la habilidad (como el
+  `onSwitchIn` de Showdown, subOrden 3): Healing Wish cura a tope, limpia el estado en silencio (`StatusCured` sin
+  `-curestatus`, con `text="healingwish"`) y emite `Heal` (aunque el PS ya estuviera lleno si había estado);
+  Lunar Dance además restaura las 4 ranuras de PP (al PP base del motor, ver divergencia PP Ups) y exige alguna
+  ranura con PP < máximo; solo se consume si el entrante lo necesita (PS < maxPS, estado o, en Lunar, PP gastado) y
+  si no se conserva para el siguiente. Golden con Stealth Rock en p1: Pikachu 20 PS psn en banca → entra, `Heal`
+  110/110 de Healing Wish antes de `Damage` 97/110 de SR y sin psn. `runScenario` de la sonda amplía `turn.hp`
+  (que ya usaban escenarios `m1h3_*`), `prep`/`bench` (estado de activo/banca en Showdown vía objetos JS) y
+  `showpp` (snapshot de PP). Tests: 119 tests, 6.325 comprobaciones (`rest_cycle_and_rng`,
+  `sleep_talk_selection_and_calls`, `snore_and_dream_eater`, `painsplit_clamps`, `bellydrum_edges`, `haze_clearsmog`,
+  `healbell_aromatherapy_party`, `wish_slot_timing`, `healingwish_lunardance_before_hazards`, `m1lc_data_fields`);
+  46 escenarios nuevos `m1lc_*` (680 en la sonda, 0 errores, todos los `m1lc_*` con `queueLeft` vacío).
 - **Arnés de paridad aleatoria (M1n-c):** `game/tools/parity/random_battles.cjs` (generador determinista
   por semilla + orquestador), `game/tools/parity/runner.cpp` y `build_runner.ps1` (binario
   `bin/CellZeroParityRunner.exe`, ignorado por git). Genera batallas en Showdown 0.11.11
@@ -592,7 +651,9 @@ node game\tools\parity\random_battles.cjs --profile p0 --case 20261228 --cases 1
     **Total objetos implementados M1h2–M1h5: 171** (los 171 implementables de la matriz; 581 en `items.json`).
     `items.json` exporta además `isBerry` (77), `isGem` (18), `boosts` (13) e `itemUser`; `MoveData` lee `flags.powder`
     (8 movimientos), `flags.sound` (33) y `flags.punch` (24); `SecondaryData.hasSelf` para Covert Cloak. 235 escenarios
-    nuevos `m1h2_*`–`m1h5_*` (551 en la sonda); los 551 se ejecutan sin errores y todos los `m1h*` con `queueLeft` vacío.- **Aún fuera (M1k+):** resto de movimientos con autoconmutación (U-turn, Volt Switch, Flip Turn, Baton Pass,
+    nuevos `m1h2_*`–`m1h5_*` (634 en la sonda al cerrar M1h5); todos los `m1h*` con `queueLeft` vacío. M1l-c añade
+    `sleepUsable`, `slotCondition` y `selfdestruct` a `moves.json` y 46 escenarios `m1lc_*` (680 en total, 0 errores).
+- **Aún fuera (M1k+):** resto de movimientos con autoconmutación (U-turn, Volt Switch, Flip Turn, Baton Pass,
   Parting Shot, Shed Tail, Teleport, Revival Blessing) y `selfdestruct: "always"` de Misty Explosion/Explosion/
   Self-Destruct (el usuario no cae), resto de `sideCondition` (Tailwind, Safeguard, Mist, Quick/Wide Guard…),
   objetos bloqueados hasta M1k+ (Ability Shield, Booster Energy, Eject Button/Pack, Red Card, Binding Band,
@@ -609,9 +670,17 @@ node game\tools\parity\random_battles.cjs --profile p0 --case 20261228 --cases 1
   Ice Ball, Echoed Voice, Spit Up, Pursuit, Beat Up; Round usa 60 BP fijo en individuales porque solo
   dobla si otro Round lo llama en el mismo turno; Weather Ball usa 50 BP fijo, Terablast 80 fijo); los 21
   movimientos dañinos con `basePower: 0` sin soporte (Beat Up, Spit Up, OHKO, Counter/Mirror Coat, Endeavor,
-  Super Fang…; Magnitude ya se calcula); efectos `onHit`/`onTry` no implementados (salvo curar/despertar de
-  Smelling Salts/Wake-Up Slap, Steel Roller/Aurora Veil y la rotura de pantallas; p. ej. Clangorous Soul no
-  pierde PS, Dream Eater no exige rival dormido), efectos de secundarios con `volatileStatus` distinto de
+  Super Fang…; Magnitude ya se calcula); efectos `onHit`/`onTry` no implementados (además de los cubiertos por M1l-c
+  —Rest, Sleep Talk, Snore, Dream Eater, Pain Split, Belly Drum, Haze, Clear Smog, Heal Bell/Aromatherapy, Wish,
+  Healing Wish y Lunar Dance— y de curar/despertar de Smelling Salts/Wake-Up Slap, Steel Roller/Aurora Veil y la
+  rotura de pantallas; p. ej. Clangorous Soul no pierde PS); Stockpile/Spit Up/Swallow quedan para M1l-d y
+  Protect/Sustituto para M1l-a (mientras tanto Dream Eater/Pain Split/Aromatherapy no comprueban Sustituto, Snore/
+  Dream Eater/Clear Smog/Pain Split no se bloquean por Protect, y el `selfdestruct: ifHit` de Healing Wish/Lunar Dance
+  no se anula por Protect; en dobles activos, Soundproof/Sap Sipper sí bloquearían aliados y Aromatherapy saltaría
+  aliados con sustituto); en M1l-c no se modelan Contrary/Simple para Belly Drum, el quirk de Wish en el turno 255
+  se replica con `turnCount % 256`, Lunar Dance restaura PP al PP base del motor (Showdown usa `maxpp` con PP Ups) y
+  los eventos `Failed` de Rest con Sweet Veil/terreno emiten `statusimmune` en vez del `-block`/`-fail` de Showdown;
+  efectos de secundarios con `volatileStatus` distinto de
   confusión/flinch (Protección, Sustituto, Trampa…), `secondaries[]` con `onHit` propio, otros
   `onBasePower`/condiciones no listados, modificadores de peso por habilidad/objeto, ni el reinicio de etapa
   de tóxico al salir está validado contra Showdown; drenaje y retroceso no se aplican si el golpe decide el
@@ -643,8 +712,8 @@ node game/tools/build_data/check_data.mjs
   `nfe: true` en las 489 que pueden evolucionar, para Mineral Evolución),
   **951 movimientos** (con `sideCondition` en las 15 trampas/pantallas, `weather` en los 6 movimientos de
   clima, `terrain` en los 4 de terreno, `selfSwitch` en 9 y `breaksScreens` en Brick Break/Psychic Fangs/
-  Raging Bull; el motor modela las 4 trampas, las 3 pantallas, los 5 climas, los 4 terrenos y Chilly
-  Reception), **317 habilidades** (flags en `moves.json`: `contact` 277, `bullet` 26, `sound` 33, `punch` 24,
+  Raging Bull; `sleepUsable` en Sleep Talk/Snore, `slotCondition` en 4 y `selfdestruct` en 7; el motor modela las
+  4 trampas, las 3 pantallas, los 5 climas, los 4 terrenos, Chilly Reception y los de M1l-c), **317 habilidades** (flags en `moves.json`: `contact` 277, `bullet` 26, `sound` 33, `punch` 24,
   `bite` 10, `pulse` 7, `slicing` 26 y `powder` 8, cargados en `MoveData` para M1g2 y validados en `check_data`),
   **25 naturalezas**, **581 objetos** (`isBerry` 77, `isGem` 18, `boosts` 13 e `itemUser`), **1.416 learnsets** (set completo por herencia) y **1.416 learnLevels**
   (niveles de subida; 0 = evolución); `growthRate` y `baseExp` Gen 9 en todas las especies.
