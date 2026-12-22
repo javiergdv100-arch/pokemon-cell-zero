@@ -11,7 +11,10 @@
 // Chilly Reception con pivote a mitad de turno, lote L1 de 47 habilidades (M1g2) y
 // M1l-a: familia Protect/escudos con stall, Endure, Feint (breaksProtect), sustituto (PS propio,
 // bloqueo de golpes/estados, bypasssub, drenaje/retroceso con dano capeado, AfterSubDamage de
-// Rapid Spin/Mortal Spin) y hook Defog contra sustituto.
+// Rapid Spin/Mortal Spin) y hook Defog contra sustituto;
+// M1l-b: Leech Seed, trampas parciales (Bind/Wrap/Fire Spin/Whirlpool/Sand Tomb/Magma Storm/Thunder Cage/
+// Infestation/Snap Trap/Clamp, Grip Claw/Binding Band, trapping), Curse (Fantasma y no Fantasma),
+// Taunt, Encore, Disable, Torment, Imprison, Perish Song, Yawn y Destiny Bond.
 // Sin Mega/Tera/Z/Dinamax/dobles (M1k+).
 
 #include "CcData.h"
@@ -98,11 +101,23 @@ struct BattlePokemon {
     int activeTurns = 0;          // turnos activo (0 al entrar, ++ al final del turno; base para M1l-b)
     // Reservado M1l-b (ya se limpia al salir/entrar y lo consultan Rapid Spin/Substitute; serializar en M1n-a):
     bool leechSeed = false;       // volatil Leech Seed
-    int partialTrapTurns = 0;     // duracion restante de la trampa parcial (0 = sin ella)
-    std::string partialTrapMove;  // id del movimiento que aplico la trampa parcial
+    int partialTrapTurns = 0;     // (M1l-b) duracion restante de partiallytrapped (0 = sin ella); se descuenta en residual 13
+    std::string partialTrapMove;  // movimiento que aplico la trampa parcial (Bind, Wrap...)
     int partialTrapDivisor = 8;   // 8 (o 6 con Banda Atadura)
     int partialTrapSourceSide = -1; // lado de la fuente
     int partialTrapSourceTeam = -1; // indice de equipo de la fuente
+    // --- M1l-b: volatiles de control, Curse, Perish Song, Yawn y Destiny Bond (se limpian SIEMPRE al salir y al entrar) ---
+    bool cursed = false;          // volatil curse (Curse Fantasma) en el objetivo
+    int tauntTurns = 0;           // duracion restante de Taunt (0 = sin Taunt)
+    std::string encoreMoveId;     // movimiento forzado por Encore (vacio = sin Encore)
+    int encoreTurns = 0;          // duracion restante de Encore (0 = sin Encore)
+    std::string disableMoveId;    // movimiento deshabilitado por Disable (vacio = sin Disable)
+    int disableTurns = 0;         // duracion restante de Disable (0 = sin Disable)
+    bool torment = false;         // volatil Torment (persistente hasta cambiar)
+    bool imprison = false;        // volatil Imprison (persistente hasta cambiar)
+    int perishTurns = 0;          // duracion restante de Perish Song (4 al aplicar; 0 = sin el)
+    int yawnTurns = 0;            // duracion restante de Yawn (2 al aplicar; 0 = sin el)
+    bool destinyBond = false;     // volatil Destiny Bond activo en el usuario
     // Estado de objetos (M1h3/M1h4):
     bool focusEnergy = false;      // volatil focusenergy (Lansat Berry / Focus Energy); se pierde al cambiar
     bool gemActive = false;        // volatil gem (gema consumida): potencia el movimiento actual; se limpia al final del turno
@@ -176,12 +191,17 @@ enum class EventType {
     Terrain,       // terreno puesto/cambiado (text = "electric"/"grassy"/"psychic"/"misty", value = turnos) o terminado ("none")
     SideCondition, // trampa puesta/actualizada (value = capas), pantalla puesta (value = turnos) o eliminada (value = 0)
     Volatile,     // volatil de Pokemon iniciado/actualizado/terminado: text = id ("protect","spikyshield",...,"endure",
-                  // "stall","substitute","partiallytrapped","leechseed"); value = duracion (1 escudos), contador de stall,
-                  // PS del sustituto al iniciar, 0 al terminar; moveId = movimiento que lo causo
-    Activate,     // activacion de un efecto defensivo: text = "protect" (cualquier escudo bloquea), "feint" (rotura
-                  // por Feint), "broken" (rotura por otros breaksProtect), "substitute" (golpe absorbido; value =
-                  // dano absorbido), "endure" (sobrevive a 1 PS); side = dueno del efecto, otherSide = atacante,
-                  // moveId = movimiento en ejecucion
+                  // "stall","substitute","partiallytrapped","leechseed","curse","taunt","encore","disable","torment",
+                  // "imprison","yawn","destinybond"; "perish3"/"perish2"/"perish1"/"perish0" para Perish Song); value =
+                  // duracion (escudos 1, taunt 3/4, encore 3/4, disable 4/5, partiallytrapped 5/6/8, yawn 2, perish 3/2/1),
+                  // contador de stall, PS del sustituto al iniciar, 1 en inicios sin duracion (leechseed/curse/torment/
+                  // imprison/destinybond); 0 al terminar. moveId = movimiento que lo causo (en partiallytrapped, el
+                  // movimiento trampa; en Rapid Spin/Mortal Spin, el del giro).
+    Activate,     // activacion: text = "protect" (cualquier escudo bloquea), "feint" (rotura por Feint), "broken" (rotura
+                  // por otros breaksProtect), "substitute" (golpe absorbido; value = dano absorbido), "endure"
+                  // (sobrevive a 1 PS), "partiallytrapped" (inicio de la trampa; value = duracion), "perishsong"
+                  // (-fieldactivate de Perish Song), "destinybond" (onFaint: el rival cae con el usuario); side =
+                  // dueno del efecto, otherSide = atacante, moveId = movimiento en ejecucion
 };
 
 struct Event {
@@ -246,6 +266,25 @@ public:
     bool NeedsPivotSwitch(int side) const { return pivotPending && pivotSide == side; }
     // M1l-a: PS restantes del sustituto del activo (mismo que Get(side).subHp; -1 = sin sustituto).
     int SubstituteHp(int side) const { return team[side][active[side]].subHp; }
+    // M1l-b: consulta de solo lectura de los volatiles nuevos (side 0/1; lado invalido = false/"".)
+    bool IsTrapped(int side) const;                 // parcialmente atrapado (fuente activa) y no inmune (Fantasma)
+    bool IsSeeded(int side) const;                  // Leech Seed
+    bool IsCursed(int side) const;                  // Curse Fantasma
+    int PartialTrapTurns(int side) const;           // duracion restante de partiallytrapped (0 si no)
+    std::string PartialTrapMove(int side) const;    // movimiento que aplico la trampa parcial ("" si no)
+    bool IsTaunted(int side) const;                 // Taunt activo
+    int TauntTurns(int side) const;                 // duracion restante de Taunt (0 si no)
+    bool IsEncored(int side) const;                 // Encore activo
+    int EncoreTurns(int side) const;                // duracion restante de Encore (0 si no)
+    std::string EncoredMove(int side) const;        // movimiento forzado por Encore ("" si no)
+    bool IsDisabled(int side) const;                // Disable activo
+    int DisableTurns(int side) const;               // duracion restante de Disable (0 si no)
+    std::string DisabledMove(int side) const;       // movimiento deshabilitado por Disable ("" si no)
+    bool HasTorment(int side) const;                // Torment activo
+    bool HasImprison(int side) const;               // Imprison activo
+    int PerishTurns(int side) const;                // duracion restante de Perish Song (0 si no; 4 al aplicar, 3/2/1 en residuales)
+    int YawnTurns(int side) const;                  // duracion restante de Yawn (0 si no; 2 al aplicar)
+    bool HasDestinyBond(int side) const;            // Destiny Bond activo
     const std::vector<Event>& Events() const { return events; }
     const Event* FindEvent(EventType type) const;
 
@@ -277,6 +316,7 @@ private:
     bool SetWeather(Weather w, int duration, int sourceSide, const std::string& moveId = "");
     void WeatherAbilityTick(int side); // onWeather de habilidades (Dry Skin, Rain Dish, Ice Body, Solar Power)
     int IndirectDamage(int side, int amount, const std::string& source);
+    int ResidualConditionDamage(int side, int amount, const std::string& source, const std::string& moveId, int otherSide);
     int HealMon(int side, int amount, const std::string& source);
     bool ApplySideCondition(int targetSide, const std::string& cond, int userSide, const std::string& moveId);
     bool RemoveSideCondition(int side, const std::string& cond, const std::string& moveId);

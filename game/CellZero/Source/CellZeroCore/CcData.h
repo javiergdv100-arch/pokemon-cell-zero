@@ -79,6 +79,7 @@ struct MoveData {
     bool bypassSub = false;            // flags.bypasssub (ignora el sustituto)
     bool stallingMove = false;         // stallingMove de Showdown (familia Protect, Endure, Max Guard, Mat Block)
     bool breaksProtect = false;        // breaksProtect de Showdown (Feint, Phantom Force, Shadow Force, Hyperspace Fury/Hole)
+    bool failEncore = false;           // flags.failencore (Encore no puede forzar este movimiento)
     std::string nonGhostTarget;        // nonGhostTarget de Showdown (Curse: "self") o ""
     SecondaryData secondary;           // bloque secondary (respaldo; Showdown usa secondaries[])
     std::vector<SecondaryData> secondaries; // secondaries[] (Fire Fang, Triple Arrows...): una tirada Random(100) por entrada
