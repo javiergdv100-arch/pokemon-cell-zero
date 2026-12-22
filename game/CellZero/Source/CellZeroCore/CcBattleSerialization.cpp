@@ -150,6 +150,17 @@ Json CollectPokemonState(const BattlePokemon& p) {
     o.obj["perishTurns"] = MakeNum(p.perishTurns);
     o.obj["yawnTurns"] = MakeNum(p.yawnTurns);
     o.obj["destinyBond"] = MakeBool(p.destinyBond);
+    // M1l-f: trapping familiar, soporte y overrides (opcionales en v1 al leer).
+    o.obj["boundTrapMove"] = MakeStr(p.boundTrapMove);
+    o.obj["boundTrapSourceSide"] = MakeNum(p.boundTrapSourceSide);
+    o.obj["boundTrapSourceTeam"] = MakeNum(p.boundTrapSourceTeam);
+    o.obj["octolockMove"] = MakeStr(p.octolockMove);
+    o.obj["octolockSourceSide"] = MakeNum(p.octolockSourceSide);
+    o.obj["octolockSourceTeam"] = MakeNum(p.octolockSourceTeam);
+    o.obj["noRetreat"] = MakeBool(p.noRetreat);
+    o.obj["gastroacid"] = MakeBool(p.gastroacid);
+    o.obj["statsLoweredThisTurn"] = MakeBool(p.statsLoweredThisTurn);
+    o.obj["sideFaintedLastTurn"] = MakeBool(p.sideFaintedLastTurn);
     // M1l-d: Stockpile, Counter/Mirror Coat armados, ultimo dano rival del turno y Fling pendiente.
     o.obj["stockpileLayers"] = MakeNum(p.stockpileLayers);
     o.obj["stockpileDefDebt"] = MakeNum(p.stockpileDefDebt);
@@ -551,6 +562,37 @@ BattlePokemon ApplyPokemonState(const CcData& data, const Json& o, const std::st
     p.yawnTurns = OptInt(o, "yawnTurns", path, 0, 0,2);
     p.destinyBond = OptBool(o, "destinyBond", path, false);
 
+    // Campos M1l-f (opcionales en v1; por defecto los mismos valores que BattlePokemon en CcBattle.h).
+    p.boundTrapMove = OptString(o, "boundTrapMove", path, "");
+    if (!p.boundTrapMove.empty() && data.moves.find(p.boundTrapMove) == data.moves.end()) {
+        Fail(path + ".boundTrapMove", "movimiento desconocido '" + p.boundTrapMove + "'");
+    }
+    p.boundTrapSourceSide = OptInt(o, "boundTrapSourceSide", path, -1, -1, 1);
+    p.boundTrapSourceTeam = OptInt(o, "boundTrapSourceTeam", path, -1, -1, 5);
+    if (p.boundTrapMove.empty()) {
+        if (p.boundTrapSourceSide != -1 || p.boundTrapSourceTeam != -1) {
+            Fail(path + ".boundTrapMove", "sin boundTrapMove las fuentes deben ser -1");
+        }
+    } else if (p.boundTrapSourceSide < 0 || p.boundTrapSourceTeam < 0) {
+        Fail(path + ".boundTrapSourceSide", "requerido si boundTrapMove no esta vacio");
+    }
+    p.octolockMove = OptString(o, "octolockMove", path, "");
+    if (!p.octolockMove.empty() && data.moves.find(p.octolockMove) == data.moves.end()) {
+        Fail(path + ".octolockMove", "movimiento desconocido '" + p.octolockMove + "'");
+    }
+    p.octolockSourceSide = OptInt(o, "octolockSourceSide", path, -1, -1, 1);
+    p.octolockSourceTeam = OptInt(o, "octolockSourceTeam", path, -1, -1, 5);
+    if (p.octolockMove.empty()) {
+        if (p.octolockSourceSide != -1 || p.octolockSourceTeam != -1) {
+            Fail(path + ".octolockMove", "sin octolockMove las fuentes deben ser -1");
+        }
+    } else if (p.octolockSourceSide < 0 || p.octolockSourceTeam < 0) {
+        Fail(path + ".octolockSourceSide", "requerido si octolockMove no esta vacio");
+    }
+    p.noRetreat = OptBool(o, "noRetreat", path, false);
+    p.gastroacid = OptBool(o, "gastroacid", path, false);
+    p.statsLoweredThisTurn = OptBool(o, "statsLoweredThisTurn", path, false);
+    p.sideFaintedLastTurn = OptBool(o, "sideFaintedLastTurn", path, false);
     // Campos M1l-d (opcionales en v1; defaults de BattlePokemon en CcBattle.h).
     p.stockpileLayers = OptInt(o, "stockpileLayers", path, 0, 0, 3);
     // Las deudas son los boosts que se aplicaron por capa y se retiran al terminar: 0 o negativas (-capas..0).
@@ -908,6 +950,10 @@ Json Battle::CollectBattleState() const {
     root.obj["turnMoveResult"] = tmrJ;
 
     root.obj["actionSelfSwitch"] = MakeBool(actionSelfSwitch);
+    // M1l-f: pseudo-clima Fairy Lock y faints por turno (Retaliate).
+    root.obj["fairyLockTurns"] = MakeNum(fairyLockTurns);
+    root.obj["faintedThisTurn"] = boolPairToJson(faintedThisTurn);
+    root.obj["faintedLastTurn"] = boolPairToJson(faintedLastTurn);
 
     Json pivotJ = MakeObj();
     pivotJ.obj["pending"] = MakeBool(pivotPending);
@@ -1217,6 +1263,12 @@ void Battle::ApplyBattleState(const Json& root, bool allowDataMismatch) {
     readBoolPair("dynamaxUsed", newDynamaxUsed);
     readBoolPair("teraUsed", newTeraUsed);
     readBoolPair("zMoveUsed", newZMoveUsed);
+    // M1l-f (opcionales en v1; default 0/false).
+    const int newFairyLockTurns = OptInt(root, "fairyLockTurns", "", 0, 0, 2);
+    bool newFaintedThisTurn[2] = {false, false};
+    bool newFaintedLastTurn[2] = {false, false};
+    readBoolPair("faintedThisTurn", newFaintedThisTurn);
+    readBoolPair("faintedLastTurn", newFaintedLastTurn);
 
     const Json& pmJ = Require(root, "pendingMove", "");
     ExpectArray(pmJ, "pendingMove");
@@ -1421,6 +1473,11 @@ void Battle::ApplyBattleState(const Json& root, bool allowDataMismatch) {
     pivotSide = newPivotSide;
     pivotRemaining = std::move(newPivotRemaining);
     actionSelfSwitch = newActionSelfSwitch;
+    fairyLockTurns = newFairyLockTurns;
+    faintedThisTurn[0] = newFaintedThisTurn[0];
+    faintedThisTurn[1] = newFaintedThisTurn[1];
+    faintedLastTurn[0] = newFaintedLastTurn[0];
+    faintedLastTurn[1] = newFaintedLastTurn[1];
     events.clear();
 
     // 10) RNG externo: ultimo paso; si el RNG no acepta el estado se lanza sin haberlo modificado.

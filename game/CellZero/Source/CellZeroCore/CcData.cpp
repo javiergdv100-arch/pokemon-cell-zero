@@ -250,6 +250,12 @@ CcData LoadCcData(const std::string& dataDir) {
             if (const Json* f = fe->Find("failencore")) m.failEncore = f->AsBool() || f->AsInt() != 0;
         }
         m.nonGhostTarget = ToLower(OptString(o, "nonGhostTarget"));
+        m.overrideOffensiveStat = ToLower(OptString(o, "overrideOffensiveStat"));
+        m.overrideDefensiveStat = ToLower(OptString(o, "overrideDefensiveStat"));
+        m.overrideOffensivePokemon = ToLower(OptString(o, "overrideOffensivePokemon"));
+        m.overrideDefensivePokemon = ToLower(OptString(o, "overrideDefensivePokemon"));
+        if (const Json* sb = o.Find("stealsBoosts")) m.stealsBoosts = sb->AsBool() || sb->AsInt() != 0;
+        m.pseudoWeather = ToLower(OptString(o, "pseudoWeather"));
         auto parseSecondary = [](const Json& sec, SecondaryData& out) {
             out.chance = OptInt(sec, "chance", 100); // sin chance en los datos = siempre (Showdown)
             out.status = ToLower(OptString(sec, "status"));

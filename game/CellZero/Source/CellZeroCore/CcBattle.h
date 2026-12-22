@@ -123,6 +123,17 @@ struct BattlePokemon {
     int perishTurns = 0;          // duracion restante de Perish Song (4 al aplicar; 0 = sin el)
     int yawnTurns = 0;            // duracion restante de Yawn (2 al aplicar; 0 = sin el)
     bool destinyBond = false;     // volatil Destiny Bond activo en el usuario
+    // --- M1l-f: trapping familiar, soporte y overrides (se limpian al salir/entrar; serializar en M1n-a) ---
+    std::string boundTrapMove;      // volatil "trapped" (Mean Look/Block/Spider Web/Jaw Lock/Spirit Shackle/Thousand Waves) ligado al "trapper" fuente; "" = ninguno
+    int boundTrapSourceSide = -1;   // lado del Pokemon que mantiene el volatil "trapper" ligado
+    int boundTrapSourceTeam = -1;   // indice de equipo de ese Pokemon
+    std::string octolockMove;       // "octolock" si tiene el volatil Octolock (fuente en los dos campos siguientes); "" = ninguno
+    int octolockSourceSide = -1;
+    int octolockSourceTeam = -1;
+    bool noRetreat = false;         // volatil noretreat (No Retreat): autoatrapa salvo Ghost
+    bool gastroacid = false;        // volatil gastroacid (Core Enforcer/Gastro Acid): suprime la habilidad (se pierde al cambiar)
+    bool statsLoweredThisTurn = false; // Lash Out: alguna etapa bajo este turno (se resetea al final del turno)
+    bool sideFaintedLastTurn = false;  // espejo por Pokemon de Battle::faintedLastTurn[side] (Retaliate; lo sincroniza FinishTurn)
     // Estado de objetos (M1h3/M1h4):
     bool focusEnergy = false;      // volatil focusenergy (Focus Energy / Lansat Berry / Z crit2); +2 ratio critico; se pierde al cambiar
     bool gemActive = false;        // volatil gem (gema consumida): potencia el movimiento actual; se limpia al final del turno
@@ -340,7 +351,10 @@ enum class EventType {
                   // efecto, otherSide = atacante/usuario, moveId = movimiento en ejecucion, value = dano absorbido/duracion
     ClearAllBoosts,   // side -1, text = "haze"
     MaxMove,          // side, moveId = max/gmax id, text = baseMoveId
-    Item,             // M1l-d: objeto consumido por un movimiento: text = itemId, moveId = causa ("fling")
+    // M1l-f / M1l-d: objeto perdido/ganado (M1l-f) o consumido por un movimiento (M1l-d): side = Pokemon
+    // afectado, otherSide = otro (si aplica), moveId = causa, text = itemId, value = 0 perdido / 1 ganado.
+    Item,
+    ClearPositiveBoost, // M1l-f: side = objetivo, otherSide = usuario, moveId (Spectral Thief): etapas positivas robadas
 };
 
 struct Event {
@@ -416,8 +430,13 @@ public:
     bool NeedsPivotSwitch(int side) const { return pivotPending && pivotSide == side; }
     // M1l-a: PS restantes del sustituto del activo (mismo que Get(side).subHp; -1 = sin sustituto).
     int SubstituteHp(int side) const { return team[side][active[side]].subHp; }
-    // M1l-b: consulta de solo lectura de los volatiles nuevos (side 0/1; lado invalido = false/"".)
-    bool IsTrapped(int side) const;                 // parcialmente atrapado (fuente activa) y no inmune (Fantasma)
+    // M1l-b/M1l-f: consulta de solo lectura de los volatiles nuevos (side 0/1; lado invalido = false/"".)
+    // IsTrapped = regla completa de atrapamiento (trampa parcial M1l-b + volatil "trapped" persistente M1l-f
+    // [Mean Look/Block/Spider Web/Jaw Lock/Spirit Shackle/Thousand Waves] + Octolock + No Retreat + Fairy Lock;
+    // Ghost con tipos actuales/Tera inmune a todas). Sustituye a IsBoundTrapped/IsSwitchBlockedByTrap.
+    bool IsTrapped(int side) const;
+    std::string BindingMove(int side) const;        // movimiento del volatil "trapped" activo (M1l-f; "" si no)
+    int FairyLockTurns() const { return fairyLockTurns; } // turnos restantes del pseudo-clima Fairy Lock (0..2; M1l-f)
     bool IsSeeded(int side) const;                  // Leech Seed
     bool IsCursed(int side) const;                  // Curse Fantasma
     int PartialTrapTurns(int side) const;           // duracion restante de partiallytrapped (0 si no)
@@ -486,8 +505,9 @@ private:
     void Emit(Event e) { events.push_back(std::move(e)); }
     bool AnyAlive(int side) const;
     bool IsValidMoveChoice(int side, int moveIndex) const;
-    bool IsValidSwitchChoice(int side, int teamIndex) const;
-    bool IsValidChoice(int side, const Choice& c) const;
+    // forced = true para reemplazos y pivotes (no los bloquea trapped); false = cambio voluntario (respeta trapped).
+    bool IsValidSwitchChoice(int side, int teamIndex, bool forced = false) const;
+    bool IsValidChoice(int side, const Choice& c, bool forced = false) const;
     void SwitchIn(int side, int teamIndex, bool runEntryAbility = true, bool runHazards = true, bool runUpdate = true);
     struct PendingMove {
         int side = -1;
@@ -500,6 +520,14 @@ private:
     bool ApplyVolatileConfusion(int targetSide);
     void ApplySubstituteDamage(int attackerSide, int targetSide, const MoveData& mv, int dmg);
     bool RunSpinCleanup(int side, const std::string& moveId);
+    // M1l-f: helpers de trapping/soporte
+    bool AddBoundTrap(int targetSide, int sourceSide, const std::string& moveId); // anade volatil "trapped" ligado al trapper
+    void ReleaseBoundTrapsFrom(int sourceSide, int sourceTeam); // al salir/debilitarse la fuente del trapper
+    bool CanSourceTrap(int targetSide, int sourceSide, int sourceTeam) const; // fuente activa/viva y target no Ghost/fainted
+    void TryGastroAcid(int attackerSide, int targetSide);
+    void EatBerryOn(int side, const std::string& itemId, const std::string& moveId);
+    void ApplyAfterSubDamageHooks(int attackerSide, int targetSide, const MoveData& mv);
+    void NoteFaint(int side) { if (side >= 0 && side <= 1) faintedThisTurn[side] = true; }
     void ApplyLifeOrbRecoil(int side);
     void ApplyEndOfTurn();
     void ApplyIntimidate(int side);
@@ -593,6 +621,10 @@ private:
     bool pivotPending = false;            // turno pausado esperando ChooseSwitch del bando que pivota
     int pivotSide = -1;
     std::vector<PendingMove> pivotRemaining; // movimientos pendientes tras el pivote (con su ActiveMove)
+    // M1l-f: pseudo-clima Fairy Lock (duracion 2, sin onEnd) y faints por turno para Retaliate
+    int fairyLockTurns = 0;
+    bool faintedThisTurn[2] = {false, false};
+    bool faintedLastTurn[2] = {false, false};
     std::vector<Event> events;
 };
 
