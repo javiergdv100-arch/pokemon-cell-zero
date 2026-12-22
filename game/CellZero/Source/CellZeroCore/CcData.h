@@ -62,7 +62,13 @@ struct MoveData {
     std::string sideCondition;  // trampa/pantalla que pone al lado objetivo ("stealthrock","spikes","toxicspikes","stickyweb","reflect","lightscreen","auroraveil") o ""
     std::string weather;        // clima que pone (id Showdown en minusculas: "sunnyday","raindance","sandstorm","snowscape","hail") o ""
     std::string terrain;        // terreno que pone (id Showdown: "electricterrain","grassyterrain","psychicterrain","mistyterrain") o ""
-    bool selfSwitch = false;    // autoconmutacion (Chilly Reception, U-turn, Volt Switch...); solo Chilly Reception se modela
+    bool selfSwitch = false;    // autoconmutacion (Chilly Reception, U-turn, Volt Switch...)
+    std::string selfSwitchKind; // "true", "copyvolatile" (Baton Pass) o "shedtail" (Shed Tail) si selfSwitch
+    bool forceSwitch = false;   // phazing (Roar, Whirlwind, Dragon Tail, Circle Throw)
+    std::string slotCondition;  // slotCondition de Showdown en minusculas ("wish","healingwish","lunardance","revivalblessing") o ""
+    bool priorityCharge = false; // priorityChargeCallback (Focus Punch, Chilly Reception, Beak Blast, Shell Trap)
+    bool beforeMove = false;    // beforeMoveCallback (Focus Punch, Bide)
+    bool callsMove = false;     // callsMove (Metronome, Sleep Talk, Assist, Copycat...)
     bool breaksScreens = false; // rompe Reflect/Light Screen/Aurora Veil del lado objetivo antes del dano (Brick Break, Psychic Fangs, Raging Bull)
     std::map<std::string, int> boosts; // atk/def/spa/spd/spe/accuracy/evasion -> etapas
     std::map<std::string, int> selfBoosts; // move.self.boosts (al usuario tras golpear; p. ej. Close Combat, Overheat)
