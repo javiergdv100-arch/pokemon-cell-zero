@@ -196,6 +196,13 @@ ok(dupCount(moves.map((m) => m.id)) === 0, `moves: hay ${dupCount(moves.map((m) 
 const hpVariants = moves.filter((m) => m.id.startsWith("hiddenpower"));
 ok(hpVariants.length === 17, `variantes de hidden power = ${hpVariants.length} (se esperaban 17)`);
 ok(M.hiddenpower?.type === "Normal" && M.hiddenpowerice?.type === "Ice" && M.hiddenpowerice?.nameEn === "Hidden Power Ice", `hidden power variantes mal: ${JSON.stringify({ base: M.hiddenpower?.type, ice: M.hiddenpowerice && [M.hiddenpowerice.nameEn, M.hiddenpowerice.type] })}`);
+// M1l-d: OHKO y selfdestruct
+ok(M.fissure?.ohko === true && M.guillotine?.ohko === true && M.horndrill?.ohko === true, `ohko true = ${JSON.stringify({ f: M.fissure?.ohko, g: M.guillotine?.ohko, h: M.horndrill?.ohko })}`);
+ok(M.sheercold?.ohko === "Ice", `sheercold ohko = ${JSON.stringify(M.sheercold?.ohko)}`);
+const ohkoMoves = moves.filter((m) => m.ohko !== undefined).map((m) => m.id).sort();
+ok(JSON.stringify(ohkoMoves) === JSON.stringify(["fissure", "guillotine", "horndrill", "sheercold"]), `ohko moves = ${JSON.stringify(ohkoMoves)}`);
+ok(M.explosion?.selfdestruct === "always" && M.selfdestruct?.selfdestruct === "always" && M.mistyexplosion?.selfdestruct === "always", `selfdestruct always = ${JSON.stringify({ e: M.explosion?.selfdestruct, s: M.selfdestruct?.selfdestruct, m: M.mistyexplosion?.selfdestruct })}`);
+ok(M.finalgambit?.selfdestruct === "ifHit" && M.healingwish?.selfdestruct === "ifHit" && M.lunardance?.selfdestruct === "ifHit" && M.memento?.selfdestruct === "ifHit", `selfdestruct ifHit = ${JSON.stringify({ f: M.finalgambit?.selfdestruct, h: M.healingwish?.selfdestruct, l: M.lunardance?.selfdestruct, m: M.memento?.selfdestruct })}`);
 
 // --- habilidades ---
 ok(abilities.length >= 300, `abilities: se esperaban >=300, hay ${abilities.length}`);
@@ -232,12 +239,36 @@ ok(I.absorbbulb?.boosts?.spa === 1 && I.throatspray?.boosts?.spa === 1, `absorbb
 ok(I.occaberry?.isBerry === true && I.occaberry?.isGem !== true, `occaberry isBerry = ${I.occaberry?.isBerry}/${I.occaberry?.isGem}`);
 ok(I.normalgem?.isGem === true && I.charcoal?.isGem !== true, `normalgem isGem = ${I.normalgem?.isGem}`);
 ok(I.lightball?.itemUser?.includes("Pikachu") && I.souldew?.itemUser?.length === 2, `itemUser lightball/souldew = ${JSON.stringify({ l: I.lightball?.itemUser?.length, s: I.souldew?.itemUser })}`);
+// M1l-d: Fling y Natural Gift por objeto
+ok(items.filter((i) => i.fling).length === 488, `items fling = ${items.filter((i) => i.fling).length} (se esperaban 488)`);
+ok(items.filter((i) => i.naturalGift).length === 77, `items naturalGift = ${items.filter((i) => i.naturalGift).length} (se esperaban 77)`);
+ok(I.leftovers?.fling?.basePower === 10 && I.lifeorb?.fling?.basePower === 30 && I.eviolite?.fling?.basePower === 40 && I.rockyhelmet?.fling?.basePower === 60 && I.assaultvest?.fling?.basePower === 80, "fling basePower de objetos modelados mal");
+ok(I.sitrusberry?.isBerry === true && I.sitrusberry?.fling?.basePower === 10 && I.sitrusberry?.naturalGift?.basePower === 80 && I.sitrusberry?.naturalGift?.type === "Psychic", `sitrusberry fling/naturalGift = ${JSON.stringify(I.sitrusberry)}`);
+ok(I.lumberry?.naturalGift?.basePower === 80 && I.lumberry?.naturalGift?.type === "Flying", `lumberry naturalGift = ${JSON.stringify(I.lumberry?.naturalGift)}`);
+ok(I.flameorb?.fling?.status === "brn" && I.toxicorb?.fling?.status === "tox" && I.lightball?.fling?.status === "par", `fling status = ${JSON.stringify({ f: I.flameorb?.fling, t: I.toxicorb?.fling, l: I.lightball?.fling })}`);
+ok(I.normaliumz?.fling === undefined && I.charizarditex?.fling?.basePower === 80, `fling normaliumz/charizarditex = ${JSON.stringify({ n: I.normaliumz?.fling, c: I.charizarditex?.fling })}`);
+ok(items.filter((i) => i.isBerry && !i.naturalGift).length === 0, "hay bayas sin naturalGift");
 // flags de movimiento usados por objetos (M1h3/M1h4)
 const powderMoves = moves.filter((m) => m.flags?.powder).map((m) => m.id).sort();
 ok(JSON.stringify(powderMoves) === JSON.stringify(["cottonspore", "magicpowder", "poisonpowder", "powder", "ragepowder", "sleeppowder", "spore", "stunspore"]), `powder moves = ${JSON.stringify(powderMoves)}`);
 ok(moves.filter((m) => m.flags?.sound).length === 33, `sound moves = ${moves.filter((m) => m.flags?.sound).length} (se esperaban 33)`);
 ok(moves.filter((m) => m.flags?.punch).length === 24, `punch moves = ${moves.filter((m) => m.flags?.punch).length} (se esperaban 24)`);
 ok(M.icepunch?.flags?.punch === 1 && M.icepunch?.flags?.contact === 1 && M.hypervoice?.flags?.sound === 1 && M.spore?.flags?.powder === 1, "flags punch/sound/powder mal");
+
+// M1l-b: volatiles de control, Leech Seed, Curse, trampas parciales, Perish Song, Yawn y Destiny Bond.
+const m1lbVolIds = ["leechseed", "curse", "taunt", "encore", "disable", "torment", "imprison", "yawn", "destinybond"];
+for (const id of m1lbVolIds) ok(M[id]?.volatileStatus === id, `M1l-b: ${id} volatileStatus = ${M[id]?.volatileStatus}`);
+const m1lbPartials = ["bind", "wrap", "firespin", "whirlpool", "sandtomb", "magmastorm", "thundercage", "infestation", "snaptrap", "clamp"];
+const m1lbTrapped = moves.filter((m) => m.volatileStatus === "partiallytrapped").map((m) => m.id).sort();
+ok(JSON.stringify(m1lbTrapped) === JSON.stringify([...m1lbPartials].sort()), `M1l-b: movimientos partiallytrapped = ${JSON.stringify(m1lbTrapped)}`);
+ok(M.perishsong && M.perishsong.target === "all" && M.perishsong.accuracy === true && M.perishsong.flags?.sound === 1 && M.perishsong.flags?.bypasssub === 1 && !M.perishsong.volatileStatus, "M1l-b: perishsong mal");
+ok(M.leechseed?.accuracy === 90 && M.leechseed?.flags?.protect === 1 && M.leechseed?.flags?.bypasssub === undefined, "M1l-b: leechseed mal");
+ok(M.curse?.nonGhostTarget === "self" && M.curse?.accuracy === true && M.curse?.flags?.bypasssub === 1, "M1l-b: curse mal");
+ok(M.yawn?.accuracy === true && M.yawn?.flags?.protect === 1 && M.yawn?.flags?.bypasssub === undefined, "M1l-b: yawn mal");
+ok(M.taunt?.flags?.bypasssub === 1 && M.encore?.flags?.bypasssub === 1 && M.disable?.flags?.bypasssub === 1 && M.torment?.flags?.bypasssub === 1, "M1l-b: bypasssub de control mal");
+const failEncoreMoves = moves.filter((m) => m.flags?.failencore).map((m) => m.id).sort();
+ok(failEncoreMoves.length === 18 && failEncoreMoves.includes("encore") && failEncoreMoves.includes("struggle") && failEncoreMoves.includes("sleeptalk"), `M1l-b: flags.failencore = ${JSON.stringify(failEncoreMoves)}`);
+ok(!!I.gripclaw && !!I.bindingband && !!I.bigroot, "M1l-b: faltan gripclaw/bindingband/bigroot en items.json");
 
 // --- M1k: Mega/Primal/Ultra/G-Max/Tera-formas, Z-movimientos y Max moves ---
 const ID_RE = /^[a-z0-9]+$/;
