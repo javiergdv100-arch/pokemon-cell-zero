@@ -1,6 +1,6 @@
 {
  "showdownVersion": "0.11.11",
- "generatedAt": "2026-12-22T12:28:23.871Z",
+ "generatedAt": "2026-12-22T14:55:21.748Z",
  "counts": {
   "types": 19,
   "species": 1416,
@@ -8,11 +8,14 @@
   "abilities": 317,
   "natures": 25,
   "items": 581,
-  "learnsets": 1152
+  "learnsets": 1416,
+  "learnLevels": 1416
  },
  "sources": {
   "showdown": "npm pokemon-showdown@0.11.11 (Dex.mod('gen9'), MIT)",
-  "names": "PokeAPI data/v2/csv (es = language id 7; en = 9)"
+  "names": "PokeAPI data/v2/csv (es = language id 7; en = 9)",
+  "growthRate": "PokeAPI data/v2/csv pokemon_species.csv (growth_rate_id)",
+  "baseExp": "Bulbapedia, List of Pokémon by effort value yield in Generation IX (cacheado en base_exp_gen9.csv)"
  },
  "excluded": [
   "CAP",
