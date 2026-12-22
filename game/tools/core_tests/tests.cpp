@@ -14302,6 +14302,12 @@ static bool SameBattlePokemon(const BattlePokemon& a, const BattlePokemon& b) {
            a.encoreTurns == b.encoreTurns && a.disableMoveId == b.disableMoveId && a.disableTurns == b.disableTurns &&
            a.torment == b.torment && a.imprison == b.imprison && a.perishTurns == b.perishTurns &&
            a.yawnTurns == b.yawnTurns && a.destinyBond == b.destinyBond &&
+           a.stockpileLayers == b.stockpileLayers && a.stockpileDefDebt == b.stockpileDefDebt &&
+           a.stockpileSpdDebt == b.stockpileSpdDebt && a.counterArmed == b.counterArmed &&
+           a.counterDamage == b.counterDamage && a.counterHasTarget == b.counterHasTarget &&
+           a.mirrorCoatArmed == b.mirrorCoatArmed && a.mirrorCoatDamage == b.mirrorCoatDamage &&
+           a.mirrorCoatHasTarget == b.mirrorCoatHasTarget && a.lastDamagedByDamage == b.lastDamagedByDamage &&
+           a.lastDamagedByThisTurn == b.lastDamagedByThisTurn && a.flingPending == b.flingPending &&
            a.lastTurnMoveSucceeded == b.lastTurnMoveSucceeded;
 }
 
@@ -14601,7 +14607,7 @@ TEST(save_initial_and_determinism) {
 
     const std::vector<std::string> expectedOrder = {
         "actionSelfSwitch", "active", "chosen", "dynamaxUsed", "engine", "extremeWeatherSource", "format", "megaUsed",
-        "pendingGimmick", "pendingMove", "pivot", "rng", "sides", "team", "teraUsed", "terrain", "terrainTurns", "turn",
+        "partyOrder", "pendingGimmick", "pendingMove", "pivot", "rng", "sides", "team", "teraUsed", "terrain", "terrainTurns", "turn",
         "turnMoveResult", "version", "weather", "weatherTurns", "winner", "zMoveUsed"};
     std::vector<std::string> actualOrder;
     for (const auto& kv : root.obj) actualOrder.push_back(kv.first);
@@ -14975,6 +14981,19 @@ TEST(save_roundtrip_preserves_all_fields) {
     p0.perishTurns = 3;
     p0.yawnTurns = 1;
     p0.destinyBond = true;
+    // M1l-d: Stockpile, Counter/Mirror Coat armados, ultimo dano rival del turno y Fling pendiente.
+    p0.stockpileLayers = 2;
+    p0.stockpileDefDebt = -1;
+    p0.stockpileSpdDebt = -2;
+    p0.counterArmed = true;
+    p0.counterDamage = 44;
+    p0.counterHasTarget = true;
+    p0.mirrorCoatArmed = true;
+    p0.mirrorCoatDamage = 30;
+    p0.mirrorCoatHasTarget = false;
+    p0.lastDamagedByDamage = 22;
+    p0.lastDamagedByThisTurn = true;
+    p0.flingPending = true;
 
     BattlePokemon& p1 = b.Mutable(1);
     p1.status = Status::BadlyPoisoned;
@@ -15049,6 +15068,18 @@ TEST(save_roundtrip_preserves_all_fields) {
     p1.perishTurns = 1;
     p1.yawnTurns = 2;
     p1.destinyBond = false;
+    p1.stockpileLayers = 1;
+    p1.stockpileDefDebt = 0;
+    p1.stockpileSpdDebt = -1;
+    p1.counterArmed = false;
+    p1.counterDamage = 0;
+    p1.counterHasTarget = false;
+    p1.mirrorCoatArmed = false;
+    p1.mirrorCoatDamage = 0;
+    p1.mirrorCoatHasTarget = false;
+    p1.lastDamagedByDamage = 0;
+    p1.lastDamagedByThisTurn = false;
+    p1.flingPending = false;
 
     const BattlePokemon orig0 = b.TeamMember(0, 1);
     const BattlePokemon orig1 = b.TeamMember(1, 0);
@@ -15073,6 +15104,12 @@ TEST(save_roundtrip_preserves_all_fields) {
     CHECK(root.At("team").AsArray()[0].AsArray()[1].At("dynamaxed").AsBool());
     CHECK(root.At("team").AsArray()[0].AsArray()[1].At("baseMaxHp").AsInt() == 154);
     CHECK(root.At("team").AsArray()[1].AsArray()[0].At("lastMoveWasMax").AsBool());
+    CHECK(root.At("team").AsArray()[0].AsArray()[1].At("stockpileLayers").AsInt() == 2);
+    CHECK(root.At("team").AsArray()[0].AsArray()[1].At("counterArmed").AsBool());
+    CHECK(root.At("team").AsArray()[0].AsArray()[1].At("flingPending").AsBool());
+    CHECK(root.At("partyOrder").AsArray()[0].AsArray()[0].AsInt() == 1); // activo (Blastoise) en [0]
+    CHECK(root.At("partyOrder").AsArray()[0].AsArray()[1].AsInt() == 0);
+    CHECK(root.At("partyOrder").AsArray()[1].AsArray()[0].AsInt() == 0);
 
     ScriptedRng rng2({});
     Battle r = Battle::Restore(d, snap, rng2);
@@ -15147,6 +15184,12 @@ TEST(save_roundtrip_preserves_all_fields) {
     CHECK(r1.cursed && r1.tauntTurns == 1 && r1.encoreMoveId == "splash" && r1.encoreTurns == 4);
     CHECK(r1.disableMoveId == "splash" && r1.disableTurns == 5 && !r1.torment && !r1.imprison);
     CHECK(r1.perishTurns == 1 && r1.yawnTurns == 2 && !r1.destinyBond);
+    CHECK(r0.stockpileLayers == 2 && r0.stockpileDefDebt == -1 && r0.stockpileSpdDebt == -2 && r0.counterArmed &&
+          r0.counterDamage == 44 && r0.counterHasTarget && r0.mirrorCoatArmed && r0.mirrorCoatDamage == 30 &&
+          !r0.mirrorCoatHasTarget && r0.lastDamagedByDamage == 22 && r0.lastDamagedByThisTurn && r0.flingPending);
+    CHECK(r1.stockpileLayers == 1 && r1.stockpileDefDebt == 0 && r1.stockpileSpdDebt == -1 && !r1.counterArmed &&
+          r1.counterDamage == 0 && !r1.counterHasTarget && !r1.mirrorCoatArmed && r1.mirrorCoatDamage == 0 &&
+          !r1.mirrorCoatHasTarget && r1.lastDamagedByDamage == 0 && !r1.lastDamagedByThisTurn && !r1.flingPending);
     CHECK(r.Events().empty());
 
     // Batalla terminada: Step no hace nada
@@ -15213,6 +15256,116 @@ TEST(save_roundtrip_mid_choice_and_replacement) {
         CHECK(r.ActiveIndex(1) == 1 && r.Get(1).speciesId == "pikachu");
         CHECK(r.TurnCount() == 1 && r.Winner() == -1);
         CHECK(rng3.Empty() && rng4.Empty());
+    }
+}
+
+TEST(save_roundtrip_m1l_d_state) {
+    CcData& d = D();
+    // (a) Stockpile -> snapshot -> restaurar -> Spit Up (1 capa = 100 BP): mismo resultado y boosts retirados.
+    {
+        std::vector<int> q = {0, 1, 15};
+        ScriptedRng rng(q);
+        Battle b(d, std::vector<BattlePokemon>{Mon("mew", 50, {"stockpile", "spitup"})},
+                 std::vector<BattlePokemon>{Mon("snorlax", 50, {"splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0); b.ChooseMove(1, 0); b.Step();
+        CHECK(b.Get(0).stockpileLayers == 1 && b.Get(0).stockpileDefDebt == -1 && b.Get(0).stockpileSpdDebt == -1);
+        CHECK(b.Get(0).boosts[StatDef] == 1 && b.Get(0).boosts[StatSpd] == 1);
+        const std::string snap = b.Serialize();
+        const Json root = ParseJson(snap);
+        CHECK(root.At("team").AsArray()[0].AsArray()[0].At("stockpileLayers").AsInt() == 1);
+        CHECK(root.At("team").AsArray()[0].AsArray()[0].At("stockpileDefDebt").AsInt() == -1);
+        ScriptedRng rngR(q);
+        Battle r = Battle::Restore(d, snap, rngR);
+        CHECK(r.Serialize() == snap);
+        CHECK(SameBattlePokemon(r.TeamMember(0, 0), b.TeamMember(0, 0)));
+        CHECK(r.Get(0).stockpileLayers == 1 && r.Get(0).boosts[StatDef] == 1 && r.Get(0).boosts[StatSpd] == 1);
+        b.ChooseMove(0, 1); b.ChooseMove(1, 0);
+        r.ChooseMove(0, 1); r.ChooseMove(1, 0);
+        CHECK(b.BothChosen() && r.BothChosen());
+        b.Step(); r.Step();
+        CHECK(SameEvents(b.Events(), r.Events()));
+        CHECK(b.Get(0).stockpileLayers == 0 && r.Get(0).stockpileLayers == 0);
+        CHECK(b.Get(1).hp == r.Get(1).hp && r.Get(1).hp < 235);
+        CHECK(b.Get(0).boosts[StatDef] == 0 && r.Get(0).boosts[StatDef] == 0);
+        CHECK(r.Serialize() == b.Serialize());
+        CHECK(rng.Empty() && rngR.Empty());
+    }
+    // (b) Beat Up tras restaurar con partyOrder cambiado por un cambio: mismos 3 golpes y mismo dano.
+    {
+        // T3: Snorlax vs Snorlax empatan a velocidad: Random(2) de desempate + precision + 3 x (critico, dano).
+        std::vector<int> q = {0, 0, 1, 15, 1, 15, 1, 15};
+        ScriptedRng rng(q);
+        Battle b(d, std::vector<BattlePokemon>{Mon("mew", 50, {"splash"}), Mon("snorlax", 50, {"splash", "beatup"}), Mon("pikachu", 50, {"splash"})},
+                 std::vector<BattlePokemon>{Mon("snorlax", 50, {"splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0); b.ChooseMove(1, 0); b.Step();
+        b.ChooseSwitch(0, 1); b.ChooseMove(1, 0); b.Step();
+        CHECK(b.Get(0).speciesId == "snorlax");
+        const std::string snap = b.Serialize();
+        const Json root = ParseJson(snap);
+        const std::vector<Json>& po = root.At("partyOrder").AsArray()[0].AsArray();
+        CHECK(po.size() == 3 && po[0].AsInt() == 1 && po[1].AsInt() == 0 && po[2].AsInt() == 2);
+        ScriptedRng rngR(q);
+        Battle r = Battle::Restore(d, snap, rngR);
+        CHECK(r.Serialize() == snap);
+        CHECK(SameBattlePokemon(r.TeamMember(0, 0), b.TeamMember(0, 0)));
+        b.ChooseMove(0, 1); b.ChooseMove(1, 0);
+        r.ChooseMove(0, 1); r.ChooseMove(1, 0);
+        CHECK(b.BothChosen() && r.BothChosen());
+        b.Step(); r.Step();
+        CHECK(SameEvents(b.Events(), r.Events()));
+        CHECK(b.Get(1).hp == r.Get(1).hp && r.Get(1).hp < 235);
+        CHECK(r.Serialize() == b.Serialize());
+        CHECK(rng.Empty() && rngR.Empty());
+    }
+    // (c) Pivote pendiente con Explosion (selfdestruct always) y con OHKO (Fissure): el ActiveMove conserva los campos.
+    {
+        std::vector<int> q = {0, 1, 15};
+        ScriptedRng rng(q);
+        Battle b(d, std::vector<BattlePokemon>{MonAb("blastoise", 50, "", {"chillyreception", "splash"}), MonAb("pikachu", 50, "", {"splash"})},
+                 std::vector<BattlePokemon>{MonAb("snorlax", 50, "", {"explosion"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0); b.ChooseMove(1, 0); b.Step();
+        CHECK(b.NeedsPivotSwitch(0));
+        const std::string snap = b.Serialize();
+        const Json root = ParseJson(snap);
+        const Json& amv = root.At("pivot").At("remaining").AsArray()[0].At("activeMove");
+        CHECK(amv.At("move").At("selfdestruct").AsString() == "always");
+        CHECK(amv.At("move").At("ohko").AsString() == "");
+        ScriptedRng rngR(q);
+        Battle r = Battle::Restore(d, snap, rngR);
+        CHECK(r.Serialize() == snap);
+        b.ChooseSwitch(0, 1); r.ChooseSwitch(0, 1);
+        CHECK(b.BothChosen() && r.BothChosen());
+        b.Step(); r.Step();
+        CHECK(SameEvents(b.Events(), r.Events()));
+        CHECK(b.Get(1).fainted && r.Get(1).fainted && b.Winner() == r.Winner());
+        CHECK(r.Serialize() == b.Serialize());
+        CHECK(rng.Empty() && rngR.Empty());
+    }
+    {
+        std::vector<int> q = {0};
+        ScriptedRng rng(q);
+        Battle b(d, std::vector<BattlePokemon>{MonAb("blastoise", 50, "", {"chillyreception", "splash"}), MonAb("pikachu", 50, "", {"splash"})},
+                 std::vector<BattlePokemon>{MonAb("snorlax", 50, "", {"fissure"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0); b.ChooseMove(1, 0); b.Step();
+        CHECK(b.NeedsPivotSwitch(0));
+        const std::string snap = b.Serialize();
+        const Json root = ParseJson(snap);
+        const Json& amv = root.At("pivot").At("remaining").AsArray()[0].At("activeMove");
+        CHECK(amv.At("move").At("ohko").AsString() == "true");
+        ScriptedRng rngR(q);
+        Battle r = Battle::Restore(d, snap, rngR);
+        CHECK(r.Serialize() == snap);
+        b.ChooseSwitch(0, 1); r.ChooseSwitch(0, 1);
+        CHECK(b.BothChosen() && r.BothChosen());
+        b.Step(); r.Step();
+        CHECK(SameEvents(b.Events(), r.Events()));
+        CHECK(b.Get(0).fainted && r.Get(0).fainted && b.Winner() == r.Winner());
+        CHECK(r.Serialize() == b.Serialize());
+        CHECK(rng.Empty() && rngR.Empty());
     }
 }
 
@@ -16002,6 +16155,58 @@ TEST(save_restore_rejects_invalid) {
         CHECK(RestoreThrows(d, scriptedJson, tp, "rng"));
         CHECK(tp.State() == ts);
     }
+    // M1l-d / revision M1n-a: campos de Stockpile/Counter/fling, partyOrder y MoveData.ohko/selfdestruct del pivote
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["stockpileLayers"] = TNum(4); Rejects(m, "stockpileLayers"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["stockpileLayers"] = TNum(1); m.obj["team"].arr[0].arr[0].obj["stockpileDefDebt"] = TNum(-2); Rejects(m, "stockpileDefDebt"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["stockpileSpdDebt"] = TNum(-1); Rejects(m, "stockpileLayers"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["stockpileLayers"] = TNum(1); m.obj["team"].arr[0].arr[0].obj["stockpileSpdDebt"] = TNum(-2); Rejects(m, "stockpileSpdDebt"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["stockpileDefDebt"] = TNum(1); Rejects(m, "stockpileDefDebt"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["counterHasTarget"] = TBool(true); Rejects(m, "counterHasTarget"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["counterDamage"] = TNum(-1); Rejects(m, "counterDamage"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["mirrorCoatHasTarget"] = TBool(true); Rejects(m, "mirrorCoatHasTarget"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["mirrorCoatArmed"] = TBool(true); m.obj["team"].arr[0].arr[0].obj["mirrorCoatDamage"] = TNum(1.5); Rejects(m, "mirrorCoatDamage"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["lastDamagedByDamage"] = TNum(3); Rejects(m, "lastDamagedByDamage"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["lastDamagedByDamage"] = TNum(3); m.obj["team"].arr[0].arr[0].obj["lastDamagedByThisTurn"] = TBool(true); m.obj["team"].arr[0].arr[0].obj["flingPending"] = TNum(1); Rejects(m, "flingPending"); }
+    { Json m = baseJson; m.obj["partyOrder"] = TStr("x"); Rejects(m, "partyOrder"); }
+    { Json m = baseJson; m.obj["partyOrder"].arr[0].arr.pop_back(); Rejects(m, "partyOrder[0]"); }
+    { Json m = baseJson; m.obj["partyOrder"].arr[0].arr[1] = TNum(0); Rejects(m, "partyOrder[0]"); }
+    { Json m = baseJson; m.obj["partyOrder"].arr[0].arr[0] = TNum(1); m.obj["partyOrder"].arr[0].arr[1] = TNum(0); Rejects(m, "partyOrder[0]"); }
+    {
+        auto pivotWithMove = [&](const Json& move) {
+            Json am = TObj();
+            am.obj["actionPriority"] = TNum(0);
+            am.obj["baseMoveId"] = TStr("tackle");
+            am.obj["isZ"] = TBool(false);
+            am.obj["move"] = move;
+            Json m = baseJson;
+            m.obj["pivot"].obj["pending"] = TBool(true);
+            m.obj["pivot"].obj["side"] = TNum(0);
+            m.obj["pivot"].obj["remaining"] = TArr();
+            Json item = TObj();
+            item.obj["side"] = TNum(1);
+            item.obj["index"] = TNum(0);
+            item.obj["activeMove"] = am;
+            m.obj["pivot"].obj["remaining"].arr.push_back(item);
+            return m;
+        };
+        Json mv = TObj();
+        mv.obj["id"] = TStr("tackle");
+        mv.obj["category"] = TStr("Physical");
+        mv.obj["basePower"] = TNum(40);
+        { Json bad = mv; bad.obj["ohko"] = TStr("si"); Json m = pivotWithMove(bad); Rejects(m, "ohko"); }
+        { Json bad = mv; bad.obj["selfdestruct"] = TStr("nunca"); Json m = pivotWithMove(bad); Rejects(m, "selfdestruct"); }
+        {
+            Json good = mv;
+            good.obj["ohko"] = TStr("ice");
+            good.obj["selfdestruct"] = TStr("always");
+            Json m = pivotWithMove(good);
+            Prng tmp(5);
+            bool ok = true;
+            std::string out;
+            try { Battle z = Battle::Restore(d, JsonToString(m), tmp); out = z.Serialize(); } catch (const std::exception&) { ok = false; }
+            CHECK(ok && out.find("\"ohko\":\"ice\"") != std::string::npos && out.find("\"selfdestruct\":\"always\"") != std::string::npos);
+        }
+    }
     // campos desconocidos se ignoran; campos opcionales nuevos ausentes toman su valor por defecto
     {
         Json m = baseJson;
@@ -16033,9 +16238,13 @@ TEST(save_restore_rejects_invalid) {
                                 "dynamaxLevel", "baseMaxHp", "stellarBoosted", "gmaxChiStrikeLayers", "followMe", "tailwind",
                                 "lastMoveBaseId", "lastMoveWasZ", "lastMoveWasMax", "cursed", "tauntTurns", "encoreMoveId",
                                 "encoreTurns", "disableMoveId", "disableTurns", "torment", "imprison", "perishTurns",
-                                "yawnTurns", "destinyBond", "lastTurnMoveSucceeded"}) {
+                                "yawnTurns", "destinyBond", "lastTurnMoveSucceeded", "stockpileLayers", "stockpileDefDebt",
+                                "stockpileSpdDebt", "counterArmed", "counterDamage", "counterHasTarget", "mirrorCoatArmed",
+                                "mirrorCoatDamage", "mirrorCoatHasTarget", "lastDamagedByDamage", "lastDamagedByThisTurn",
+                                "flingPending"}) {
             mp.obj.erase(key);
         }
+        m.obj.erase("partyOrder");
         m.obj.erase("terrain");
         m.obj.erase("terrainTurns");
         m.obj.erase("actionSelfSwitch");
@@ -16085,6 +16294,12 @@ TEST(save_restore_rejects_invalid) {
               r.TeamMember(0, 0).disableMoveId.empty());
         CHECK(!r.TeamMember(0, 0).torment && !r.TeamMember(0, 0).imprison && r.TeamMember(0, 0).perishTurns == 0 &&
               r.TeamMember(0, 0).yawnTurns == 0 && !r.TeamMember(0, 0).destinyBond);
+        CHECK(r.TeamMember(0, 0).stockpileLayers == 0 && r.TeamMember(0, 0).stockpileDefDebt == 0 &&
+              r.TeamMember(0, 0).stockpileSpdDebt == 0 && !r.TeamMember(0, 0).counterArmed &&
+              r.TeamMember(0, 0).counterDamage == 0 && !r.TeamMember(0, 0).counterHasTarget &&
+              !r.TeamMember(0, 0).mirrorCoatArmed && r.TeamMember(0, 0).mirrorCoatDamage == 0 &&
+              !r.TeamMember(0, 0).mirrorCoatHasTarget && r.TeamMember(0, 0).lastDamagedByDamage == 0 &&
+              !r.TeamMember(0, 0).lastDamagedByThisTurn && !r.TeamMember(0, 0).flingPending);
         CHECK(!r.MegaUsed(0) && !r.MegaUsed(1) && !r.DynamaxUsed(0) && !r.TeraUsed(0) && !r.ZMoveUsed(0));
         CHECK(r.SideLayers(0, "tailwind") == 0 && r.SideLayers(0, "healreplacement") == 0 &&
               r.SideLayers(0, "gmaxsteelsurge") == 0);

@@ -150,6 +150,19 @@ Json CollectPokemonState(const BattlePokemon& p) {
     o.obj["perishTurns"] = MakeNum(p.perishTurns);
     o.obj["yawnTurns"] = MakeNum(p.yawnTurns);
     o.obj["destinyBond"] = MakeBool(p.destinyBond);
+    // M1l-d: Stockpile, Counter/Mirror Coat armados, ultimo dano rival del turno y Fling pendiente.
+    o.obj["stockpileLayers"] = MakeNum(p.stockpileLayers);
+    o.obj["stockpileDefDebt"] = MakeNum(p.stockpileDefDebt);
+    o.obj["stockpileSpdDebt"] = MakeNum(p.stockpileSpdDebt);
+    o.obj["counterArmed"] = MakeBool(p.counterArmed);
+    o.obj["counterDamage"] = MakeNum(p.counterDamage);
+    o.obj["counterHasTarget"] = MakeBool(p.counterHasTarget);
+    o.obj["mirrorCoatArmed"] = MakeBool(p.mirrorCoatArmed);
+    o.obj["mirrorCoatDamage"] = MakeNum(p.mirrorCoatDamage);
+    o.obj["mirrorCoatHasTarget"] = MakeBool(p.mirrorCoatHasTarget);
+    o.obj["lastDamagedByDamage"] = MakeNum(p.lastDamagedByDamage);
+    o.obj["lastDamagedByThisTurn"] = MakeBool(p.lastDamagedByThisTurn);
+    o.obj["flingPending"] = MakeBool(p.flingPending);
     return o;
 }
 
@@ -535,8 +548,33 @@ BattlePokemon ApplyPokemonState(const CcData& data, const Json& o, const std::st
     p.torment = OptBool(o, "torment", path, false);
     p.imprison = OptBool(o, "imprison", path, false);
     p.perishTurns = OptInt(o, "perishTurns", path, 0, 0, 4);
-    p.yawnTurns = OptInt(o, "yawnTurns", path, 0, 0, 2);
+    p.yawnTurns = OptInt(o, "yawnTurns", path, 0, 0,2);
     p.destinyBond = OptBool(o, "destinyBond", path, false);
+
+    // Campos M1l-d (opcionales en v1; defaults de BattlePokemon en CcBattle.h).
+    p.stockpileLayers = OptInt(o, "stockpileLayers", path, 0, 0, 3);
+    // Las deudas son los boosts que se aplicaron por capa y se retiran al terminar: 0 o negativas (-capas..0).
+    p.stockpileDefDebt = OptInt(o, "stockpileDefDebt", path, 0, -3, 0);
+    p.stockpileSpdDebt = OptInt(o, "stockpileSpdDebt", path, 0, -3, 0);
+    if (p.stockpileLayers == 0 && (p.stockpileDefDebt != 0 || p.stockpileSpdDebt != 0)) {
+        Fail(path + ".stockpileLayers", "las deudas de Stockpile deben ser 0 si stockpileLayers == 0");
+    }
+    if (-p.stockpileDefDebt > p.stockpileLayers) Fail(path + ".stockpileDefDebt", "no puede ser menor que -stockpileLayers");
+    if (-p.stockpileSpdDebt > p.stockpileLayers) Fail(path + ".stockpileSpdDebt", "no puede ser menor que -stockpileLayers");
+    p.counterArmed = OptBool(o, "counterArmed", path, false);
+    p.counterDamage = OptInt(o, "counterDamage", path, 0, 0, 100000000);
+    p.counterHasTarget = OptBool(o, "counterHasTarget", path, false);
+    if (!p.counterArmed && p.counterHasTarget) Fail(path + ".counterHasTarget", "requiere counterArmed=true");
+    p.mirrorCoatArmed = OptBool(o, "mirrorCoatArmed", path, false);
+    p.mirrorCoatDamage = OptInt(o, "mirrorCoatDamage", path, 0, 0, 100000000);
+    p.mirrorCoatHasTarget = OptBool(o, "mirrorCoatHasTarget", path, false);
+    if (!p.mirrorCoatArmed && p.mirrorCoatHasTarget) Fail(path + ".mirrorCoatHasTarget", "requiere mirrorCoatArmed=true");
+    p.lastDamagedByDamage = OptInt(o, "lastDamagedByDamage", path, 0, 0, 100000000);
+    p.lastDamagedByThisTurn = OptBool(o, "lastDamagedByThisTurn", path, false);
+    if (!p.lastDamagedByThisTurn && p.lastDamagedByDamage != 0) {
+        Fail(path + ".lastDamagedByDamage", "debe ser 0 si lastDamagedByThisTurn=false");
+    }
+    p.flingPending = OptBool(o, "flingPending", path, false);
 
     return p;
 }
@@ -643,6 +681,9 @@ Json CollectMoveData(const MoveData& m) {
     o.obj["zMoveBasePower"] = MakeNum(m.zMoveBasePower);
     o.obj["zMoveBoost"] = IntMapToJson(m.zMoveBoost);
     o.obj["zMoveEffect"] = MakeStr(m.zMoveEffect);
+    // M1l-d: campos de OHKO y autodestruccion (los usa el ActiveMove de un pivote pendiente).
+    o.obj["ohko"] = MakeStr(m.ohko);
+    o.obj["selfdestruct"] = MakeStr(m.selfdestruct);
     return o;
 }
 
@@ -726,6 +767,15 @@ MoveData ApplyMoveData(const Json& o, const std::string& path) {
     m.isMax = OptBool(o, "isMax", path, false);
     m.critRatio = OptInt(o, "critRatio", path, 1, 0, 100);
     m.willCrit = OptInt(o, "willCrit", path, -1, -1, 1);
+    // M1l-d (opcionales en v1, default "").
+    m.ohko = OptString(o, "ohko", path, "");
+    if (!m.ohko.empty() && m.ohko != "true" && m.ohko != "ice") {
+        Fail(path + ".ohko", "valor desconocido '" + m.ohko + "'");
+    }
+    m.selfdestruct = OptString(o, "selfdestruct", path, "");
+    if (!m.selfdestruct.empty() && m.selfdestruct != "always" && m.selfdestruct != "ifHit") {
+        Fail(path + ".selfdestruct", "valor desconocido '" + m.selfdestruct + "'");
+    }
     return m;
 }
 
@@ -911,6 +961,15 @@ Json Battle::CollectBattleState() const {
     }
     root.obj["team"] = teamJ;
 
+    // M1l-d: orden de side.pokemon de Showdown (partyOrder[0] == active) para Beat Up.
+    Json partyOrderJ = MakeArr();
+    for (int s = 0; s < 2; ++s) {
+        Json po = MakeArr();
+        for (int idx : partyOrder[s]) po.arr.push_back(MakeNum(idx));
+        partyOrderJ.arr.push_back(po);
+    }
+    root.obj["partyOrder"] = partyOrderJ;
+
     Json rngJ = MakeObj();
     rngJ.obj["kind"] = MakeStr(rs.kind);
     if (rs.kind == "prng") {
@@ -1040,6 +1099,41 @@ void Battle::ApplyBattleState(const Json& root, bool allowDataMismatch) {
     for (int s = 0; s < 2; ++s) {
         const int maxIdx = static_cast<int>(newTeam[s].size()) - 1;
         newActive[s] = ExpectInt(activeJ.arr[s], "active[" + std::to_string(s) + "]", 0, maxIdx);
+    }
+
+    // M1l-d: partyOrder por lado (opcional en v1; default [active, resto en orden] como arma Start).
+    // Si viene, debe ser una permutacion de 0..n-1 con partyOrder[0] == active.
+    std::vector<int> newPartyOrder[2];
+    if (const Json* poJ = root.Find("partyOrder")) {
+        const std::string pth = "partyOrder";
+        ExpectArray(*poJ, pth);
+        if (poJ->arr.size() != 2) Fail(pth, "se esperaban 2 lados (hay " + std::to_string(poJ->arr.size()) + ")");
+        for (int s = 0; s < 2; ++s) {
+            const std::string sp = pth + "[" + std::to_string(s) + "]";
+            const Json& arr = poJ->arr[s];
+            ExpectArray(arr, sp);
+            const int n = static_cast<int>(newTeam[s].size());
+            if (static_cast<int>(arr.arr.size()) != n) {
+                Fail(sp, "se esperaban " + std::to_string(n) + " indices (hay " + std::to_string(arr.arr.size()) + ")");
+            }
+            std::vector<bool> seen(static_cast<size_t>(n), false);
+            for (int i = 0; i < n; ++i) {
+                const int v = ExpectInt(arr.arr[i], sp + "[" + std::to_string(i) + "]", 0, n - 1);
+                if (seen[static_cast<size_t>(v)]) Fail(sp, "indice duplicado " + std::to_string(v));
+                seen[static_cast<size_t>(v)] = true;
+                newPartyOrder[s].push_back(v);
+            }
+            if (newPartyOrder[s][0] != newActive[s]) {
+                Fail(sp, "partyOrder[0] debe coincidir con active (" + std::to_string(newActive[s]) + ")");
+            }
+        }
+    } else {
+        for (int s = 0; s < 2; ++s) {
+            newPartyOrder[s].push_back(newActive[s]);
+            for (int i = 0; i < static_cast<int>(newTeam[s].size()); ++i) {
+                if (i != newActive[s]) newPartyOrder[s].push_back(i);
+            }
+        }
     }
 
     struct NewChoice {
@@ -1279,6 +1373,7 @@ void Battle::ApplyBattleState(const Json& root, bool allowDataMismatch) {
     team[1] = std::move(newTeam[1]);
     for (int s = 0; s < 2; ++s) {
         active[s] = newActive[s];
+        partyOrder[s] = newPartyOrder[s];
         Choice c;
         c.kind = newChosen[s].kind == 1 ? ChoiceKind::Move : (newChosen[s].kind == 2 ? ChoiceKind::Switch : ChoiceKind::None);
         c.index = newChosen[s].index;
