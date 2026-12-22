@@ -826,6 +826,7 @@ function runCaseSet(profileKey, profile, opts, suffix) {
     roundtrip: runnerOut.roundtripRequested
       ? (runnerOut.roundtripSupported ? "ok" : (runnerOut.roundtripNote || "no disponible"))
       : "no solicitado",
+    roundtripChecks: runnerOut.roundtripChecks || 0,
     failures: [],
   };
 
@@ -869,7 +870,7 @@ function runCaseSet(profileKey, profile, opts, suffix) {
     `${report.casesPassed} pass, ${report.casesFailed} fail; skips: ${skipStr}; ` +
     `pasos=${report.stepsCompared}, tiradas=${report.drawsCompared} (gen ${genMs} ms, runner ${runMs} ms)`
   );
-  if (report.roundtrip !== "no solicitado") console.log(`  roundtrip: ${report.roundtrip}`);
+  if (report.roundtrip !== "no solicitado") console.log(`  roundtrip: ${report.roundtrip} (${report.roundtripChecks} comprobaciones Serialize/Restore)`);
   if (report.casesFailed > 0) {
     const byKind = {};
     for (const f of report.failures) byKind[f.kind] = (byKind[f.kind] || 0) + 1;
@@ -924,7 +925,7 @@ function printHelp() {
   --cases <N>                  número de casos válidos (por defecto 100)
   --seed <S>                   semilla base (por defecto 20261222)
   --case <S>                   ejecuta solo la semilla S (reproducir un fallo)
-  --roundtrip                  pasa --roundtrip al runner (requiere M1n-a)
+  --roundtrip                  pasa --roundtrip al runner (Serialize/Restore en cada paso)
   --max-steps <N>              tope de pasos por caso (por defecto el del perfil)
   --no-run                     solo genera random_cases.json
   --verbose                    detalle de generación y skips`);
