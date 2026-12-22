@@ -3883,6 +3883,114 @@ TEST(item_choice_and_vest_restrictions) {
     }
 }
 
+TEST(item_review_regressions) {
+    CcData& d = D();
+    // Sonda acrobatics_item: con objeto (Restos) Acrobatics no dobla (55 BP) -> Snorlax 205.
+    {
+        ScriptedRng rng({0, 23, 15});
+        Battle b(d, std::vector<BattlePokemon>{MonIt("mew", 50, "", "leftovers", {"acrobatics"})},
+                 std::vector<BattlePokemon>{MonAb("snorlax", 50, "", {"splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).hp == 205);
+        CHECK(rng.Empty());
+    }
+    // Sonda eviolite_pikachu_alola: Pikachu-Alola NO tiene nfe propio; en Showdown 0.11.11 pokemon.baseSpecies es la
+    // propia forma, asi que Eviolite NO se aplica (sin boost: 31 de dano -> 79/110). Solo las 489 especies con nfe.
+    {
+        CHECK(!d.Species("pikachualola").nfe);
+        ScriptedRng rng({0, 23, 15});
+        Battle b(d, std::vector<BattlePokemon>{MonAb("mew", 50, "", {"tackle"})},
+                 std::vector<BattlePokemon>{MonIt("pikachualola", 50, "", "eviolite", {"splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).hp == 79);
+        CHECK(rng.Empty());
+    }
+    // Sonda sitrus_after_recoil: Snorlax 135 usa Double-Edge (retroceso 25 -> 110 <= 117) y la Baya Zidra cura 58 -> 168.
+    {
+        ScriptedRng rng({0, 0, 0, 23, 15});
+        Battle b(d, std::vector<BattlePokemon>{MonIt("snorlax", 50, "", "sitrusberry", {"splash", "doubleedge"})},
+                 std::vector<BattlePokemon>{MonAb("mew", 50, "", {"seismictoss", "splash"})}, rng);
+        b.Start();
+        for (int t = 0; t < 2; ++t) {
+            b.ChooseMove(0, 0);
+            b.ChooseMove(1, 0);
+            b.Step();
+        }
+        CHECK(b.Get(0).hp == 135);
+        b.ChooseMove(0, 1);
+        b.ChooseMove(1, 1);
+        b.Step();
+        CHECK(b.Get(0).hp == 168);
+        CHECK(b.Get(0).itemId.empty());
+        CHECK(b.Get(1).hp == 100);
+        CHECK(rng.Empty());
+    }
+    // Sonda sitrus_burn_residual: T1-T3 Seismic Toss (185->135->85) + quemadura 14 (221->157->93) y Baya Zidra cura 58 -> 151.
+    {
+        ScriptedRng rng({0, 0, 0});
+        Battle b(d, std::vector<BattlePokemon>{MonIt("snorlax", 50, "", "sitrusberry", {"splash"})},
+                 std::vector<BattlePokemon>{MonAb("mew", 50, "", {"willowisp", "seismictoss"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(0).status == Status::Burn);
+        CHECK(b.Get(0).hp == 221);
+        for (int t = 0; t < 2; ++t) {
+            b.ChooseMove(0, 0);
+            b.ChooseMove(1, 1);
+            b.Step();
+        }
+        CHECK(b.Get(0).status == Status::Burn);
+        CHECK(b.Get(0).hp == 151);
+        CHECK(b.Get(0).itemId.empty());
+        CHECK(rng.Empty());
+    }
+    // Baya Zidra tras autogolpe de confusion: Snorlax a 100 se golpea (23 -> 77) y cura 58 -> 135.
+    {
+        ScriptedRng rng({0, 15});
+        Battle b(d, std::vector<BattlePokemon>{MonIt("snorlax", 50, "", "sitrusberry", {"splash"})},
+                 std::vector<BattlePokemon>{MonAb("mew", 50, "", {"splash"})}, rng);
+        b.Start();
+        b.Mutable(0).hp = 100;
+        b.Mutable(0).confused = true;
+        b.Mutable(0).confusionTime = 2;
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(0).hp == 135);
+        CHECK(b.Get(0).itemId.empty());
+        CHECK(rng.Empty());
+    }
+    // Sonda odd_speed_scarf_para: Snorlax Vel 49 (IV 29) + Pañuelo = 73; paralizado 73*50/100 = 36 (no 37).
+    // El otro Snorlax (IV 4) tiene 37 y va primero: T2 solo gasta la tirada de paralisis total (Random(4)), sin empate Random(2).
+    {
+        BattlePokemon p1 = MonIt("snorlax", 50, "", "choicescarf", {"splash"});
+        p1.iv[StatSpe] = 29;
+        BattlePokemon p2 = MonAb("snorlax", 50, "", {"thunderwave", "splash"});
+        p2.iv[StatSpe] = 4;
+        ScriptedRng rng({0, 0});
+        Battle b(d, std::vector<BattlePokemon>{p1}, std::vector<BattlePokemon>{p2}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(0).status == Status::Paralysis);
+        CHECK(EffectiveSpeed(d, b.Get(0)) == 36);
+        CHECK(EffectiveSpeed(d, b.Get(1)) == 37);
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 1);
+        b.Step();
+        CHECK(rng.Empty());
+    }
+}
+
 int main(int argc, char** argv) {
     if (argc < 2) {
         std::printf("Uso: CellZeroCoreTests <ruta a game/CellZero/Data>\n");

@@ -1119,6 +1119,39 @@ const SCENARIOS = {
     p1: [{ species: "Mew", level: 50, ability: "Run Away", moves: ["confuseray"] }],
     p2: [{ species: "Snorlax", level: 50, ability: "Run Away", item: "Lum Berry", moves: ["splash"] }],
   }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 0] }]],
+  // Revision M1h: Acrobatics con objeto, Baya Zidra tras retroceso/residual, Eviolite en forma NFE,
+  // velocidad impar con Pañuelo + paralisis (49*1.5=73 -> 36, no 37)
+  acrobatics_item: [{
+    p1: [{ species: "Mew", level: 50, ability: "Run Away", item: "Leftovers", moves: ["acrobatics"] }],
+    p2: [{ species: "Snorlax", level: 50, ability: "Run Away", moves: ["splash"] }],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] }]],
+  eviolite_pikachu_alola: [{
+    p1: [{ species: "Mew", level: 50, ability: "Run Away", moves: ["tackle"] }],
+    p2: [{ species: "Pikachu-Alola", level: 50, ability: "Run Away", item: "Eviolite", moves: ["splash"] }],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] }]],
+  sitrus_after_recoil: [{
+    p1: [{ species: "Snorlax", level: 50, ability: "Run Away", item: "Sitrus Berry", moves: ["splash", "doubleedge"] }],
+    p2: [{ species: "Mew", level: 50, ability: "Run Away", moves: ["seismictoss", "splash"] }],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0] },
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0] },
+    { choices: [["p1", "move 2"], ["p2", "move 2"]], queue: [0, 23, 15] },
+  ]],
+  sitrus_burn_residual: [{
+    p1: [{ species: "Snorlax", level: 50, ability: "Run Away", item: "Sitrus Berry", moves: ["splash"] }],
+    p2: [{ species: "Mew", level: 50, ability: "Run Away", moves: ["willowisp", "seismictoss"] }],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0] },
+    { choices: [["p1", "move 1"], ["p2", "move 2"]], queue: [0] },
+    { choices: [["p1", "move 1"], ["p2", "move 2"]], queue: [0] },
+  ]],
+  odd_speed_scarf_para: [{
+    p1: [{ species: "Snorlax", level: 50, ability: "Run Away", item: "Choice Scarf", ivs: { spe: 29 }, moves: ["splash"] }],
+    p2: [{ species: "Snorlax", level: 50, ability: "Run Away", ivs: { spe: 4 }, moves: ["thunderwave", "splash"] }],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0] },
+    { choices: [["p1", "move 1"], ["p2", "move 2"]], queue: [] },
+  ]],
 };
 
 if (require.main === module) {

@@ -224,7 +224,7 @@ async function main() {
     if (s.forme) o.forme = s.forme;
     if (s.baseSpecies && s.baseSpecies !== s.name) o.baseSpecies = s.baseSpecies;
     if (s.isNonstandard) o.isNonstandard = s.isNonstandard;
-    if (s.nfe) o.nfe = true; // puede evolucionar (Eviolite)
+    if (s.nfe) o.nfe = true; // puede evolucionar (Eviolite): en Showdown 0.11.11 pokemon.baseSpecies es la propia forma
     species.push(o);
   }
 

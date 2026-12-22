@@ -65,7 +65,7 @@ en el otro monitor, usar el script o moverla cuando ya esté colocada.
 daño y combates individuales con equipos y cambios; RNG inyectable y eventos).
 
 ```powershell
-# Compilar y pasar los tests (69 tests, 911 comprobaciones; usa MSVC via vcvars64)
+# Compilar y pasar los tests (70 tests, 934 comprobaciones; usa MSVC via vcvars64)
 .\game\tools\core_tests\build.ps1
 
 # Sonda de paridad con Showdown real (RNG guionizado): saca los números dorados
@@ -182,11 +182,15 @@ node game\tools\parity\probe.cjs
     debilita; lo bloquea Magic Guard; sin retroceso si falla); Cinta/Gafas/Pañuelo Elegidos
     (Atk/SpA/Vel ×1,5; bloquean la ranura usada hasta cambiar; el Pañuelo afecta a orden, Gyro/Electro
     Ball y desempates vía `EffectiveSpeed`); Chaleco Asalto (SpD ×1,5, prohíbe movimientos de estado);
-    Mineral Evolución (Def/SpD ×1,5 si la especie es NFE; `species.json` exporta `nfe`); Banda Focus
+    Mineral Evolución (Def/SpD ×1,5 si la especie tiene `nfe` propio: 489 especies; las formas no lo
+    heredan, igual que en Showdown 0.11.11); Banda Focus
     (a PS lleno sobrevive con 1 PS y se consume); Cinta Experto (×4915/4096 a supereficaces); Casco
     Dentado (al contacto, el atacante pierde `floor(maxPS/6)`, bloqueado por Magic Guard); Baya Zidra
-    (cura `floor(maxPS/4)` al bajar a ≤ mitad y se consume); Baya Ziuela (cura estado o confusión al
-    instante y se consume). Los modificadores de objeto se encadenan con los de habilidad.
+    (cura `floor(maxPS/4)` al bajar a ≤ mitad y se consume; también tras retroceso de movimiento,
+    autogolpe de confusión o daño residual); Baya Ziuela (cura estado o confusión al instante y se
+    consume). Los modificadores de objeto se encadenan con los de habilidad. `EffectiveSpeed` aplica
+    primero el modificador del Pañuelo Elegido (×1,5 con `modify`) y después la parálisis divide
+    entre 2 truncando (como Showdown). Acrobatics solo dobla si el usuario no lleva objeto.
 - **Paridad:** los números de daño/turno de los tests salen de `probe.cjs` ejecutando Showdown
   `0.11.11` real con cola de tiradas guionizada (p. ej. Pikachu L50 Trueno→Blastoise L50: 60 con roll
   15, 72 con roll 0, 90 crítico; Surf→Pikachu 76/91; Tackle de Snorlax quemado 15 vs 31; Mew Aerial
@@ -232,7 +236,9 @@ node game\tools\parity\probe.cjs
   Elegidas 188, Pañuelo Elegido mueve primero a Snorlax (75) sobre Rhydon (60)→Rhydon 169, Chaleco
   Asalto 213/150, Mineral Evolución Pikachu 89, Banda Focus sobrevive a 1 y cae al siguiente golpe,
   Cinta Experto 72, Casco Dentado Mew 146 / Magic Guard 175, Baya Zidra 97→155 y Baya Ziuela cura
-  Toxic y confusión al instante).
+  Toxic y confusión al instante; Acrobatics con Restos→Snorlax 205 (55 BP); Pikachu-Alola con Mineral
+  Evolución→79/110 (no hereda `nfe`); Baya Zidra tras retroceso de Double-Edge→168 y tras quemadura
+  residual→151; Snorlax Vel 49 con Pañuelo y parálisis = 36 (73 → 36), no 37).
 - **Aún fuera (M1i+):** resto de objetos (Botas Ligeras, Globo Helio, cintas/pañuelos de tipo, bayas
   de stats, hierbas, etc.) y de habilidades (Flash Fire, clima/terreno, contacto como
   Static/Flame Body/Rough Skin, Clear Body, Contrary, Unaware, Mold Breaker…), clima/terreno/trampas,

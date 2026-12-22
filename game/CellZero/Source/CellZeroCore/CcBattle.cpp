@@ -171,13 +171,12 @@ int ChainMod(int prev4096, int next4096) {
     return static_cast<int>((static_cast<long long>(prev4096) * next4096 + 2048) >> 12);
 }
 
-// Velocidad efectiva: etapas + paralisis (x0.5) + Choice Scarf (x1.5), encadenados como chainModify.
+// Velocidad efectiva: etapas; Choice Scarf aplica su modificador (x1.5 con modify) y luego la paralisis
+// divide entre 2 truncando (Showdown: par onModifySpePriority -101 hace finalModify con el Scarf y *50/100).
 int EffectiveSpeed(const CcData&, const BattlePokemon& p) {
     int v = StagedStat(p, StatSpe);
-    int mod = 4096;
-    if (p.itemId == "choicescarf") mod = ChainMod(mod, 6144);
-    if (p.status == Status::Paralysis) mod = ChainMod(mod, 2048);
-    if (mod != 4096) v = ModifyDamage(v, mod);
+    if (p.itemId == "choicescarf") v = ModifyDamage(v, 6144);
+    if (p.status == Status::Paralysis) v = (v * 50) / 100;
     return v;
 }
 
@@ -444,8 +443,8 @@ int EffectiveBasePower(const CcData& data, const BattlePokemon& att, const Battl
         if (ratio > 4) ratio = 4;
         return table[ratio];
     }
-    // v0 aun sin sistema de objetos: todo el mundo va sin objeto, asi que Acrobatics siempre dobla (110).
-    if (mv.id == "acrobatics") return mv.basePower * 2;
+    // Acrobatics dobla (110) solo si el usuario no lleva objeto.
+    if (mv.id == "acrobatics") return att.itemId.empty() ? mv.basePower * 2 : mv.basePower;
     if (mv.id == "punishment") {
         int power = 60 + 20 * PositiveBoosts(def);
         if (power > 200) power = 200;
@@ -908,6 +907,7 @@ void Battle::ResolveAction(int side, int idx) {
             cd.value = cdamg;
             Emit(cd);
             att.hurtThisTurn = true; // el autogolpe cuenta para Assurance
+            TrySitrus(side); // Update de Showdown tras el autogolpe de confusion
             if (att.hp == 0) {
                 att.fainted = true;
                 Event f;
@@ -1365,6 +1365,8 @@ void Battle::ResolveAction(int side, int idx) {
                 f.side = side;
                 Emit(f);
                 CheckWinner();
+            } else {
+                TrySitrus(side); // Update tras el retroceso del movimiento
             }
         }
         }
@@ -1592,6 +1594,8 @@ void Battle::ApplyEndOfTurn() {
             f.side = tk.side;
             Emit(f);
             CheckWinner();
+        } else {
+            TrySitrus(tk.side); // Update tras el dano residual
         }
     }
 }
