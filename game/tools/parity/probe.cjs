@@ -4075,6 +4075,205 @@ const SCENARIOS = {
   }, [
     { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 1, 15] },
   ]],
+  // ================= M1l-d: movimientos daninos con basePower 0 =================
+  m1ld_ohko_fissure_hit: [{ p1: [m1j("Mew", ["fissure"])], p2: [m1j("Snorlax", ["splash"])] },
+    [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0] }]],
+  m1ld_ohko_fissure_miss: [{ p1: [m1j("Mew", ["fissure"])], p2: [m1j("Snorlax", ["splash"])] },
+    [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [30] }]],
+  m1ld_ohko_level_boost: [{ p1: [m1j("Mew", ["fissure"])], p2: [m1j("Snorlax", ["splash"], { level: 5 })] },
+    [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [74] }]],
+  m1ld_ohko_level_miss: [{ p1: [m1j("Mew", ["fissure"])], p2: [m1j("Snorlax", ["splash"], { level: 5 })] },
+    [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [75] }]],
+  m1ld_ohko_level_immune: [{ p1: [m1j("Mew", ["fissure"], { level: 5 })], p2: [m1j("Snorlax", ["splash"])] },
+    [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] }]],
+  m1ld_ohko_sheercold_ice_immune: [{ p1: [m1j("Mew", ["sheercold"])], p2: [m1j("Glalie", ["splash"])] },
+    [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] }]],
+  m1ld_ohko_sheercold_acc20: [{ p1: [m1j("Mew", ["sheercold"])], p2: [m1j("Snorlax", ["splash"])] },
+    [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [19] }]],
+  m1ld_ohko_sheercold_iceuser_29: [{ p1: [m1j("Glalie", ["sheercold"])], p2: [m1j("Snorlax", ["splash"])] },
+    [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [29] }]],
+  m1ld_ohko_focus_sash: [{ p1: [m1j("Mew", ["fissure"])], p2: [m1h("Snorlax", "Focus Sash", ["splash"])] },
+    [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0] }]],
+  m1ld_ohko_flying_immune: [{ p1: [m1j("Mew", ["fissure"])], p2: [m1j("Pidgeot", ["splash"])] },
+    [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] }]],
+  m1ld_ohko_evasion: [{ p1: [m1j("Mew", ["splash", "fissure"])], p2: [m1j("Snorlax", ["doubleteam", "splash"])] },
+    [
+      { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+      { choices: [["p1", "move 2"], ["p2", "move 2"]], queue: [29] },
+    ]],
+  m1ld_counter_tackle: [{ p1: [m1j("Mew", ["counter"])], p2: [m1j("Snorlax", ["tackle"])] },
+    [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15, 0] }]],
+  m1ld_counter_fail: [{ p1: [m1j("Mew", ["counter"])], p2: [m1j("Snorlax", ["splash"])] },
+    [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] }]],
+  m1ld_counter_ghost: [{ p1: [m1j("Mew", ["counter"])], p2: [m1j("Gengar", ["shadowclaw"])] },
+    [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 7, 15] }]],
+  m1ld_counter_bulletseed: [{ p1: [m1j("Mew", ["counter"])], p2: [m1j("Snorlax", ["bulletseed"])] },
+    [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 0, 23, 15, 23, 15, 0] }]],
+  m1ld_counter_seismictoss: [{ p1: [m1j("Mew", ["counter"])], p2: [m1j("Snorlax", ["seismictoss"])] },
+    [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 0] }]],
+  m1ld_mirrorcoat_swift: [{ p1: [m1j("Mew", ["mirrorcoat"])], p2: [m1j("Snorlax", ["swift"])] },
+    [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 0] }]],
+  m1ld_mirrorcoat_nightshade: [{ p1: [m1j("Mew", ["mirrorcoat"])], p2: [m1j("Snorlax", ["nightshade"])] },
+    [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 0] }]],
+  m1ld_metalburst: [{ p1: [m1j("Mew", ["tackle"])], p2: [m1j("Snorlax", ["metalburst"])] },
+    [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15, 0] }]],
+  m1ld_metalburst_fail: [{ p1: [m1j("Mew", ["metalburst"])], p2: [m1j("Snorlax", ["splash"])] },
+    [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] }]],
+  m1ld_metalburst_seismictoss: [{ p1: [m1j("Mew", ["seismictoss"])], p2: [m1j("Snorlax", ["metalburst"])] },
+    [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 0] }]],
+  m1ld_comeuppance: [{ p1: [m1j("Mew", ["tackle"])], p2: [m1j("Snorlax", ["comeuppance"])] },
+    [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15, 0] }]],
+  m1ld_metalburst_next_turn_fail: [{ p1: [m1j("Mew", ["tackle", "splash"])], p2: [m1j("Snorlax", ["metalburst"])] },
+    [
+      { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15, 0] },
+      { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [] },
+    ]],
+  m1ld_endeavor_equal: [{ p1: [m1j("Mew", ["splash", "endeavor"])], p2: [m1j("Snorlax", ["seismictoss", "splash"])] },
+    [
+      { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0] },
+      { choices: [["p1", "move 2"], ["p2", "move 2"]], queue: [0] },
+      { choices: [["p1", "move 2"], ["p2", "move 2"]], queue: [] },
+    ]],
+  m1ld_endeavor_ghost: [{ p1: [m1j("Mew", ["endeavor"])], p2: [m1j("Gengar", ["splash"])] },
+    [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] }]],
+  m1ld_finalgambit: [{ p1: [m1j("Mew", ["finalgambit"])], p2: [m1j("Snorlax", ["splash"])] },
+    [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0] }]],
+  m1ld_finalgambit_ghost: [{ p1: [m1j("Mew", ["finalgambit"])], p2: [m1j("Gengar", ["splash"])] },
+    [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] }]],
+  m1ld_explosion: [{ p1: [m1j("Mew", ["explosion"])], p2: [m1j("Snorlax", ["splash"])] },
+    [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] }]],
+  m1ld_explosion_ghost: [{ p1: [m1j("Mew", ["explosion"])], p2: [m1j("Gengar", ["splash"])] },
+    [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] }]],
+  m1ld_selfdestruct: [{ p1: [m1j("Mew", ["selfdestruct"])], p2: [m1j("Snorlax", ["splash"])] },
+    [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] }]],
+  m1ld_mistyexplosion: [{ p1: [m1j("Mew", ["mistyexplosion"])], p2: [m1j("Snorlax", ["splash"])] },
+    [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] }]],
+  m1ld_beatup_3: [{
+    p1: [m1j("Mew", ["beatup"]), m1j("Snorlax", ["splash"]), m1j("Pikachu", ["splash"])],
+    p2: [m1j("Snorlax", ["splash"])],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15, 23, 15, 23, 15] }]],
+  m1ld_beatup_1: [{ p1: [m1j("Mew", ["beatup"])], p2: [m1j("Snorlax", ["splash"])] },
+    [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] }]],
+  m1ld_beatup_order: [{
+    p1: [m1j("Rayquaza", ["splash"]), m1j("Mew", ["beatup"]), m1j("Pikachu", ["splash"])],
+    p2: [m1j("Snorlax", ["splash"])],
+  }, [
+    { choices: [["p1", "switch 2"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15, 23, 15, 23, 15] },
+  ]],
+  m1ld_magnitude: [{ p1: [m1j("Mew", ["magnitude"])], p2: [m1j("Snorlax", ["splash"])] },
+    [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [99, 0, 23, 15] }]],
+  m1ld_present_heal: [{ p1: [m1j("Mew", ["seismictoss", "present"])], p2: [m1j("Snorlax", ["splash"])] },
+    [
+      { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0] },
+      { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0] },
+      { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0, 0] },
+    ]],
+  m1ld_present_heal_full: [{ p1: [m1j("Mew", ["present"])], p2: [m1j("Snorlax", ["splash"])] },
+    [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 0] }]],
+  m1ld_present_damage40: [{ p1: [m1j("Mew", ["present"])], p2: [m1j("Snorlax", ["splash"])] },
+    [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [5, 0, 23, 15] }]],
+  m1ld_present_damage80: [{ p1: [m1j("Mew", ["present"])], p2: [m1j("Snorlax", ["splash"])] },
+    [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [6, 0, 23, 15] }]],
+  m1ld_present_damage120: [{ p1: [m1j("Mew", ["present"])], p2: [m1j("Snorlax", ["splash"])] },
+    [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [9, 0, 23, 15] }]],
+  m1ld_present_miss: [{ p1: [m1j("Mew", ["present"])], p2: [m1j("Snorlax", ["splash"])] },
+    [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [5, 99] }]],
+  m1ld_present_ghost: [{ p1: [m1j("Mew", ["present"])], p2: [m1j("Gengar", ["splash"])] },
+    [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [5] }]],
+  m1ld_psywave: [{ p1: [m1j("Mew", ["psywave"])], p2: [m1j("Snorlax", ["splash"])] },
+    [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 99] }]],
+  m1ld_superfang: [{ p1: [m1j("Mew", ["superfang"])], p2: [m1j("Snorlax", ["splash"])] },
+    [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0] }]],
+  m1ld_superfang_ghost: [{ p1: [m1j("Mew", ["superfang"])], p2: [m1j("Gengar", ["splash"])] },
+    [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] }]],
+  m1ld_ruination: [{ p1: [m1j("Mew", ["ruination"])], p2: [m1j("Snorlax", ["splash"])] },
+    [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0] }]],
+  m1ld_naturesmadness: [{ p1: [m1j("Mew", ["naturesmadness"])], p2: [m1j("Snorlax", ["splash"])] },
+    [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0] }]],
+  m1ld_fling_leftovers: [{ p1: [m1h("Mew", "Leftovers", ["fling"])], p2: [m1j("Snorlax", ["splash"])] },
+    [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] }]],
+  m1ld_fling_noitem: [{ p1: [m1j("Mew", ["fling"])], p2: [m1j("Snorlax", ["splash"])] },
+    [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] }]],
+  m1ld_fling_sitrus_heal: [{ p1: [m1h("Mew", "Sitrus Berry", ["seismictoss", "fling"])], p2: [m1j("Snorlax", ["splash"])] },
+    [
+      { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0] },
+      { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0] },
+      { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0, 23, 15] },
+    ]],
+  m1ld_fling_flameorb: [{ p1: [m1h("Mew", "Flame Orb", ["fling"])], p2: [m1j("Snorlax", ["splash"])] },
+    [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15, 0] }]],
+  m1ld_fling_miss_consumes: [{ p1: [m1h("Mew", "Sitrus Berry", ["splash", "fling"])], p2: [m1j("Snorlax", ["doubleteam", "splash"])] },
+    [
+      { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+      { choices: [["p1", "move 2"], ["p2", "move 2"]], queue: [99] },
+    ]],
+  m1ld_fling_whiteherb: [{ p1: [m1h("Mew", "White Herb", ["growl", "fling"])], p2: [m1j("Snorlax", ["splash"])] },
+    [
+      { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0] },
+      { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0, 23, 15] },
+    ]],
+  m1ld_naturalgift_sitrus: [{ p1: [m1h("Mew", "Sitrus Berry", ["naturalgift"])], p2: [m1j("Snorlax", ["splash"])] },
+    [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] }]],
+  m1ld_naturalgift_lum: [{ p1: [m1h("Mew", "Lum Berry", ["naturalgift"])], p2: [m1j("Snorlax", ["splash"])] },
+    [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] }]],
+  m1ld_naturalgift_noitem: [{ p1: [m1j("Mew", ["naturalgift"])], p2: [m1j("Snorlax", ["splash"])] },
+    [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] }]],
+  m1ld_naturalgift_leftovers: [{ p1: [m1h("Mew", "Leftovers", ["naturalgift"])], p2: [m1j("Snorlax", ["splash"])] },
+    [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] }]],
+  m1ld_naturalgift_immune: [{ p1: [m1h("Mew", "Sitrus Berry", ["naturalgift"])], p2: [m1j("Umbreon", ["splash"])] },
+    [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] }]],
+  m1ld_stockpile_spitup: [{ p1: [m1j("Mew", ["stockpile", "spitup"])], p2: [m1j("Snorlax", ["splash"])] },
+    [
+      { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+      { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+      { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0, 23, 15] },
+    ]],
+  m1ld_stockpile_spitup_1: [{ p1: [m1j("Mew", ["stockpile", "spitup"])], p2: [m1j("Snorlax", ["splash"])] },
+    [
+      { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+      { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0, 23, 15] },
+    ]],
+  m1ld_stockpile_spitup_3: [{ p1: [m1j("Mew", ["stockpile", "spitup"])], p2: [m1j("Snorlax", ["splash"])] },
+    [
+      { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+      { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+      { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+      { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0, 23, 15] },
+    ]],
+  m1ld_spitup_nostockpile: [{ p1: [m1j("Mew", ["spitup"])], p2: [m1j("Snorlax", ["splash"])] },
+    [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] }]],
+  m1ld_swallow_nostockpile: [{ p1: [m1j("Mew", ["swallow"])], p2: [m1j("Snorlax", ["splash"])] },
+    [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] }]],
+  m1ld_stockpile_max: [{ p1: [m1j("Mew", ["stockpile"])], p2: [m1j("Snorlax", ["splash"])] },
+    [
+      { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+      { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+      { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+      { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+    ]],
+  m1ld_spitup_ghost: [{ p1: [m1j("Mew", ["stockpile", "spitup"])], p2: [m1j("Gengar", ["splash"])] },
+    [
+      { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+      { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [] },
+    ]],
+  m1ld_stockpile_swallow_full: [{ p1: [m1j("Mew", ["stockpile", "swallow", "stompingtantrum"])], p2: [m1j("Snorlax", ["splash"])] },
+    [
+      { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+      { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [] },
+      { choices: [["p1", "move 3"], ["p2", "move 1"]], queue: [0, 23, 15] },
+    ]],
+  m1ld_stockpile_swallow_heal: [{ p1: [m1j("Mew", ["stockpile", "swallow"])], p2: [m1j("Snorlax", ["tackle"])] },
+    [
+      { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] },
+      { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0, 23, 15] },
+    ]],
+  m1ld_stockpile2_swallow: [{ p1: [m1j("Mew", ["stockpile", "swallow"])], p2: [m1j("Snorlax", ["seismictoss"])] },
+    [
+      { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0] },
+      { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0] },
+      { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0] },
+    ]],
   // Regresiones revision fresca de objetos M1h2-M1h5
   // Hydration usa el clima efectivo: con Utility Umbrella en lluvia no cura la quemadura (sigue brn); sin paraguas si.
   itemsrev_hydration_umbrella: [{
@@ -5334,6 +5533,197 @@ const SCENARIOS = {
   m1le_upperhand_vs_priority: [{
     p1: [m1j("Mew", ["upperhand", "splash"])],
     p2: [m1j("Snorlax", ["quickattack", "splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15, 0] },
+  ]],
+
+  // ================= M1l-d x M1l-b: Destiny Bond, BeforeMove/selfdestruct, Taunt/Encore/Disable =================
+  m1ld_db_vs_explosion: [{ p1: [m1j("Mew", ["destinybond"])], p2: [m1j("Snorlax", ["explosion"])] },
+    [{ hp: { p1: 100 }, choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] }]],
+  m1ld_db_vs_finalgambit: [{ p1: [m1j("Mew", ["destinybond"])], p2: [m1j("Snorlax", ["finalgambit"])] },
+    [{ hp: { p1: 100 }, choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0] }]],
+  m1ld_db_snorlax_vs_explosion: [{ p1: [m1j("Mew", ["splash", "explosion"])], p2: [m1j("Snorlax", ["destinybond"])] },
+    [
+      { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+      { hp: { p2: 100 }, choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0, 23, 15] },
+    ]],
+  m1ld_db_snorlax_vs_finalgambit: [{ p1: [m1j("Mew", ["splash", "finalgambit"])], p2: [m1j("Snorlax", ["destinybond"])] },
+    [
+      { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+      { hp: { p2: 100 }, choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0] },
+    ]],
+  m1ld_db_vs_ohko: [{ p1: [m1j("Mew", ["splash", "fissure"])], p2: [m1j("Snorlax", ["destinybond"])] },
+    [
+      { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+      { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0] },
+    ]],
+  m1ld_db_vs_fling: [{ p1: [m1h("Mew", "Iron Ball", ["splash", "fling"])], p2: [m1j("Snorlax", ["destinybond"])] },
+    [
+      { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+      { hp: { p2: 20 }, choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0, 23, 15] },
+    ]],
+  m1ld_db_vs_beatup: [{ p1: [m1j("Mew", ["splash", "beatup"])], p2: [m1j("Snorlax", ["destinybond"])] },
+    [
+      { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+      { hp: { p2: 9 }, choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0, 23, 15] },
+    ]],
+  m1ld_explosion_para_abort: [{ p1: [m1j("Mew", ["splash", "explosion"])], p2: [m1j("Snorlax", ["thunderwave", "splash"])] },
+    [
+      { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0] },
+      { choices: [["p1", "move 2"], ["p2", "move 2"]], queue: [0] },
+    ]],
+  m1ld_explosion_sleep_abort: [{ p1: [m1j("Mew", ["splash", "explosion"])], p2: [m1j("Snorlax", ["spore", "splash"])] },
+    [
+      { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 2] },
+      { choices: [["p1", "move 2"], ["p2", "move 2"]], queue: [] },
+    ]],
+  m1ld_explosion_taunt_allowed: [{ p1: [m1j("Snorlax", ["splash", "explosion"])], p2: [m1j("Mew", ["taunt", "splash"])] },
+    [
+      { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0] },
+      { choices: [["p1", "move 2"], ["p2", "move 2"]], queue: [0, 23, 15] },
+    ]],
+  m1ld_taunt_stockpile_swallow_spitup: [{ p1: [m1j("Snorlax", ["stockpile", "swallow", "spitup"])], p2: [m1j("Mew", ["taunt", "splash"])] },
+    [
+      { choices: [["p1", "move 1"], ["p2", "move 2"]], queue: [] },
+      { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0] },
+      { choices: [["p1", "move 3"], ["p2", "move 2"]], queue: [0, 23, 15] },
+    ]],
+  m1ld_encore_stockpile: [{ p1: [m1j("Snorlax", ["stockpile", "swallow"])], p2: [m1j("Mew", ["encore", "splash"])] },
+    [
+      { choices: [["p1", "move 1"], ["p2", "move 2"]], queue: [] },
+      { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0] },
+    ]],
+  m1ld_disable_stockpile: [{ p1: [m1j("Snorlax", ["stockpile", "swallow"])], p2: [m1j("Mew", ["disable", "splash"])] },
+    [
+      { choices: [["p1", "move 1"], ["p2", "move 2"]], queue: [] },
+      { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0] },
+    ]],
+  m1ld_fling_taunt: [{ p1: [m1h("Snorlax", "Leftovers", ["fling"])], p2: [m1j("Mew", ["taunt", "splash"])] },
+    [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 0, 23, 15] }]],
+  // ---------------- M1l-e x M1l-d: Sucker/Upper/Focus Punch/Mat Block/pivotes contra BP0/OHKO/Explosion/Stockpile ------
+  // Sucker Punch acierta contra Explosion (dañino, prioridad 0) antes de que explote: Snorlax 235 -> 197 y luego
+  // Explosion deja Mew a 22; Snorlax cae por selfdestruct y gana p1.
+  m1le_sucker_vs_explosion: [{
+    p1: [m1j("Mew", ["suckerpunch", "splash"])],
+    p2: [m1j("Snorlax", ["explosion", "splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15, 0, 23, 15] },
+  ]],
+  // Sucker Punch contra OHKO (Fissure, dañino): acierta (Snorlax 197) y Fissure falla por precision (99).
+  m1le_sucker_vs_ohko: [{
+    p1: [m1j("Mew", ["suckerpunch", "splash"])],
+    p2: [m1j("Snorlax", ["fissure", "splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15, 99] },
+  ]],
+  // Upper Hand contra Explosion (prioridad 0): falla noeffect; Explosion deja Mew a 22 y Snorlax cae.
+  m1le_upperhand_vs_explosion: [{
+    p1: [m1j("Mew", ["upperhand", "splash"])],
+    p2: [m1j("Snorlax", ["explosion", "splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  // Sucker Punch contra Final Gambit (dañino): acierta (197); Final Gambit hace 197 a Mew (Banda Focus -> 1) y Snorlax cae.
+  m1le_sucker_vs_finalgambit: [{
+    p1: [m1h("Mew", "Focus Sash", ["suckerpunch", "splash"])],
+    p2: [m1j("Snorlax", ["finalgambit", "splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15, 0] },
+  ]],
+  // Focus Punch vs Explosion (con banca): Explosion golpea (Mew 22), Snorlax cae y Mew pierde el foco (cant Focus
+  // Punch, sin PP); no es [notarget] porque beforeMoveCallback va antes.
+  m1le_fp_vs_explosion: [{
+    p1: [m1h("Mew", "Focus Sash", ["focuspunch", "splash"])],
+    p2: [m1j("Snorlax", ["explosion", "splash"]), m1j("Blastoise", ["splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  // Focus Punch vs Explosion de Fantasma (Gengar inmune): no pierde foco; sin objetivo vivo el Focus Punch falla
+  // [notarget] (fallido).
+  m1le_fp_vs_explosion_ghost: [{
+    p1: [m1j("Gengar", ["focuspunch", "splash"])],
+    p2: [m1j("Snorlax", ["explosion", "splash"]), m1j("Blastoise", ["splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+  ]],
+  // Focus Punch vs Super Fang (daño fijo): Super Fang (acc 0) deja Mew 88 y rompe el foco (cant Focus Punch).
+  m1le_fp_vs_superfang: [{
+    p1: [m1j("Mew", ["focuspunch", "splash"])],
+    p2: [m1j("Snorlax", ["superfang", "splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0] },
+  ]],
+  // Mat Block vs Explosion: bloquea el daño (activate Mat Block), pero selfdestruct "always" debilita a Snorlax
+  // igualmente (Mew 175; gana p1).
+  m1le_matblock_vs_explosion: [{
+    p1: [m1j("Mew", ["matblock", "splash"])],
+    p2: [m1j("Snorlax", ["explosion", "splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+  ]],
+  // Mat Block vs OHKO (Fissure): bloqueado antes de precision (sin RNG; Mew 175, Snorlax 235).
+  m1le_matblock_vs_ohko: [{
+    p1: [m1j("Mew", ["matblock", "splash"])],
+    p2: [m1j("Snorlax", ["fissure", "splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+  ]],
+  // Mat Block vs Final Gambit (selfdestruct "ifHit"): al bloquearse no es "hit", Snorlax NO cae (235).
+  m1le_matblock_vs_finalgambit: [{
+    p1: [m1j("Mew", ["matblock", "splash"])],
+    p2: [m1j("Snorlax", ["finalgambit", "splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+  ]],
+  // Focus Punch vs Mat Block: bloqueado (NOT_FAIL), sin perder foco y gastando PP.
+  m1le_fp_vs_matblock: [{
+    p1: [m1j("Mew", ["focuspunch", "splash"])],
+    p2: [m1j("Snorlax", ["matblock", "splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+  ]],
+  // Baton Pass + Stockpile: Stockpile es noCopy en Showdown; Pikachu hereda los boosts +1 Def/+1 SpD pero no
+  // stockpile, asi que Spit Up falla noeffect.
+  m1le_batonpass_stockpile: [{
+    p1: [m1j("Mew", ["stockpile", "batonpass"]), m1j("Pikachu", ["spitup", "splash"])],
+    p2: [m1j("Snorlax", ["splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "switch 2"]], queue: [] },
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+  ]],
+  // Objeto Metronome vs bloqueo por Mat Block (NOT_FAIL): T1 Tackle 25 (Mew 150), T2 Tackle 30 (boost 4915, Mew
+  // 145), T3 Mat Block bloquea (lastTurnMoveSucceeded=false -> contador a 0), T4 Tackle 25 otra vez (Mew 120).
+  m1le_metronome_item_vs_matblock: [{
+    p1: [m1h("Snorlax", "Metronome", ["tackle", "splash"])],
+    p2: [m1j("Mew", ["splash"]), m1j("Mew", ["matblock", "splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] },
+    { choices: [["p1", "move 1"], ["p2", "switch 2"]], queue: [0, 23, 15] },
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 1"], ["p2", "move 2"]], queue: [0, 23, 15] },
+  ]],
+  // Sucker Punch contra Counter (prioridad -5, dañino con flags.protect): acierta (Snorlax 197); Counter devuelve
+  // 2x38=76 (Mew 99).
+  m1le_sucker_vs_counter: [{
+    p1: [m1j("Mew", ["suckerpunch", "splash"])],
+    p2: [m1j("Snorlax", ["counter", "splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15, 0] },
+  ]],
+  // Upper Hand contra Aqua Jet (+1): acierta (Snorlax 165) y flincha (secundario 100%).
+  m1le_upperhand_vs_aquajet: [{
+    p1: [m1j("Mew", ["upperhand", "splash"])],
+    p2: [m1j("Snorlax", ["aquajet", "splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15, 0] },
+  ]],
+  // Movimiento con ModifyMove (Magnitude) contra objetivo muerto por Explosion: consume Random(100) del onModifyMove
+  // (activate Magnitude 4), gasta PP y falla [notarget] (Snorlax 102 con Banda Focus; Snorlax no cae).
+  m1le_magnitude_vs_fainted_target: [{
+    p1: [m1h("Snorlax", "Focus Sash", ["magnitude", "splash"])],
+    p2: [m1j("Mew", ["explosion", "splash"]), m1j("Blastoise", ["splash"])],
   }, [
     { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15, 0] },
   ]],

@@ -44,6 +44,12 @@ struct Json {
 // Lanza std::runtime_error si el texto no es JSON valido.
 Json ParseJson(const std::string& text);
 
+// Serializa j a JSON UTF-8. Objetos con claves ordenadas (std::map: orden estable) y compactos por defecto.
+// Cadenas escapadas (" \ y controles: \b \f \n \r \t y \u00xx); el resto de bytes (UTF-8 valido) pasa tal cual.
+// Numeros: si num == floor(num) y |num| <= 2^53 se emite entero sin decimales; si no, doble con 17 digitos
+// significativos (%.17g). Lanza std::runtime_error si encuentra un tipo no serializable o un numero no finito.
+std::string JsonToString(const Json& j, bool pretty = false);
+
 // Lanza std::runtime_error si no se puede abrir/leer.
 std::string ReadTextFile(const std::string& path);
 

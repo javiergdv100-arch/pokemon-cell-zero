@@ -32,6 +32,8 @@
 
 namespace cc {
 
+struct Json; // CcJson.h: usado por la serializacion (Battle::CollectBattleState/LoadFromSave)
+
 enum class Status : uint8_t { None = 0, Burn, Paralysis, Poison, BadlyPoisoned, Sleep, Freeze };
 
 const char* StatusCode(Status s);               // "brn","par","psn","tox","slp","frz" o "" si None
@@ -91,6 +93,7 @@ struct BattlePokemon {
     bool hurtThisTurn = false;     // ha recibido dano este turno (Assurance)
     bool hitByFoeThisTurn = false; // el rival le hizo dano este turno (Avalanche, Revenge)
     bool lastTurnMoveFailed = false; // su movimiento del turno anterior fallo (Stomping Tantrum, Temper Flare)
+    bool lastTurnMoveSucceeded = false; // su movimiento del turno anterior tuvo exito real (Metronome: NOT_FAIL de escudo no cuenta)
     int happiness = 255;           // 0..255 (Return, Frustration, PikaPapow, VeeveeVolley); no se toca al iniciar batalla
     // Habilidades L1 (M1g2): flags de una vez por batalla por Pokemon; NO se limpian al cambiar.
     bool swordBoostUsed = false;  // Intrepid Sword
@@ -132,6 +135,19 @@ struct BattlePokemon {
     bool mirrorHerbReady = false;
     std::string metronomeLastMove; // objeto Metronome: ultimo movimiento usado
     int metronomeCount = 0;        // usos consecutivos con exito (tabla 4096..8192)
+    // Estado M1l-d (volatiles de turno / Stockpile / Fling):
+    int stockpileLayers = 0;       // volatil stockpile (1..3); se pierde al cambiar
+    int stockpileDefDebt = 0;      // boosts negativos a deshacer al terminar Stockpile (Showdown effectState.def)
+    int stockpileSpdDebt = 0;      // idem para SpD
+    bool counterArmed = false;     // volatil counter (beforeTurnCallback de Counter)
+    int counterDamage = 0;         // 2 x ultimo dano fisico rival recibido este turno
+    bool counterHasTarget = false; // slot valido del atacante
+    bool mirrorCoatArmed = false;  // volatil mirrorcoat
+    int mirrorCoatDamage = 0;      // 2 x ultimo dano especial rival recibido este turno
+    bool mirrorCoatHasTarget = false;
+    int lastDamagedByDamage = 0;   // ultimo dano real de un movimiento rival en el turno (Metal Burst/Comeuppance)
+    bool lastDamagedByThisTurn = false;
+    bool flingPending = false;     // volatil fling: el objeto se consume en el siguiente Update
 
     // --- M1k: formas especiales (Mega/Ultra/Primal/Tera) y Dynamax ---
     std::string baseSpeciesId;     // especie del set al iniciar (InitBattlePokemon: si vacio = speciesId)
@@ -164,6 +180,14 @@ struct BattlePokemon {
     bool forceSwitchFlag = false;   // marcado por phazing; dragIn al final de la accion
 };
 
+// Estado serializable del RNG externo (viaja dentro de la instantanea de Battle).
+struct RngState {
+    std::string kind;              // "prng" | "scripted" | ""
+    uint64_t prngState = 0;        // solo "prng"
+    std::vector<int> scriptValues; // solo "scripted": tiradas crudas restantes
+    int scriptOverdraws = 0;       // solo "scripted"
+};
+
 // RNG con la misma semantica que el PRNG de Showdown: random(from) -> [0,from);
 // random(from,to) -> [from,to); randomChance(num,den) = random(den) < num.
 class IBattleRng {
@@ -171,6 +195,10 @@ public:
     virtual ~IBattleRng() = default;
     virtual int Random(int from, int to = -1) = 0;
     virtual bool RandomChance(int num, int den) { return Random(den) < num; }
+    // Serializacion (M1n-a). Por defecto no soportada: un IBattleRng que no las sobrescriba hace que
+    // Battle::Serialize lance "RNG no serializable" y que Battle::Restore falle.
+    virtual bool GetRngState(RngState& out) const { (void)out; return false; }
+    virtual bool SetRngState(const RngState& in) { (void)in; return false; }
 };
 
 // xorshift64* con semilla (determinista; no pretende ser el PRNG de Showdown).
@@ -178,6 +206,10 @@ class Prng : public IBattleRng {
 public:
     explicit Prng(uint64_t seed = 0x9E3779B97F4A7C15ull);
     int Random(int from, int to = -1) override;
+    uint64_t State() const { return state; }
+    void SetState(uint64_t s); // lanza std::invalid_argument si s == 0 (xorshift con estado 0 se queda en 0)
+    bool GetRngState(RngState& out) const override;
+    bool SetRngState(const RngState& in) override;
 
 private:
     uint64_t state;
@@ -192,6 +224,10 @@ public:
     bool Empty() const { return queue.empty() && overdraws == 0; }
     size_t Remaining() const { return queue.size(); }
     int Overdraws() const { return overdraws; }
+    std::vector<int> RemainingValues() const;
+    void SetValues(std::vector<int> values, int overdrawCount = 0); // lanza std::invalid_argument si overdrawCount < 0
+    bool GetRngState(RngState& out) const override;
+    bool SetRngState(const RngState& in) override;
 
 private:
     std::deque<int> queue;
@@ -244,6 +280,7 @@ struct DamageContext {
     bool stellarBoosted = false;
     bool ignoreAbility = false;
     bool sheerForce = false;
+    bool hitSubstitute = false; // el golpe lo absorbe el sustituto: bayas de resistencia no aplican ni se consumen
 };
 
 // Tipos actuales (defensivos/ofensivos para STAB): Tera no-Stellar => solo teraTypeActive; Stellar o no-Tera => tipos
@@ -308,11 +345,12 @@ enum class EventType {
                   // por otros breaksProtect), "substitute" (golpe absorbido; value = dano absorbido), "endure"
                   // (sobrevive a 1 PS), "partiallytrapped" (inicio de la trampa; value = duracion), "perishsong"
                   // (-fieldactivate de Perish Song), "destinybond" (onFaint: el rival cae con el usuario); M1k:
-                  // "maxguard","focusenergy","followme"...; side = dueno del efecto, otherSide = atacante/usuario,
-                  // moveId = movimiento en ejecucion, value = dano absorbido/duracion
+                  // "maxguard","focusenergy","followme"...; M1l-d: "magnitude" (value=4..10); side = dueno del
+                  // efecto, otherSide = atacante/usuario, moveId = movimiento en ejecucion, value = dano absorbido/duracion
     ClearAllBoosts,   // side -1, text = "haze"
     MaxMove,          // side, moveId = max/gmax id, text = baseMoveId
     Prepare,          // M1l-e priorityCharge: Focus Punch (-singleturn) / Chilly Reception (-prepare [premajor]) (text = id)
+    Item,             // M1l-d: objeto consumido por un movimiento: text = itemId, moveId = causa ("fling")
 };
 
 struct Event {
@@ -346,9 +384,20 @@ struct Event {
 // - Ganador cuando todos los miembros de un equipo estan debilitados.
 class Battle {
 public:
+    static constexpr int kSaveVersion = 1;
+
     Battle(const CcData& data, std::vector<BattlePokemon> team1, std::vector<BattlePokemon> team2, IBattleRng& rng);
     // Atajo 1v1 (equipos de un solo Pokemon).
     Battle(const CcData& data, BattlePokemon p1, BattlePokemon p2, IBattleRng& rng);
+
+    // Serializacion (M1n-a, implementada en CcBattleSerialization.cpp).
+    // Instantanea JSON compacta (esquema "cellzero.battle" v1) del estado completo, incluido el estado del RNG
+    // externo. Lanza std::runtime_error si el RNG no es serializable. events no se incluye.
+    std::string Serialize() const;
+    // Crea una batalla nueva desde la instantanea (con data y RNG externos). Lanza std::runtime_error si el JSON,
+    // la version, los datos o la validacion fallan; deja rng sin tocar si falla. allowDataMismatch es solo para
+    // depuracion (omite la comprobacion de dataHash cuando CcData/M1n-b lo definan).
+    static Battle Restore(const CcData& data, const std::string& json, IBattleRng& rng, bool allowDataMismatch = false);
 
     void Start();
     void ChooseMove(int side, int moveIndex);
@@ -497,8 +546,15 @@ private:
     bool ApplyWhiteHerb(int side);
     bool ApplyMirrorHerb(int side);
     bool ConsumeUseItem(int side, const std::string& itemId, const std::map<std::string, int>& boosts);
+    void RecordFoeDamage(int targetSide, const MoveData& mv, int dealt); // Counter/Mirror Coat/Metal Burst/Comeuppance
+    void AddStockpile(int side);
+    void RemoveStockpile(int side, const std::string& moveId = "stockpile");
+    void EatFlingBerry(int targetSide, int sourceSide, const std::string& itemId);
     void CheckWinner();
     bool IsGrounded(const BattlePokemon& p) const; // usa tipos actuales (Tera) y Levitate
+    Json CollectBattleState() const; // inventario JSON de Battle/SideConds/RNG (CcBattleSerialization.cpp)
+    void ApplyBattleState(const Json& root, bool allowDataMismatch);
+    void LoadFromSave(const Json& root, bool allowDataMismatch = false);
 
     // M1k: helpers de gimmicks
     bool RunMegaOrUltra(int side);
@@ -533,6 +589,7 @@ private:
     const CcData& data;
     std::vector<BattlePokemon> team[2];
     int active[2] = {0, 0};
+    std::vector<int> partyOrder[2]; // orden de side.pokemon de Showdown (el activo en [0]; se intercambia al cambiar) para Beat Up
     Choice chosen[2];
     GimmickChoice pendingGimmick[2];
     IBattleRng& rng;

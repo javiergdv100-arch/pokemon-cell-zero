@@ -294,6 +294,16 @@ CcData LoadCcData(const std::string& dataDir) {
         if (const Json* wc = o.Find("willCrit")) {
             if (wc->IsBool()) m.willCrit = wc->b ? 1 : 0;
         }
+        if (const Json* sd = o.Find("selfdestruct")) {
+            if (sd->IsString()) m.selfdestruct = ToLower(sd->str);
+        }
+        if (const Json* oh = o.Find("ohko")) {
+            if (oh->IsBool()) {
+                if (oh->b) m.ohko = "true";
+            } else if (oh->IsString()) {
+                m.ohko = ToLower(oh->str);
+            }
+        }
         // M1k: maxMovePower, zMove (basePower/boost/effect), basePowerCallback
         m.maxMovePower = OptInt(o, "maxMovePower");
         if (const Json* bpc = o.Find("basePowerCallback")) m.basePowerCallback = bpc->AsBool() || bpc->AsInt() != 0;
@@ -365,9 +375,34 @@ CcData LoadCcData(const std::string& dataDir) {
         }
         it.zMoveType = ToLower(OptString(o, "zMoveType"));
         it.zMoveFrom = OptString(o, "zMoveFrom");
+        if (const Json* fl = o.Find("fling")) {
+            if (fl->IsObject()) {
+                it.hasFling = true;
+                it.flingBasePower = OptInt(*fl, "basePower", 0);
+                it.flingStatus = ToLower(OptString(*fl, "status"));
+                it.flingVolatileStatus = ToLower(OptString(*fl, "volatileStatus"));
+            }
+        }
+        if (const Json* ng = o.Find("naturalGift")) {
+            if (ng->IsObject()) {
+                it.hasNaturalGift = true;
+                it.naturalGiftBasePower = OptInt(*ng, "basePower", 0);
+                it.naturalGiftType = ToLower(OptString(*ng, "type"));
+            }
+        }
         it.zMoveFromId = ToId(OptString(o, "zMoveFromId"));
         if (it.zMoveFromId.empty() && !it.zMoveFrom.empty()) it.zMoveFromId = ToId(it.zMoveFrom);
         data.items[it.id] = it;
+    }
+
+    // meta.json: version de Showdown de referencia y (cuando exista, M1n-b) dataHash.
+    {
+        const Json meta = ParseJson(ReadTextFile(dataDir + "/meta.json"));
+        if (!meta.IsObject()) throw std::runtime_error("meta.json: se esperaba un objeto");
+        const Json* sd = meta.Find("showdownVersion");
+        if (!sd || !sd->IsString() || sd->str.empty()) throw std::runtime_error("meta.json: falta showdownVersion");
+        data.showdownVersion = sd->str;
+        if (const Json* dh = meta.Find("dataHash"); dh && dh->IsString()) data.dataHash = dh->str;
     }
 
     return data;
