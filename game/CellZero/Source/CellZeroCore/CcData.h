@@ -96,6 +96,13 @@ struct MoveData {
     bool breaksProtect = false;        // breaksProtect de Showdown (Feint, Phantom Force, Shadow Force, Hyperspace Fury/Hole)
     bool failEncore = false;           // flags.failencore (Encore no puede forzar este movimiento)
     std::string nonGhostTarget;        // nonGhostTarget de Showdown (Curse: "self") o ""
+    // M1l-f: overrides de stats, robo de etapas y pseudo-clima
+    std::string overrideOffensiveStat;   // "def" (Body Press) o "" (por categoria: atk/spa)
+    std::string overrideDefensiveStat;   // "def" (Psyshock/Psystrike/Secret Sword) o "" (por categoria: def/spd)
+    std::string overrideOffensivePokemon; // "target" (Foul Play: stats/etapas del defensor) o ""
+    std::string overrideDefensivePokemon; // "source" (ninguno en gen9) o ""
+    bool stealsBoosts = false;         // stealsBoosts de Showdown (Spectral Thief)
+    std::string pseudoWeather;         // pseudoWeather de Showdown ("fairylock") o ""
     int maxMovePower = 0;              // maxMove.basePower (0 si no aplica: Z, Max, estado y Struggle)
     int zMoveBasePower = 0;            // zMove.basePower (solo movimientos daninos genericos Z)
     bool hasZMove = false;             // existe el bloque zMove en los datos
