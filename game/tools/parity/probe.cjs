@@ -1717,6 +1717,43 @@ const SCENARIOS = {
     { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
     { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0, 23, 15] },
   ]],
+  // ---- Revisión de paridad (arnés aleatorio): bugs reales corregidos ----
+  // Eficacia de tipos: Snorlax Ice Shard a Charizard (Hielo vs Fuego x0.5 y vs Volador x2 = neutro exacto): 23 de dano
+  type_mod_iceshard_charizard: [{
+    p1: [{ species: "Snorlax", level: 50, ability: "Run Away", moves: ["iceshard"] }],
+    p2: [{ species: "Charizard", level: 50, ability: "Run Away", moves: ["splash"] }],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 6] }]],
+  // Crítico ignora la Def +2 del rival (Snorlax Iron Defense): Mew Tackle crítico -> 33 (235 -> 202; sin ignorar sería 17)
+  crit_ignores_def_boost: [{
+    p1: [{ species: "Mew", level: 50, ability: "Run Away", moves: ["splash", "tackle"] }],
+    p2: [{ species: "Snorlax", level: 50, ability: "Run Away", moves: ["irondefense", "splash"] }],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 2"], ["p2", "move 2"]], queue: [0, 0, 15] },
+  ]],
+  // Crítico ignora el Atk -1 del atacante (Growl de Snorlax): Mew Tackle crítico -> 33 (235 -> 202; sin ignorar 22)
+  crit_ignores_neg_atk: [{
+    p1: [{ species: "Mew", level: 50, ability: "Run Away", moves: ["splash", "tackle"] }],
+    p2: [{ species: "Snorlax", level: 50, ability: "Run Away", moves: ["growl", "splash"] }],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0] },
+    { choices: [["p1", "move 2"], ["p2", "move 2"]], queue: [0, 0, 15] },
+  ]],
+  // El rival rapido cae por retroceso+Casco antes de que el lento use un movimiento de campo: Sunny Day se resuelve igual
+  sunnyday_after_fast_recoil_ko: [{
+    p1: [{ species: "Snorlax", level: 50, ability: "Run Away", item: "Rocky Helmet", moves: ["sunnyday", "splash"] }],
+    p2: [{ species: "Shedinja", level: 50, ability: "Run Away", moves: ["doubleedge", "splash"] }, { species: "Snorlax", level: 50, ability: "Run Away", moves: ["splash"] }],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] }]],
+  // selfBoost no se aplica si el movimiento debilita (Mew Scale Shot KO a Snorlax L5): Mew sin cambios de etapas
+  scaleshot_ko_selfboost: [{
+    p1: [{ species: "Mew", level: 50, ability: "Run Away", moves: ["scaleshot"] }],
+    p2: [{ species: "Snorlax", level: 5, ability: "Run Away", moves: ["splash"] }],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] }]],
+  // El ultimo Pokemon de p1 cae por granizo y aun asi el rival recibe su tick de granizo antes de cerrar el combate
+  hail_tick_after_last_mon_faints: [{
+    p1: [{ species: "Shedinja", level: 50, ability: "Run Away", moves: ["hail"] }],
+    p2: [{ species: "Snorlax", level: 50, ability: "Run Away", moves: ["splash"] }],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] }]],
   // Stealth Rock repetido falla y Stomping Tantrum del turno siguiente dobla (150 BP)
   stealthrock_twice_tantrum: [{
     p1: [{ species: "Mew", level: 50, ability: "Run Away", moves: ["stealthrock", "stompingtantrum"] }],

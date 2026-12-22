@@ -6978,6 +6978,102 @@ TEST(m1j_review_regressions) {
     CHECK(d.Move("chillyreception").selfSwitch == true && d.Move("splash").selfSwitch == false);
 }
 
+// Regresiones del arnés de paridad aleatoria (M1n-c): bugs reales encontrados
+TEST(parity_random_regressions) {
+    CcData& d = D();
+    // 1) Eficacia de tipos por exponente sumado (sonda type_mod_iceshard_charizard): Hielo vs Fuego/Volador = neutro
+    // exacto sin /2 intermedio: Snorlax Ice Shard a Charizard 153 -> 130 (23 de dano)
+    {
+        ScriptedRng rng({0, 23, 6});
+        Battle b(d, std::vector<BattlePokemon>{MonAb("snorlax", 50, "", {"iceshard"})},
+                 std::vector<BattlePokemon>{MonAb("charizard", 50, "", {"splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).hp == 130);
+        CHECK(rng.Empty());
+    }
+    // 2) Crítico ignora la Def +2 del rival (sonda crit_ignores_def_boost): Mew Tackle crítico 235 -> 202 (33)
+    {
+        ScriptedRng rng({0, 0, 15});
+        Battle b(d, std::vector<BattlePokemon>{MonAb("mew", 50, "", {"splash", "tackle"})},
+                 std::vector<BattlePokemon>{MonAb("snorlax", 50, "", {"irondefense", "splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).boosts[StatDef] == 2);
+        b.ChooseMove(0, 1);
+        b.ChooseMove(1, 1);
+        b.Step();
+        CHECK(b.Get(1).hp == 202);
+        CHECK(b.FindEvent(EventType::Crit) != nullptr);
+        CHECK(rng.Empty());
+    }
+    // 3) Crítico ignora el Atk -1 del atacante (sonda crit_ignores_neg_atk): Mew Tackle crítico 235 -> 202 (33)
+    {
+        ScriptedRng rng({0, 0, 0, 15});
+        Battle b(d, std::vector<BattlePokemon>{MonAb("mew", 50, "", {"splash", "tackle"})},
+                 std::vector<BattlePokemon>{MonAb("snorlax", 50, "", {"growl", "splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(0).boosts[StatAtk] == -1);
+        b.ChooseMove(0, 1);
+        b.ChooseMove(1, 1);
+        b.Step();
+        CHECK(b.Get(1).hp == 202);
+        CHECK(rng.Empty());
+    }
+    // 4) El rival rápido cae a mitad de turno (Casco Dentado) y el movimiento de campo del lento (Sunny Day) se
+    // resuelve igual (sonda sunnyday_after_fast_recoil_ko)
+    {
+        ScriptedRng rng({0, 23, 15});
+        Battle b(d, std::vector<BattlePokemon>{MonIt("snorlax", 50, "", "rockyhelmet", {"sunnyday", "splash"})},
+                 std::vector<BattlePokemon>{MonAb("mew", 50, "", {"doubleedge", "splash"}), MonAb("snorlax", 50, "", {"splash"})}, rng);
+        b.Start();
+        b.Mutable(1).hp = 1;
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).speciesId == "mew" && b.Get(1).fainted);
+        CHECK(b.Get(0).hp == 171);
+        CHECK(b.CurrentWeather() == Weather::Sun && b.WeatherTurnsLeft() == 4);
+        CHECK(b.Winner() == -1 && b.NeedsReplacement(1));
+        CHECK(rng.Empty());
+    }
+    // 5) selfBoost no se aplica si el movimiento debilita (sonda scaleshot_ko_selfboost): Snorlax L5 cae y Mew sigue a 0
+    {
+        ScriptedRng rng({0, 23, 15, 0});
+        Battle b(d, std::vector<BattlePokemon>{MonAb("mew", 50, "", {"scaleshot"})},
+                 std::vector<BattlePokemon>{MonAb("snorlax", 5, "", {"splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).fainted && b.Winner() == 0);
+        CHECK(b.Get(0).boosts[StatDef] == 0 && b.Get(0).boosts[StatSpe] == 0);
+        CHECK(rng.Empty());
+    }
+    // 6) El último Pokémon de p1 cae por granizo (sonda hail_tick_after_last_mon_faints) y el rival recibe su tick
+    // igualmente antes de cerrar el combate: Snorlax 235 -> 221 y gana p2
+    {
+        ScriptedRng rng({});
+        Battle b(d, std::vector<BattlePokemon>{MonAb("shedinja", 50, "", {"hail"})},
+                 std::vector<BattlePokemon>{MonAb("snorlax", 50, "", {"splash"})}, rng);
+        b.Start();
+        b.Mutable(0).hp = 1; // Shedinja real tiene 1 PS (el motor aun no le aplica esa regla)
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(0).fainted && b.Winner() == 1);
+        CHECK(b.Get(1).hp == 221);
+        CHECK(rng.Empty());
+    }
+}
+
 int main(int argc, char** argv) {
     if (argc < 2) {
         std::printf("Uso: CellZeroCoreTests <ruta a game/CellZero/Data>\n");

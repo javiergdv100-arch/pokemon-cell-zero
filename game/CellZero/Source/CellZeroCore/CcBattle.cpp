@@ -266,10 +266,14 @@ int CalcDamage(const CcData& data, const BattlePokemon& attacker, const BattlePo
     const bool physical = (move.category == "Physical");
     const bool attGrounded = IsGroundedMon(data, attacker);
     const bool defGrounded = IsGroundedMon(data, defender);
-    int A = BoostedStat(data, attacker, physical ? StatAtk : StatSpa);
+    const int atkStatIdx = physical ? StatAtk : StatSpa;
+    int A = BoostedStat(data, attacker, atkStatIdx);
     const int defStatIdx = physical ? StatDef : StatSpd;
+    // Critico (Gen 6+): ignora etapas negativas del atacante y positivas del defensor.
+    if (crit && attacker.boosts[atkStatIdx] < 0) A = attacker.stats[atkStatIdx];
     // ignoreDefensive (Sacred Sword, Chip Away, Darkest Lariat, NiHiLight): Def/SpD del defensor sin etapas.
     int D = move.ignoreDefensive ? defender.stats[defStatIdx] : BoostedStat(data, defender, defStatIdx);
+    if (crit && !move.ignoreDefensive && defender.boosts[defStatIdx] > 0) D = defender.stats[defStatIdx];
     // Habilidades que modifican las stats ofensivas, encadenadas como chainModify de Showdown.
     int atkMod = 4096;
     if (physical && attacker.itemId == "choiceband") atkMod = ChainMod(atkMod, 6144);
@@ -347,17 +351,27 @@ int CalcDamage(const CcData& data, const BattlePokemon& attacker, const BattlePo
     // Si el movimiento ignora la inmunidad de su tipo (Thousand Arrows), el 0 de tipo cuenta como neutro.
     const bool ignoresImmunity = move.ignoreImmunity ||
         std::find(move.ignoreImmunityTypes.begin(), move.ignoreImmunityTypes.end(), move.type) != move.ignoreImmunityTypes.end();
-    // Tipo por cada tipo del defensor: x2 multiplica; x0.5 divide truncando (doble resistencia = dos /2, como Showdown)
+    // Eficacia de tipos como Showdown: se SUMA el exponente de todos los tipos del defensor (debil x2 = +1,
+    // resiste x0.5 = -1, limite -6..6) y despues se aplica x2 ese numero de veces o /2 truncando ese numero de
+    // veces. Un dual debil+resiste (p. ej. Hielo contra Fuego/Volador) es neutro exacto, sin /2 intermedio.
+    int typeMod = 0;
     for (const std::string& dt : defSp.types) {
         const TypeData& td = data.Type(dt);
         auto it = td.damageTaken.find(move.type);
         const double m = (it != td.damageTaken.end()) ? it->second : 1.0;
         if (m <= 0.0) {
             if (!ignoresImmunity) return 0;
-            continue;
+            continue; // inmunidad ignorada (Thousand Arrows): cuenta como neutro
         }
-        if (m >= 1.5) dmg *= 2;
-        else if (m < 1.0) dmg /= 2;
+        if (m >= 1.5) typeMod += 1;
+        else if (m < 1.0) typeMod -= 1;
+    }
+    if (typeMod > 6) typeMod = 6;
+    if (typeMod < -6) typeMod = -6;
+    if (typeMod > 0) {
+        for (int i = 0; i < typeMod; ++i) dmg *= 2;
+    } else if (typeMod < 0) {
+        for (int i = 0; i > typeMod; --i) dmg /= 2;
     }
 
     // Quemadura (Facade y Guts la ignoran).
@@ -1392,10 +1406,16 @@ void Battle::ResolveAction(int side, int idx) {
     actionSelfSwitch = false;
     // Se intenta un movimiento: hasta que acierte/obre efecto cuenta como fallo (moveThisTurnResult = false).
     turnMoveResult[side] = 2;
-    if (def.fainted) {
+    // Solo los movimientos que necesitan un objetivo rival vivo fallan "sin objetivo". Los de campo/lado/propios
+    // (target all como Sunny Day, foeSide como Stealth Rock, self, allies...) siguen funcionando aunque el rival
+    // haya caido antes en el turno (sonda de paridad: Sunny Day del lento se resuelve tras caer el rapido).
+    const bool needsFoeTarget = !(mv.target == "self" || mv.target == "allies" || mv.target == "allyTeam" ||
+                                  mv.target == "adjacentAllyOrSelf" || mv.target == "all" || mv.target == "foeSide" ||
+                                  mv.target == "allySide");
+    if (def.fainted && needsFoeTarget) {
         // Sin objetivo (el rival cayo antes de este movimiento: retroceso/Vidasfera/confusion/autodestruccion o
         // trampas al entrar por un pivote). Showdown anuncia el movimiento, gasta PP y falla: cuenta como fallido
-        // para Stomping Tantrum/Temper Flare (sonda del pivote con el que entra muerto por SR+Spikes).
+        // para Stomping Tantrum/Temper Flare (sondas del pivote con el que entra muerto y de Sunny Day tras KO).
         if (att.pp[idx] > 0) att.pp[idx]--;
         Event u;
         u.type = EventType::MoveUsed;
@@ -1997,8 +2017,9 @@ void Battle::ResolveAction(int side, int idx) {
             Emit(f);
         }
         if (att.fainted || def.fainted) CheckWinner();
-        // selfBoost (Scale Shot, Clanging Scales...): tras acertar el movimiento, una sola vez y sin tirada.
-        if (hitsDone > 0 && !att.fainted && !mv.selfBoostBoosts.empty()) {
+        // selfBoost (Scale Shot, Clanging Scales...): una sola vez tras acertar el movimiento y sin tirada, pero
+        // Showdown no lo aplica si el movimiento debilita al objetivo (moveResult falso).
+        if (hitsDone > 0 && !att.fainted && !def.fainted && !mv.selfBoostBoosts.empty()) {
             ApplyBoosts(side, mv.selfBoostBoosts, mv.id, side);
         }
         // Drenaje (Gen 5+: round(dano real * num / den)) y retroceso (clamp(round(...), 1)); dano real total.
@@ -2230,7 +2251,9 @@ void Battle::ApplyEndOfTurn() {
             const int sp0 = team[0][active[0]].fainted ? -1 : EffectiveSpeed(data, team[0][active[0]], weather);
             const int sp1 = team[1][active[1]].fainted ? -1 : EffectiveSpeed(data, team[1][active[1]], weather);
             if (sp1 > sp0) std::swap(ord[0], ord[1]);
-            for (int k = 0; k < 2 && winner < 0; ++k) {
+            // both actives take the weather tick even if the first one faints (Showdown runs eachEvent("Weather")
+            // for every active inside one handler and only then faintMessages/checkWin).
+            for (int k = 0; k < 2; ++k) {
                 const int s = ord[k];
                 BattlePokemon& p = team[s][active[s]];
                 if (p.fainted) continue;
