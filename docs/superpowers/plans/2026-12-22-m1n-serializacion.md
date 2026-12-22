@@ -3,7 +3,7 @@
 - **Fecha:** 22/12/2026
 - **Estado:** implementado (motor + tests + `--roundtrip` del arnés)
 - **Rama / worktree:** `feat/m1n-serializacion` / `.worktrees/m1n-serializacion` (base `ae3ab33`; merge final con
-  `main` `3cf4c5a` = M1l-a + M1k + revisión L1 + fixes de objetos + M1l-b)
+  `main` `be5ea74` = M1l-a + M1k + revisión L1 + fixes de objetos + M1l-b + revisión M1l-a)
 - **Spec:** `docs/superpowers/specs/2026-12-22-m1n-exp-serializacion-paridad.md` (§3, adaptada al estado real de `main`)
 - **Ficheros:**
   - `game/CellZero/Source/CellZeroCore/CcBattleSerialization.cpp` (nuevo: `Battle::Serialize/Restore`, `Collect*/Apply*`;
@@ -346,8 +346,8 @@ Notas de inventario:
   tipo de RNG cruzado (`prng`↔`scripted`) y RNG opaco; además campos desconocidos ignorados y campos
   opcionales ausentes (compatibilidad v1, incluidos los 12 de M1l-a) con sus valores por defecto.
 
-Resultado tras integrar `main` `3cf4c5a` (M1l-a + M1k + revisión L1 + fixes de objetos + M1l-b): **156 tests,
-10.117 comprobaciones, 0 fallos** (`build.ps1`; 143 de `main` + 13 de serialización).
+Resultado tras integrar `main` `be5ea74` (M1l-a + M1k + revisión L1 + fixes de objetos + M1l-b + revisión
+M1l-a): **157 tests, 10.160 comprobaciones, 0 fallos** (`build.ps1`; 144 de `main` + 13 de serialización).
 
 ---
 
@@ -368,19 +368,19 @@ Resultado tras integrar `main` `3cf4c5a` (M1l-a + M1k + revisión L1 + fixes de 
 - `build_runner.ps1` compila también `CcBattleSerialization.cpp`.
 - `check_data.mjs` y `probe.cjs` no cambian (se ejecutan al final para verificar que siguen OK).
 
-### 6.1 Verificación ejecutada (tras integrar `main` `3cf4c5a` = M1l-a + M1k + revisión L1 + fixes + M1l-b)
+### 6.1 Verificación ejecutada (tras integrar `main` `be5ea74` = M1l-a + M1k + L1 + fixes + M1l-b + revisión M1l-a)
 
-- `build.ps1`: **156 tests, 10.117 comprobaciones, 0 fallos** (143 de `main` + 13 de serialización; único aviso
+- `build.ps1`: **157 tests, 10.160 comprobaciones, 0 fallos** (144 de `main` + 13 de serialización; único aviso
   C4505 de `CountEventsM1k`, heredado de `main`).
 - `build_runner.ps1`: OK.
 - `node game\tools\build_data\check_data.mjs`: OK.
 - `SD_CACHE=... node game\tools\parity\probe.cjs`: exit 0, **786 escenarios** (50 `m1k_*`, 29 `m1l_*`, 62 `m1lb_*`).
-- `node game\tools\parity\random_battles.cjs` (con `SD_CACHE`):
-  - P0 `--cases 10 --seed 20261222` (sin roundtrip): **10/10 pass**, 42 pasos, 216 tiradas.
-  - P0, P1 y P3 `--case 20261222 --roundtrip`: 1/1 pass cada uno; `roundtrip: ok` (5, 13 y 61 comprobaciones;
-    P3 30 pasos y 90 tiradas).
-  - P3 `--cases 8 --seed 20261222 --roundtrip`: 8/8 pass, 222 pasos, 772 tiradas, **452** comprobaciones
+- `node game\tools\parity\random_battles.cjs` (con `SD_CACHE`, tras el merge de `be5ea74`):
+  - P0 `--cases 10 --seed 20261222 --roundtrip`: **10/10 pass**, 42 pasos, 216 tiradas, **94** comprobaciones
     roundtrip OK.
+  - P3 `--case 20261222 --roundtrip`: 1/1 pass, 30 pasos, 90 tiradas, **61** comprobaciones roundtrip OK.
+  - (En la integración anterior con `3cf4c5a`: P0/P1/P3 `--case 20261222 --roundtrip` 1/1 pass con 5/13/61
+    comprobaciones y P3 `--cases 8 --roundtrip` 8/8 pass con 452 comprobaciones.)
 
 ---
 
@@ -420,6 +420,11 @@ Tras el primer merge (`150e638`, M1l-a) la rama ha integrado `main` en dos merge
 revisión L1 + docs; `3cf4c5a` = M1l-b + fix de objetos `b9b5e38`). Inventario ampliado (todo opcional al leer,
 con default que reproduce un Pokémon normal sin gimmick/volátil; se emite siempre):
 
+- **Revisión M1l-a (`be5ea74`):** `lastTurnMoveSucceeded` (bool, default false; éxito real del movimiento
+  anterior para el objeto Metronome; `DamageContext.hitSubstitute` es transitorio del cálculo de daño y no se
+  serializa). Se emite siempre, se lee opcional y tiene caso corrupto no-bool; `preserves_all_fields` cubre
+  true (activo) y false (debilitado). `lastMoveId` (incluido el registro en `[notarget]`) es una cadena más del
+  inventario y se conserva tal cual.
 - **`BattlePokemon` M1l-b (11 campos):** `cursed` (false), `tauntTurns` (0, 0..4), `encoreMoveId` (`""` o
   movimiento existente; coherencia: requerido si `encoreTurns>0` y debe estar vacío si `encoreTurns==0`),
   `encoreTurns` (0, 0..4), `disableMoveId` (igual con `disableTurns`), `disableTurns` (0, 0..5), `torment`,

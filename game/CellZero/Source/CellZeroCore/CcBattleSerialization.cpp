@@ -79,6 +79,7 @@ Json CollectPokemonState(const BattlePokemon& p) {
     o.obj["item"] = MakeStr(p.itemId);
     o.obj["iv"] = SixToJson(p.iv.data());
     o.obj["lastTurnMoveFailed"] = MakeBool(p.lastTurnMoveFailed);
+    o.obj["lastTurnMoveSucceeded"] = MakeBool(p.lastTurnMoveSucceeded);
     o.obj["level"] = MakeNum(p.level);
     o.obj["metronomeCount"] = MakeNum(p.metronomeCount);
     o.obj["metronomeLastMove"] = MakeStr(p.metronomeLastMove);
@@ -402,6 +403,8 @@ BattlePokemon ApplyPokemonState(const CcData& data, const Json& o, const std::st
     p.hurtThisTurn = RequireBool(o, "hurtThisTurn", path);
     p.hitByFoeThisTurn = RequireBool(o, "hitByFoeThisTurn", path);
     p.lastTurnMoveFailed = RequireBool(o, "lastTurnMoveFailed", path);
+    // M1l-a (be5ea74): exito real del movimiento anterior (Metronome); opcional en v1, default false.
+    p.lastTurnMoveSucceeded = OptBool(o, "lastTurnMoveSucceeded", path, false);
     p.happiness = RequireInt(o, "happiness", path, 0, 255);
 
     // Campos M1g2 / M1h3 / M1h4 (opcionales en v1).

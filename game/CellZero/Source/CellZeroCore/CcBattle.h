@@ -90,6 +90,7 @@ struct BattlePokemon {
     bool hurtThisTurn = false;     // ha recibido dano este turno (Assurance)
     bool hitByFoeThisTurn = false; // el rival le hizo dano este turno (Avalanche, Revenge)
     bool lastTurnMoveFailed = false; // su movimiento del turno anterior fallo (Stomping Tantrum, Temper Flare)
+    bool lastTurnMoveSucceeded = false; // su movimiento del turno anterior tuvo exito real (Metronome: NOT_FAIL de escudo no cuenta)
     int happiness = 255;           // 0..255 (Return, Frustration, PikaPapow, VeeveeVolley); no se toca al iniciar batalla
     // Habilidades L1 (M1g2): flags de una vez por batalla por Pokemon; NO se limpian al cambiar.
     bool swordBoostUsed = false;  // Intrepid Sword
@@ -257,6 +258,7 @@ struct DamageContext {
     bool stellarBoosted = false;
     bool ignoreAbility = false;
     bool sheerForce = false;
+    bool hitSubstitute = false; // el golpe lo absorbe el sustituto: bayas de resistencia no aplican ni se consumen
 };
 
 // Tipos actuales (defensivos/ofensivos para STAB): Tera no-Stellar => solo teraTypeActive; Stellar o no-Tera => tipos

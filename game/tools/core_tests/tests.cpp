@@ -10807,6 +10807,187 @@ TEST(items_review_regressions) {
     }
 }
 
+// Regresiones de la revision fresca M1l-a (Protect/Sustituto/stall)
+TEST(m1la_review_regressions) {
+    CcData& d = D();
+    // 1) Baya de resistencia contra sustituto: no reduce ni se consume (Chilan; Tackle 22 al sub 58 -> 36).
+    {
+        ScriptedRng rng({0, 1, 15});
+        Battle b(d, std::vector<BattlePokemon>{Mon("mew", 50, {"splash", "tackle"})},
+                 std::vector<BattlePokemon>{MonIt("snorlax", 50, "", "chilanberry", {"substitute", "splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).subHp == 58);
+        b.ChooseMove(0, 1);
+        b.ChooseMove(1, 1);
+        b.Step();
+        CHECK(b.Get(1).subHp == 36 && b.Get(1).itemId == "chilanberry");
+        CHECK(rng.Empty());
+    }
+    // 2) Efectos de contacto de escudos con contacto efectivo (Protective Pads / Punching Glove).
+    {
+        ScriptedRng rng({});
+        Battle b(d, std::vector<BattlePokemon>{MonIt("mew", 50, "", "protectivepads", {"tackle"})},
+                 std::vector<BattlePokemon>{Mon("snorlax", 50, {"kingsshield"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(0).boosts[StatAtk] == 0 && b.Get(1).hp == 235);
+        CHECK(rng.Empty());
+    }
+    {
+        ScriptedRng rng({});
+        Battle b(d, std::vector<BattlePokemon>{MonIt("mew", 50, "", "protectivepads", {"tackle"})},
+                 std::vector<BattlePokemon>{Mon("snorlax", 50, {"spikyshield"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(0).hp == 175);
+        CHECK(rng.Empty());
+    }
+    {
+        ScriptedRng rng({});
+        Battle b(d, std::vector<BattlePokemon>{MonIt("mew", 50, "", "protectivepads", {"tackle"})},
+                 std::vector<BattlePokemon>{Mon("snorlax", 50, {"banefulbunker"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(0).status == Status::None);
+        CHECK(rng.Empty());
+    }
+    {
+        ScriptedRng rng({});
+        Battle b(d, std::vector<BattlePokemon>{MonIt("mew", 50, "", "punchingglove", {"icepunch"})},
+                 std::vector<BattlePokemon>{Mon("snorlax", 50, {"burningbulwark"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(0).status == Status::None);
+        CHECK(rng.Empty());
+        ScriptedRng rng2({});
+        Battle b2(d, std::vector<BattlePokemon>{MonIt("mew", 50, "", "punchingglove", {"tackle"})},
+                  std::vector<BattlePokemon>{Mon("snorlax", 50, {"kingsshield"})}, rng2);
+        b2.Start();
+        b2.ChooseMove(0, 0);
+        b2.ChooseMove(1, 0);
+        b2.Step();
+        CHECK(b2.Get(0).boosts[StatAtk] == -1); // Tackle no es puno: el guante no borra el contacto
+        CHECK(rng2.Empty());
+    }
+    // 3) Intimidate y Supersweet Syrup no atraviesan el sustituto (inmune; sin Adrenaline Orb/AfterBoost).
+    {
+        ScriptedRng rng({});
+        Battle b(d, std::vector<BattlePokemon>{MonIt("mew", 50, "", "adrenalineorb", {"substitute", "splash"})},
+                 std::vector<BattlePokemon>{Mon("pikachu", 50, {"splash"}), MonAb("snorlax", 50, "intimidate", {"splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(0).subHp >= 0);
+        b.ChooseMove(0, 1);
+        b.ChooseSwitch(1, 1);
+        b.Step();
+        CHECK(b.Get(0).boosts[StatAtk] == 0 && b.Get(0).boosts[StatSpe] == 0 && b.Get(0).itemId == "adrenalineorb");
+        CHECK(rng.Empty());
+        ScriptedRng rng2({});
+        Battle b2(d, std::vector<BattlePokemon>{Mon("mew", 50, {"substitute", "splash"})},
+                  std::vector<BattlePokemon>{Mon("pikachu", 50, {"splash"}), MonAb("snorlax", 50, "supersweetsyrup", {"splash"})}, rng2);
+        b2.Start();
+        b2.ChooseMove(0, 0);
+        b2.ChooseMove(1, 0);
+        b2.Step();
+        CHECK(b2.Get(0).subHp >= 0);
+        b2.ChooseMove(0, 1);
+        b2.ChooseSwitch(1, 1);
+        b2.Step();
+        CHECK(b2.Get(0).boosts[StatEvasion] == 0);
+        CHECK(rng2.Empty());
+    }
+    // 4) Metronome (objeto) no cuenta como exito un movimiento bloqueado por escudo (NOT_FAIL reinicia contador).
+    {
+        ScriptedRng rng({0, 1, 15});
+        Battle b(d, std::vector<BattlePokemon>{MonIt("mew", 50, "", "metronome", {"tackle"})},
+                 std::vector<BattlePokemon>{Mon("snorlax", 50, {"protect", "splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step(); // T1: Protect bloquea Tackle (NOT_FAIL, sin RNG)
+        CHECK(b.Get(1).hp == 235);
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 1);
+        b.Step(); // T2: Tackle real sin acumular Metronome (22: Snorlax 213)
+        CHECK(b.Get(1).hp == 213);
+        CHECK(b.Get(0).metronomeCount == 0);
+        CHECK(rng.Empty());
+    }
+    // 5) onAfterSubDamage: Globo Helio se pincha al absorber el sub; Steel Roller limpia el terreno al golpear sub.
+    {
+        ScriptedRng rng({0, 1, 15});
+        Battle b(d, std::vector<BattlePokemon>{Mon("mew", 50, {"splash", "tackle"})},
+                 std::vector<BattlePokemon>{MonIt("snorlax", 50, "", "airballoon", {"substitute", "splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        b.ChooseMove(0, 1);
+        b.ChooseMove(1, 1);
+        b.Step();
+        CHECK(b.Get(1).subHp == 36 && b.Get(1).itemId.empty());
+        CHECK(rng.Empty());
+    }
+    {
+        ScriptedRng rng({0, 1, 15});
+        Battle b(d, std::vector<BattlePokemon>{Mon("mew", 50, {"electricterrain", "steelroller"})},
+                 std::vector<BattlePokemon>{Mon("snorlax", 50, {"substitute", "splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.CurrentTerrain() == Terrain::Electric);
+        CHECK(b.Get(1).subHp >= 0);
+        b.ChooseMove(0, 1);
+        b.ChooseMove(1, 1);
+        b.Step();
+        CHECK(b.CurrentTerrain() == Terrain::None);
+        CHECK(rng.Empty());
+    }
+    // 6) Dano fijo contra sustituto consume King's Rock/Razor Fang (Random(100) del flinch) igual que Showdown.
+    {
+        ScriptedRng rng({0, 0});
+        Battle b(d, std::vector<BattlePokemon>{MonIt("mew", 50, "", "kingsrock", {"splash", "seismictoss"})},
+                 std::vector<BattlePokemon>{Mon("snorlax", 50, {"substitute", "splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        b.ChooseMove(0, 1);
+        b.ChooseMove(1, 1);
+        b.Step();
+        CHECK(b.Get(1).subHp == 8); // 58 - 50
+        CHECK(rng.Empty());
+    }
+    // 7) [notarget]: Showdown registra lastMove aunque el objetivo ya haya caido (base de Encore/Disable/Torment).
+    {
+        ScriptedRng rng({0, 1, 15});
+        Battle b(d, std::vector<BattlePokemon>{Mon("shedinja", 50, {"tackle"}), Mon("mew", 50, {"splash"})},
+                 std::vector<BattlePokemon>{MonIt("snorlax", 50, "", "rockyhelmet", {"tackle"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(0).fainted); // Shedinja cae por Casco Dentado
+        CHECK(b.Get(1).lastMoveId == "tackle");
+        CHECK(b.Get(1).pp[0] == 34); // Tackle 35 -> 34 (gasta PP en [notarget])
+        CHECK(rng.Empty());
+    }
+}
+
 // ================================================================ M1k
 // Mega/Primal/Ultra, Teracristalizacion (incl. Stellar), Z-movimientos y Dynamax/Gigantamax.
 
@@ -14116,7 +14297,8 @@ static bool SameBattlePokemon(const BattlePokemon& a, const BattlePokemon& b) {
            a.cursed == b.cursed && a.tauntTurns == b.tauntTurns && a.encoreMoveId == b.encoreMoveId &&
            a.encoreTurns == b.encoreTurns && a.disableMoveId == b.disableMoveId && a.disableTurns == b.disableTurns &&
            a.torment == b.torment && a.imprison == b.imprison && a.perishTurns == b.perishTurns &&
-           a.yawnTurns == b.yawnTurns && a.destinyBond == b.destinyBond;
+           a.yawnTurns == b.yawnTurns && a.destinyBond == b.destinyBond &&
+           a.lastTurnMoveSucceeded == b.lastTurnMoveSucceeded;
 }
 
 static bool SameEvent(const Event& a, const Event& b) {
@@ -14727,6 +14909,7 @@ TEST(save_roundtrip_preserves_all_fields) {
     p0.hurtThisTurn = true;
     p0.hitByFoeThisTurn = true;
     p0.lastTurnMoveFailed = true;
+    p0.lastTurnMoveSucceeded = true;
     p0.happiness = 37;
     p0.swordBoostUsed = true;
     p0.shieldBoostUsed = true;
@@ -14918,6 +15101,7 @@ TEST(save_roundtrip_preserves_all_fields) {
     CHECK(r0.confused && r0.confusionTime == 2 && r0.flinch && r0.timesAttacked == 4);
     CHECK(r0.abilityId == "torrent" && r0.itemId == "choiceband" && r0.choiceLockSlot == 0);
     CHECK(r0.newlySwitched && r0.hurtThisTurn && r0.hitByFoeThisTurn && r0.lastTurnMoveFailed && r0.happiness == 37);
+    CHECK(r0.lastTurnMoveSucceeded && !r.TeamMember(1, 0).lastTurnMoveSucceeded); // M1l-a (be5ea74): true/false preservados
     CHECK(r0.swordBoostUsed && r0.shieldBoostUsed && r0.syrupUsed && r0.focusEnergy && r0.gemActive);
     CHECK(r0.micleBerry && r0.micleBerryTurns == 1 && r0.mirrorHerbReady);
     CHECK(r0.metronomeLastMove == "tackle" && r0.metronomeCount == 3);
@@ -15374,6 +15558,8 @@ TEST(save_restore_rejects_invalid) {
     { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["hurtThisTurn"] = TStr("true"); Rejects(m, "team[0][0].hurtThisTurn"); }
     { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["hitByFoeThisTurn"] = TNum(0); Rejects(m, "team[0][0].hitByFoeThisTurn"); }
     { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["lastTurnMoveFailed"] = TNum(1); Rejects(m, "team[0][0].lastTurnMoveFailed"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["lastTurnMoveSucceeded"] = TNum(1); Rejects(m, "team[0][0].lastTurnMoveSucceeded"); }
+    { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["lastTurnMoveSucceeded"] = TStr("si"); Rejects(m, "team[0][0].lastTurnMoveSucceeded"); }
     { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["happiness"] = TNum(-1); Rejects(m, "team[0][0].happiness"); }
     { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["happiness"] = TNum(256); Rejects(m, "team[0][0].happiness"); }
     { Json m = baseJson; m.obj["team"].arr[0].arr[0].obj["happiness"] = TNum(1.5); Rejects(m, "team[0][0].happiness"); }
@@ -15843,7 +16029,7 @@ TEST(save_restore_rejects_invalid) {
                                 "dynamaxLevel", "baseMaxHp", "stellarBoosted", "gmaxChiStrikeLayers", "followMe", "tailwind",
                                 "lastMoveBaseId", "lastMoveWasZ", "lastMoveWasMax", "cursed", "tauntTurns", "encoreMoveId",
                                 "encoreTurns", "disableMoveId", "disableTurns", "torment", "imprison", "perishTurns",
-                                "yawnTurns", "destinyBond"}) {
+                                "yawnTurns", "destinyBond", "lastTurnMoveSucceeded"}) {
             mp.obj.erase(key);
         }
         m.obj.erase("terrain");
@@ -15867,6 +16053,7 @@ TEST(save_restore_rejects_invalid) {
         Battle r = Battle::Restore(d, JsonToString(m), tmp);
         CHECK(!r.TeamMember(0, 0).focusEnergy && !r.TeamMember(0, 0).swordBoostUsed && r.TeamMember(0, 0).metronomeCount == 0);
         CHECK(r.TeamMember(0, 0).metronomeLastMove.empty() && !r.TeamMember(0, 0).mirrorHerbReady);
+        CHECK(!r.TeamMember(0, 0).lastTurnMoveSucceeded && !r.TeamMember(0, 0).lastTurnMoveFailed);
         CHECK(r.TeamMember(0, 0).subHp == -1 && r.SubstituteHp(0) == -1);
         CHECK(r.TeamMember(0, 0).protectKind.empty() && r.TeamMember(0, 0).stallTurns == 0 &&
               r.TeamMember(0, 0).stallCounter == 0);
@@ -15917,6 +16104,7 @@ TEST(save_roundtrip_m1l_substitute_and_protect) {
     b.ChooseMove(0, 0); b.ChooseMove(1, 0); b.Step(); // T1: sin RNG
     CHECK(b.Get(1).hp == 177 && b.Get(1).subHp == 58 && b.SubstituteHp(1) == 58 && b.SubstituteHp(0) == -1);
     CHECK(b.Get(1).lastMoveId == "substitute" && b.Get(1).activeTurns == 2 && !b.Get(1).leechSeed); // M1l-b: iniciales = 1 + turno
+    CHECK(b.Get(1).lastTurnMoveSucceeded && b.Get(0).lastTurnMoveSucceeded);
     CHECK(rng.Remaining() == 5);
     b.ChooseMove(0, 1); b.ChooseMove(1, 2); b.Step(); // T2: Psychic vs sustituto 58 -> 10 (4 tiradas)
     CHECK(b.Get(1).hp == 177 && b.Get(1).subHp == 10 && b.Get(1).boosts[StatSpd] == 0);
@@ -15925,6 +16113,7 @@ TEST(save_roundtrip_m1l_substitute_and_protect) {
     b.ChooseMove(0, 0); b.ChooseMove(1, 1); b.Step(); // T3: Protect (primer uso, sin tirada) -> stall 3, dur 1 tras residual
     CHECK(b.Get(1).subHp == 10 && b.Get(1).protectKind.empty() && b.Get(1).stallTurns == 1 && b.Get(1).stallCounter == 3);
     CHECK(b.Get(1).lastMoveId == "protect" && b.Get(1).activeTurns == 4 && b.Get(0).lastMoveId == "splash");
+    CHECK(b.Get(1).lastTurnMoveSucceeded && b.Get(0).lastTurnMoveSucceeded);
     CHECK(b.Get(1).hp == 177 && b.Get(0).hp == 175);
     CHECK(rng.Remaining() == 1); // queda el raw 0 para el Protect consecutivo de T4
     const std::string snap = b.Serialize();
