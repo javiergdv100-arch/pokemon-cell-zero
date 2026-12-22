@@ -4069,6 +4069,12 @@ const SCENARIOS = {
   }, [
     { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 1, 15] },
   ]],
+  l1rev_fp_tyranitar: [{
+    p1: [m1hAb("Mew", "Run Away", undefined, ["flyingpress"])],
+    p2: [m1hAb("Tyranitar", "Run Away", undefined, ["splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 1, 15] },
+  ]],
   // ---- M1l-f: trapping familiar, Knock Off/Trick, overrides de stats, soporte y movimientos simples ----
   // Mean Look vs Dragapult Ghost: falla sin tirada (-fail Mew).
   m1lf_meanlook_ghost: [{

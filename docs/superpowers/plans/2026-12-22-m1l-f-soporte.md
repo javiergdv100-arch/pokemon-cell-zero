@@ -65,8 +65,9 @@ M1n-a, b9b5e38) conservando todo y dejando la rama verde y limpia.
 
 ## Global Constraints
 
-- Rama `feat/m1l-f-soporte` (worktree `.worktrees/m1l-f-soporte`), base `main` `941d8f6` + merge de
-  `main` `4887011` (M1l-b, M1l-d, M1n-a, be5ea74, b9b5e38); sin push/merge a main.
+- Rama `feat/m1l-f-soporte` (worktree `.worktrees/m1l-f-soporte`), base `main` `941d8f6` + merges de
+  `main` `4887011` (M1l-b, M1l-d, M1n-a, be5ea74, b9b5e38) y `1648898` (revisión M1n-a: 12 campos
+  M1l-d, `partyOrder`, `ohko`/`selfdestruct`); sin push/merge a main.
 - C++20 estándar sin headers UE; RNG solo por `IBattleRng` (`ScriptedRng` + `rng.Empty()` en cada
   bloque nuevo); sin CAP/Custom; no romper ningún test previo; `check_data` OK; `probe.cjs` completo
   sin errores; `build_runner.ps1` + `--roundtrip` OK; `git status` limpio.
@@ -100,7 +101,7 @@ M1n-a, b9b5e38) conservando todo y dejando la rama verde y limpia.
 
 ## As-built
 
-### Hecho (verde: 175 tests, 11.088 comprobaciones, 0 fallos; `probe.cjs` 932 escenarios con 65
+### Hecho (verde: 176 tests, 11.172 comprobaciones, 0 fallos; `probe.cjs` 933 escenarios con 65
 `m1lf_*`; `check_data` OK; `build_runner.ps1` + `--roundtrip` OK)
 
 - **Merge de main `4887011`:** conflictos resueltos en `CcBattle.cpp`/`CcBattle.h` (bloques de
@@ -156,7 +157,9 @@ M1n-a, b9b5e38) conservando todo y dejando la rama verde y limpia.
   vs Snorlax).
 - **Serialización (M1n-a):** `CcBattleSerialization.cpp` con los 10 campos M1l-f por Pokémon y los 3
   de `Battle` (`fairyLockTurns` 0..2, `faintedThisTurn[2]`, `faintedLastTurn[2]`), opcionales con
-  default y validación estricta. Tests: `save_roundtrip_preserves_all_fields` (ampliado),
+  default y validación estricta; junto a los 12 campos de M1l-d y `partyOrder`/`ohko`/`selfdestruct`
+  de la revisión `1648898` suma 101 campos por Pokémon y 3 claves nuevas en la raíz. Tests:
+  `save_roundtrip_preserves_all_fields` (ampliado),
   `save_initial_and_determinism` (orden de claves), `m1lf_serialization_roundtrip` (round-trip +
   continuación con Mean Look/Octolock/No Retreat/Fairy Lock, Retaliate con `faintedLastTurn`/
   `sideFaintedLastTurn`, `statsLoweredThisTurn` en pivote Chilly Reception, `gastroacid` + Levitate,
