@@ -58,14 +58,14 @@ en el otro monitor, usar el script o moverla cuando ya esté colocada.
 - `../../game/tools/launch_test_arena.ps1` — lanzador de la arena (opcionalmente en el monitor 2 o
   con captura).
 
-## CellZeroCore (M1a–M1g — C++ puro, sin Unreal)
+## CellZeroCore (M1a–M1h — C++ puro, sin Unreal)
 
 `game/CellZero/Source/CellZeroCore/` es el núcleo de reglas en C++20 estándar (sin headers de UE):
 `CcJson` (parser JSON mínimo), `CcData` (carga `Data/*.json`), `CcBattle` (estadísticas Gen 9, tipos,
 daño y combates individuales con equipos y cambios; RNG inyectable y eventos).
 
 ```powershell
-# Compilar y pasar los tests (66 tests, 843 comprobaciones; usa MSVC via vcvars64)
+# Compilar y pasar los tests (69 tests, 911 comprobaciones; usa MSVC via vcvars64)
 .\game\tools\core_tests\build.ps1
 
 # Sonda de paridad con Showdown real (RNG guionizado): saca los números dorados
@@ -175,7 +175,18 @@ node game\tools\parity\probe.cjs
     tipo (Levitate y el 0 de Volador); las habilidades `onTryHit` solo actúan sobre objetivos rivales
     (Spikes, Rain Dance, Water Sport… no las disparan); Intimidate en reemplazos simultáneos se
     dispara cuando ya han entrado ambos; `innerfocus`/`oblivious`/`scrappy` solo se modelan como
-    inmunes a Intimidate.
+    inmunes a Intimidate;
+  - **objetos (M1h, primer lote de 12):** `BattlePokemon.itemId` (id en minúsculas; vacío = sin objeto;
+    se vacía al consumirse). Restos (cura `floor(maxPS/16)` al final del turno, orden 5 tras Shed
+    Skin); Vidasfera (daño ×5324/4096 y retroceso `floor(maxPS/10)` tras golpear con daño, también si
+    debilita; lo bloquea Magic Guard; sin retroceso si falla); Cinta/Gafas/Pañuelo Elegidos
+    (Atk/SpA/Vel ×1,5; bloquean la ranura usada hasta cambiar; el Pañuelo afecta a orden, Gyro/Electro
+    Ball y desempates vía `EffectiveSpeed`); Chaleco Asalto (SpD ×1,5, prohíbe movimientos de estado);
+    Mineral Evolución (Def/SpD ×1,5 si la especie es NFE; `species.json` exporta `nfe`); Banda Focus
+    (a PS lleno sobrevive con 1 PS y se consume); Cinta Experto (×4915/4096 a supereficaces); Casco
+    Dentado (al contacto, el atacante pierde `floor(maxPS/6)`, bloqueado por Magic Guard); Baya Zidra
+    (cura `floor(maxPS/4)` al bajar a ≤ mitad y se consume); Baya Ziuela (cura estado o confusión al
+    instante y se consume). Los modificadores de objeto se encadenan con los de habilidad.
 - **Paridad:** los números de daño/turno de los tests salen de `probe.cjs` ejecutando Showdown
   `0.11.11` real con cola de tiradas guionizada (p. ej. Pikachu L50 Trueno→Blastoise L50: 60 con roll
   15, 72 con roll 0, 90 crítico; Surf→Pikachu 76/91; Tackle de Snorlax quemado 15 vs 31; Mew Aerial
@@ -216,12 +227,18 @@ node game\tools\parity\probe.cjs
   (cura) vs 221 (falla), Intimidate inicial/en cambio y Own Tempo inmune; Thousand Arrows a Levitate
   →138 y a Pidgeot→111; Spikes/Rain Dance/Water Sport no disparan habilidades; Volt Absorb absorbe
   Thunder Wave; Fire Punch (Fuego+contacto) contra Fluffy→195; Technician Low Kick→169 y Flame
-  Charge + Dry Skin→184; Guts + Thick Fat encadenado→47 (Snorlax 188)).
-- **Aún fuera (M1h+):** **objetos**, el resto de habilidades (Flash Fire, habilidades de clima/
-  terreno, contacto como Static/Flame Body/Rough Skin, Clear Body, Contrary, Unaware, Mold Breaker…),
-  clima/terreno/trampas, Mega/Tera/Z/Dinamax, crítico que ignora boosts, STAB Tera, **dobles y
-  triples**, y el envoltorio Unreal (módulo `CellZeroCore` + tests de automatización). En v0 aún no
-  se calculan: callbacks multi-turno o de campo (Fury Cutter, Rollout,
+  Charge + Dry Skin→184; Guts + Thick Fat encadenado→47 (Snorlax 188); objetos: Restos 213→227,
+  Vidasfera 206/158 (KO: 158; fallo: sin retroceso; Magic Guard: 175/206), Cinta Elegida 138, Gafas
+  Elegidas 188, Pañuelo Elegido mueve primero a Snorlax (75) sobre Rhydon (60)→Rhydon 169, Chaleco
+  Asalto 213/150, Mineral Evolución Pikachu 89, Banda Focus sobrevive a 1 y cae al siguiente golpe,
+  Cinta Experto 72, Casco Dentado Mew 146 / Magic Guard 175, Baya Zidra 97→155 y Baya Ziuela cura
+  Toxic y confusión al instante).
+- **Aún fuera (M1i+):** resto de objetos (Botas Ligeras, Globo Helio, cintas/pañuelos de tipo, bayas
+  de stats, hierbas, etc.) y de habilidades (Flash Fire, clima/terreno, contacto como
+  Static/Flame Body/Rough Skin, Clear Body, Contrary, Unaware, Mold Breaker…), clima/terreno/trampas,
+  Mega/Tera/Z/Dinamax, crítico que ignora boosts, STAB Tera, **dobles y triples**, y el envoltorio
+  Unreal (módulo `CellZeroCore` + tests de automatización). En v0 aún no se calculan: callbacks
+  multi-turno o de campo (Fury Cutter, Rollout,
   Ice Ball, Echoed Voice, Spit Up, Pursuit, Beat Up; Round usa 60 BP fijo en individuales porque solo
   dobla si otro Round lo llama en el mismo turno; Weather Ball/Terrain Pulse usan 50 BP fijo, Rising
   Voltage 70 fijo, Terablast 80 fijo); los 22 movimientos dañinos con `basePower: 0` listados
@@ -245,7 +262,8 @@ node game/tools/build_data/build_data.mjs
 node game/tools/build_data/check_data.mjs
 ```
 
-- 19 tipos (tabla de daño ya convertida a multiplicadores), **1.416 especies** (sin CAP/Custom),
+- 19 tipos (tabla de daño ya convertida a multiplicadores), **1.416 especies** (sin CAP/Custom;
+  `nfe: true` en las 489 que pueden evolucionar, para Mineral Evolución),
   **951 movimientos**, **317 habilidades**, **25 naturalezas**, **581 objetos**, **1.152 learnsets**.
 - Nombres EN + ES en todo; `meta.json` lleva `esFallbacks`: 0 especies base sin ES, 47 formas
   compuestas (base + forma), 33 movimientos G-Max sin nombre ES en PokeAPI (se quedan en EN),

@@ -126,6 +126,7 @@ void InitBattlePokemon(const CcData& data, BattlePokemon& p) {
     p.hurtThisTurn = false;
     p.hitByFoeThisTurn = false;
     p.lastTurnMoveFailed = false;
+    p.choiceLockSlot = -1;
     for (int i = 0; i < 4; ++i) {
         p.pp[i] = p.moveIds[i].empty() ? 0 : data.Move(p.moveIds[i]).pp;
     }
@@ -141,13 +142,21 @@ double TypeEffectiveness(const CcData& data, const std::string& moveType, const 
     return eff;
 }
 
-int BoostedStat(const CcData&, const BattlePokemon& p, int statIdx) {
+// Stat tras etapas (sin modificadores de estado/objeto como paralisis).
+int StagedStat(const BattlePokemon& p, int statIdx) {
     if (statIdx < 0 || statIdx >= StatCount) return 0;
     if (statIdx <= StatHp) return p.stats[statIdx];
     int v = p.stats[statIdx];
     const int stage = p.boosts[statIdx];
     if (stage >= 0) v = v * (2 + stage) / 2;
     else v = v * 2 / (2 - stage);
+    return v;
+}
+
+int BoostedStat(const CcData&, const BattlePokemon& p, int statIdx) {
+    if (statIdx < 0 || statIdx >= StatCount) return 0;
+    if (statIdx <= StatHp) return p.stats[statIdx];
+    int v = StagedStat(p, statIdx);
     // Como Showdown: primero las etapas y despues la paralisis (x0.5 truncado)
     if (statIdx == StatSpe && p.status == Status::Paralysis) v = (v * 50) / 100;
     return v;
@@ -162,6 +171,16 @@ int ChainMod(int prev4096, int next4096) {
     return static_cast<int>((static_cast<long long>(prev4096) * next4096 + 2048) >> 12);
 }
 
+// Velocidad efectiva: etapas + paralisis (x0.5) + Choice Scarf (x1.5), encadenados como chainModify.
+int EffectiveSpeed(const CcData&, const BattlePokemon& p) {
+    int v = StagedStat(p, StatSpe);
+    int mod = 4096;
+    if (p.itemId == "choicescarf") mod = ChainMod(mod, 6144);
+    if (p.status == Status::Paralysis) mod = ChainMod(mod, 2048);
+    if (mod != 4096) v = ModifyDamage(v, mod);
+    return v;
+}
+
 int CalcDamage(const CcData& data, const BattlePokemon& attacker, const BattlePokemon& defender,
                const MoveData& move, bool crit, int roll, int basePower) {
     if (!move.IsDamaging()) return 0;
@@ -172,10 +191,17 @@ int CalcDamage(const CcData& data, const BattlePokemon& attacker, const BattlePo
     int D = move.ignoreDefensive ? defender.stats[defStatIdx] : BoostedStat(data, defender, defStatIdx);
     // Habilidades que modifican las stats ofensivas, encadenadas como chainModify de Showdown.
     int atkMod = 4096;
+    if (physical && attacker.itemId == "choiceband") atkMod = ChainMod(atkMod, 6144);
+    if (!physical && attacker.itemId == "choicespecs") atkMod = ChainMod(atkMod, 6144);
     if (physical && (attacker.abilityId == "hugepower" || attacker.abilityId == "purepower")) atkMod = ChainMod(atkMod, 8192);
     if (physical && attacker.abilityId == "guts" && attacker.status != Status::None) atkMod = ChainMod(atkMod, 6144);
     if (defender.abilityId == "thickfat" && (move.type == "fire" || move.type == "ice")) atkMod = ChainMod(atkMod, 2048);
     if (atkMod != 4096) A = ModifyDamage(A, atkMod);
+    // Objetos que modifican Def/SpD del defensor: Mineral Evolucion (NFE) y Chaleco Asalto (solo SpD).
+    int defMod = 4096;
+    if (defender.itemId == "eviolite" && data.Species(defender.speciesId).nfe) defMod = ChainMod(defMod, 6144);
+    if (!physical && defender.itemId == "assaultvest") defMod = ChainMod(defMod, 6144);
+    if (defMod != 4096) D = ModifyDamage(D, defMod);
     if (A < 1) A = 1;
     if (D < 1) D = 1;
 
@@ -221,18 +247,22 @@ int CalcDamage(const CcData& data, const BattlePokemon& attacker, const BattlePo
         dmg = ModifyDamage(dmg, 2048);
     }
 
-    // Habilidades defensivas que modifican el dano final (Showdown ModifyDamage event).
+    // Modificadores del dano final (Showdown ModifyDamage event): habilidades defensivas + objeto del atacante.
+    int finalMod = 4096;
     if (defender.abilityId == "multiscale" || defender.abilityId == "shadowshield") {
-        if (defender.hp >= defender.stats[StatHp]) dmg = ModifyDamage(dmg, 2048);
+        if (defender.hp >= defender.stats[StatHp]) finalMod = ChainMod(finalMod, 2048);
     } else if (defender.abilityId == "filter" || defender.abilityId == "solidrock") {
-        if (typeEff > 1.0) dmg = ModifyDamage(dmg, 3072);
+        if (typeEff > 1.0) finalMod = ChainMod(finalMod, 3072);
     } else if (defender.abilityId == "fluffy") {
         const bool fire = (move.type == "fire");
         const bool contact = move.contact;
         if (fire && contact) { /* x2 por Fuego y x0.5 por contacto se anulan */ }
-        else if (fire) dmg = ModifyDamage(dmg, 8192);
-        else if (contact) dmg = ModifyDamage(dmg, 2048);
+        else if (fire) finalMod = ChainMod(finalMod, 8192);
+        else if (contact) finalMod = ChainMod(finalMod, 2048);
     }
+    if (attacker.itemId == "lifeorb") finalMod = ChainMod(finalMod, 5324);
+    else if (attacker.itemId == "expertbelt" && typeEff > 1.0) finalMod = ChainMod(finalMod, 4915);
+    if (finalMod != 4096) dmg = ModifyDamage(dmg, finalMod);
     return dmg < 1 ? 1 : dmg;
 }
 
@@ -397,8 +427,8 @@ int EffectiveBasePower(const CcData& data, const BattlePokemon& att, const Battl
     }
     if (mv.id == "crushgrip" || mv.id == "wringout") return HpRatioBP(def.hp, def.stats[StatHp], 120);
     if (mv.id == "gyroball") {
-        const int us = BoostedStat(data, att, StatSpe);
-        const int ts = BoostedStat(data, def, StatSpe);
+        const int us = EffectiveSpeed(data, att);
+        const int ts = EffectiveSpeed(data, def);
         if (us <= 0) return 1;
         int power = static_cast<int>((25LL * ts) / us) + 1;
         if (power > 150) power = 150;
@@ -407,8 +437,8 @@ int EffectiveBasePower(const CcData& data, const BattlePokemon& att, const Battl
     }
     if (mv.id == "electroball") {
         static const int table[5] = {40, 60, 80, 120, 150};
-        const int us = BoostedStat(data, att, StatSpe);
-        const int ts = BoostedStat(data, def, StatSpe);
+        const int us = EffectiveSpeed(data, att);
+        const int ts = EffectiveSpeed(data, def);
         int ratio = ts > 0 ? us / ts : 0; // velocidad objetivo 0 => Showdown trata Infinity como 0
         if (ratio < 0) ratio = 0;
         if (ratio > 4) ratio = 4;
@@ -522,7 +552,14 @@ bool Battle::IsValidMoveChoice(int side, int moveIndex) const {
     if (side < 0 || side > 1 || team[side].empty()) return false;
     const BattlePokemon& p = team[side][active[side]];
     if (p.fainted) return false;
-    return moveIndex >= 0 && moveIndex < 4 && !p.moveIds[moveIndex].empty();
+    if (moveIndex < 0 || moveIndex >= 4 || p.moveIds[moveIndex].empty()) return false;
+    const MoveData& mv = data.Move(p.moveIds[moveIndex]);
+    // Chaleco Asalto: prohibido elegir movimientos de estado.
+    if (p.itemId == "assaultvest" && mv.category == "Status" && mv.id != "mefirst") return false;
+    // Objetos Choice: solo el movimiento con el que se uso por primera vez.
+    const bool choice = (p.itemId == "choiceband" || p.itemId == "choicespecs" || p.itemId == "choicescarf");
+    if (choice && p.choiceLockSlot >= 0 && moveIndex != p.choiceLockSlot) return false;
+    return true;
 }
 
 bool Battle::IsValidSwitchChoice(int side, int teamIndex) const {
@@ -610,12 +647,14 @@ void Battle::SwitchIn(int side, int teamIndex, bool runEntryAbility) {
     out.hurtThisTurn = false;
     out.hitByFoeThisTurn = false;
     out.lastTurnMoveFailed = false;
+    out.choiceLockSlot = -1;
     active[side] = teamIndex;
     BattlePokemon& in = team[side][active[side]];
     for (int i = 0; i < BoostCount; ++i) in.boosts[i] = 0;
     in.confused = false;
     in.confusionTime = 0;
     in.flinch = false;
+    in.choiceLockSlot = -1; // el bloqueo de Choice es volatil y se pierde al cambiar
     // clearVolatile de Showdown: el que entra cuenta como recien cambiado y limpia el estado de turno.
     // timesAttacked NO se reinicia al cambiar (Showdown 0.11.11 no lo hace).
     in.newlySwitched = true;
@@ -696,6 +735,18 @@ bool Battle::ApplyStatus(int targetSide, Status st) {
     e.side = targetSide;
     e.status = st;
     Emit(e);
+    // Baya Ziuela: cura el estado al instante y se consume.
+    if (p.itemId == "lumberry") {
+        Event sc;
+        sc.type = EventType::StatusCured;
+        sc.side = targetSide;
+        sc.status = p.status;
+        sc.text = "lumberry";
+        Emit(sc);
+        p.itemId.clear();
+        p.status = Status::None;
+        p.statusCounter = 0;
+    }
     return true;
 }
 
@@ -745,7 +796,37 @@ bool Battle::ApplyVolatileConfusion(int targetSide) {
     e.side = targetSide;
     e.text = "confusion";
     Emit(e);
+    // Baya Ziuela: quita tambien la confusion al instante y se consume.
+    if (p.itemId == "lumberry") {
+        Event sc;
+        sc.type = EventType::StatusCured;
+        sc.side = targetSide;
+        sc.status = Status::None;
+        sc.text = "lumberry";
+        Emit(sc);
+        p.itemId.clear();
+        p.confused = false;
+        p.confusionTime = 0;
+    }
     return true;
+}
+
+void Battle::TrySitrus(int side) {
+    BattlePokemon& p = team[side][active[side]];
+    if (p.fainted || p.itemId != "sitrusberry") return;
+    if (p.hp <= 0 || p.hp > p.stats[StatHp] / 2) return; // Showdown: hp <= maxhp / 2
+    p.itemId.clear();
+    int amount = p.stats[StatHp] / 4;
+    if (amount < 1) amount = 1;
+    const int before = p.hp;
+    p.hp += amount;
+    if (p.hp > p.stats[StatHp]) p.hp = p.stats[StatHp];
+    Event e;
+    e.type = EventType::Heal;
+    e.side = side;
+    e.value = p.hp - before;
+    e.text = "sitrusberry";
+    Emit(e);
 }
 
 void Battle::ResolveAction(int side, int idx) {
@@ -858,6 +939,10 @@ void Battle::ResolveAction(int side, int idx) {
         return;
     }
     att.pp[idx]--;
+    // Objetos Choice: se bloquea la ranura usada (volatile choicelock de Showdown; se limpia al cambiar).
+    if (att.itemId == "choiceband" || att.itemId == "choicespecs" || att.itemId == "choicescarf") {
+        att.choiceLockSlot = idx;
+    }
 
     Event used;
     used.type = EventType::MoveUsed;
@@ -966,7 +1051,12 @@ void Battle::ResolveAction(int side, int idx) {
         if (def.fainted) return;
         // Dano fijo (Seismic Toss = nivel, Dragon Rage = 40): sin critico, randomizer, STAB, tipos ni quemadura.
         if (mv.fixedDamage != -1) {
-            const int dmg = (mv.fixedDamage == -2) ? att.level : mv.fixedDamage;
+            int dmg = (mv.fixedDamage == -2) ? att.level : mv.fixedDamage;
+            // Banda Focus: a PS lleno sobrevive con 1 PS y se consume.
+            if (def.itemId == "focussash" && def.hp >= def.stats[StatHp] && dmg >= def.hp) {
+                dmg = def.hp - 1;
+                def.itemId.clear();
+            }
             def.hp -= dmg;
             if (def.hp < 0) def.hp = 0;
             Event fd;
@@ -981,13 +1071,60 @@ void Battle::ResolveAction(int side, int idx) {
             // El dano fijo tambien cuenta como golpe recibido para Rage Fist (Showdown hitStepMoveHitLoop).
             def.timesAttacked++;
             turnMoveResult[side] = 1;
+            // Casco Dentado (contacto) y bayas Zidra, como en el bucle normal.
+            if (def.itemId == "rockyhelmet" && mv.contact && !att.fainted && att.abilityId != "magicguard") {
+                int rh = att.stats[StatHp] / 6;
+                if (rh < 1) rh = 1;
+                att.hp -= rh;
+                if (att.hp < 0) att.hp = 0;
+                Event hd;
+                hd.type = EventType::Damage;
+                hd.side = side;
+                hd.value = rh;
+                hd.text = "rockyhelmet";
+                Emit(hd);
+                att.hurtThisTurn = true;
+                if (att.hp == 0) {
+                    att.fainted = true;
+                    Event f;
+                    f.type = EventType::Faint;
+                    f.side = side;
+                    Emit(f);
+                }
+            }
+            TrySitrus(foe);
+            TrySitrus(side);
             if (def.hp == 0) {
                 def.fainted = true;
                 Event f;
                 f.type = EventType::Faint;
                 f.side = foe;
                 Emit(f);
-                CheckWinner();
+            }
+            if (att.fainted || def.fainted) CheckWinner();
+            // Vidasfera (AfterMoveSecondarySelf): tambien con dano fijo y aunque el golpe decida el combate.
+            if (!att.fainted && att.itemId == "lifeorb" && att.abilityId != "magicguard") {
+                int lo = att.stats[StatHp] / 10;
+                if (lo < 1) lo = 1;
+                att.hp -= lo;
+                if (att.hp < 0) att.hp = 0;
+                Event d;
+                d.type = EventType::Damage;
+                d.side = side;
+                d.value = lo;
+                d.text = "lifeorb";
+                Emit(d);
+                att.hurtThisTurn = true;
+                if (att.hp == 0) {
+                    att.fainted = true;
+                    Event f;
+                    f.type = EventType::Faint;
+                    f.side = side;
+                    Emit(f);
+                    CheckWinner();
+                } else {
+                    TrySitrus(side);
+                }
             }
             return;
         }
@@ -1086,7 +1223,7 @@ void Battle::ResolveAction(int side, int idx) {
                 crit = (rng.Random(critMult[r]) < 1);
             }
             const int roll = rng.Random(16);
-            const int dmg = CalcDamage(data, att, def, mv, crit, roll, bp);
+            int dmg = CalcDamage(data, att, def, mv, crit, roll, bp);
 
             if (crit) {
                 Event e;
@@ -1104,6 +1241,11 @@ void Battle::ResolveAction(int side, int idx) {
                 e.moveId = mv.id;
                 e.mult = eff;
                 Emit(e);
+            }
+            // Banda Focus: a PS lleno sobrevive con 1 PS y se consume (solo en el golpe).
+            if (def.itemId == "focussash" && def.hp >= def.stats[StatHp] && dmg >= def.hp) {
+                dmg = def.hp - 1;
+                def.itemId.clear();
             }
             const int hpBefore = def.hp;
             def.hp -= dmg;
@@ -1139,7 +1281,32 @@ void Battle::ResolveAction(int side, int idx) {
                 if (mv.selfChance < 0 || selfRoll < mv.selfChance) ApplyBoosts(side, mv.selfBoosts, mv.id, side);
             }
             runSecondaries();
-            if (def.hp == 0) break; // el multi-golpe se corta al debilitar al objetivo
+            // Casco Dentado: si el objetivo lo lleva y el golpe hace contacto, el atacante pierde maxHP/6
+            // (bloqueado por Magic Guard). Se dispara por golpe, incluso si el objetivo cae.
+            if (def.itemId == "rockyhelmet" && mv.contact && !att.fainted && att.abilityId != "magicguard") {
+                int rh = att.stats[StatHp] / 6;
+                if (rh < 1) rh = 1;
+                att.hp -= rh;
+                if (att.hp < 0) att.hp = 0;
+                Event hd;
+                hd.type = EventType::Damage;
+                hd.side = side;
+                hd.value = rh;
+                hd.text = "rockyhelmet";
+                Emit(hd);
+                att.hurtThisTurn = true;
+                if (att.hp == 0) {
+                    att.fainted = true;
+                    Event f;
+                    f.type = EventType::Faint;
+                    f.side = side;
+                    Emit(f);
+                }
+            }
+            // Bayas Zidra (Update de Showdown tras el golpe).
+            TrySitrus(foe);
+            TrySitrus(side);
+            if (def.hp == 0 || att.fainted) break; // el multi-golpe se corta si cae el objetivo o el atacante
         }
         // Descongelar al objetivo DESPUES del secundario (Showdown onDamagingHit): tipo Fuego o thawsTarget (Scald...).
         if (def.hp > 0 && (mv.type == "fire" || mv.thawsTarget) && def.status == Status::Freeze) {
@@ -1152,14 +1319,15 @@ void Battle::ResolveAction(int side, int idx) {
             f.type = EventType::Faint;
             f.side = foe;
             Emit(f);
-            CheckWinner();
         }
+        if (att.fainted || def.fainted) CheckWinner();
         // selfBoost (Scale Shot, Clanging Scales...): tras acertar el movimiento, una sola vez y sin tirada.
-        if (hitsDone > 0 && !mv.selfBoostBoosts.empty() && !att.fainted) {
+        if (hitsDone > 0 && !att.fainted && !mv.selfBoostBoosts.empty()) {
             ApplyBoosts(side, mv.selfBoostBoosts, mv.id, side);
         }
-        if (winner >= 0) return;
         // Drenaje (Gen 5+: round(dano real * num / den)) y retroceso (clamp(round(...), 1)); dano real total.
+        // Se omiten si el combate ya se decidio (regla M1c) o si el atacante cayo (p. ej. Casco Dentado).
+        if (winner < 0 && !att.fainted) {
         if (mv.drainNum > 0) {
             const int heal = RoundRatio(static_cast<long long>(totalActual) * mv.drainNum, mv.drainDen);
             if (heal > 0) {
@@ -1197,6 +1365,32 @@ void Battle::ResolveAction(int side, int idx) {
                 f.side = side;
                 Emit(f);
                 CheckWinner();
+            }
+        }
+        }
+        // Vidasfera (AfterMoveSecondarySelf): retroceso 1/10 tras el movimiento aunque el golpe decida el combate
+        // (sonda life_orb_ko); Magic Guard lo bloquea.
+        if (hitsDone > 0 && !att.fainted && att.itemId == "lifeorb" && att.abilityId != "magicguard") {
+            int lo = att.stats[StatHp] / 10;
+            if (lo < 1) lo = 1;
+            att.hp -= lo;
+            if (att.hp < 0) att.hp = 0;
+            Event d;
+            d.type = EventType::Damage;
+            d.side = side;
+            d.value = lo;
+            d.text = "lifeorb";
+            Emit(d);
+            att.hurtThisTurn = true;
+            if (att.hp == 0) {
+                att.fainted = true;
+                Event f;
+                f.type = EventType::Faint;
+                f.side = side;
+                Emit(f);
+                CheckWinner();
+            } else {
+                TrySitrus(side);
             }
         }
         return;
@@ -1292,8 +1486,8 @@ void Battle::ApplyEndOfTurn() {
             if (!p.fainted && p.status != Status::None && p.abilityId == "shedskin") shed.push_back(s);
         }
         if (shed.size() == 2) {
-            const int sp0 = BoostedStat(data, team[shed[0]][active[shed[0]]], StatSpe);
-            const int sp1 = BoostedStat(data, team[shed[1]][active[shed[1]]], StatSpe);
+            const int sp0 = EffectiveSpeed(data, team[shed[0]][active[shed[0]]]);
+            const int sp1 = EffectiveSpeed(data, team[shed[1]][active[shed[1]]]);
             if (sp1 > sp0) std::swap(shed[0], shed[1]);
         }
         for (int s : shed) {
@@ -1310,6 +1504,30 @@ void Battle::ApplyEndOfTurn() {
             }
         }
     }
+    // Restos (residual order 5, suborder 4): justo despues de Shed Skin (5,3) y antes de veneno/quemadura (9/10).
+    {
+        int orderL[2] = {0, 1};
+        const int sp0 = team[0][active[0]].fainted ? -1 : EffectiveSpeed(data, team[0][active[0]]);
+        const int sp1 = team[1][active[1]].fainted ? -1 : EffectiveSpeed(data, team[1][active[1]]);
+        if (sp1 > sp0) std::swap(orderL[0], orderL[1]);
+        for (int k = 0; k < 2; ++k) {
+            const int s = orderL[k];
+            BattlePokemon& p = team[s][active[s]];
+            if (p.fainted || p.itemId != "leftovers") continue;
+            if (p.hp >= p.stats[StatHp]) continue;
+            int amount = p.stats[StatHp] / 16;
+            if (amount < 1) amount = 1;
+            const int before = p.hp;
+            p.hp += amount;
+            if (p.hp > p.stats[StatHp]) p.hp = p.stats[StatHp];
+            Event e;
+            e.type = EventType::Heal;
+            e.side = s;
+            e.value = p.hp - before;
+            e.text = "leftovers";
+            Emit(e);
+        }
+    }
     // Residuos como Showdown: por onResidualOrder (psn/tox 9 antes que brn 10) y, a igualdad, el mas rapido primero.
     struct Tick {
         int side;
@@ -1324,7 +1542,7 @@ void Battle::ApplyEndOfTurn() {
         if (p.status == Status::Poison || p.status == Status::BadlyPoisoned) order = 9;
         else if (p.status == Status::Burn) order = 10;
         if (order == 0) continue;
-        ticks.push_back({s, order, BoostedStat(data, p, StatSpe)});
+        ticks.push_back({s, order, EffectiveSpeed(data, p)});
     }
     std::stable_sort(ticks.begin(), ticks.end(), [](const Tick& a, const Tick& b) {
         if (a.order != b.order) return a.order < b.order;
@@ -1402,8 +1620,8 @@ void Battle::Step() {
             }
         }
         if (entered.size() == 2) {
-            const int sp0 = BoostedStat(data, team[entered[0]][active[entered[0]]], StatSpe);
-            const int sp1 = BoostedStat(data, team[entered[1]][active[entered[1]]], StatSpe);
+            const int sp0 = EffectiveSpeed(data, team[entered[0]][active[entered[0]]]);
+            const int sp1 = EffectiveSpeed(data, team[entered[1]][active[entered[1]]]);
             if (sp1 > sp0) std::swap(entered[0], entered[1]);
         }
         for (int s : entered) ApplyIntimidate(s);
@@ -1425,7 +1643,7 @@ void Battle::Step() {
     std::vector<Swap> swaps;
     for (int s = 0; s < 2; ++s) {
         if (c[s].kind == ChoiceKind::Switch && IsValidSwitchChoice(s, c[s].index)) {
-            swaps.push_back({s, c[s].index, BoostedStat(data, Get(s), StatSpe)});
+            swaps.push_back({s, c[s].index, EffectiveSpeed(data, Get(s))});
         }
     }
     if (swaps.size() == 2) {
@@ -1446,7 +1664,7 @@ void Battle::Step() {
         pendingMove[s] = true; // aun tiene su movimiento por resolver (queue.willMove)
         const BattlePokemon& p = team[s][active[s]];
         prio[s] = data.Move(p.moveIds[c[s].index]).priority;
-        speed[s] = BoostedStat(data, p, StatSpe);
+        speed[s] = EffectiveSpeed(data, p);
     }
     int order[2] = {0, 1};
     int n = 0;

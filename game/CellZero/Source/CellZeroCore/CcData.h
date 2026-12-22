@@ -21,6 +21,7 @@ struct SpeciesData {
     double weightkg = 0.0;
     int weighthg = 0; // peso en hectogramos (Showdown getWeight sin habilidades/objetos)
     int gen = 0;
+    bool nfe = false; // puede evolucionar (Eviolite)
     std::string forme, baseSpecies, isNonstandard;
 };
 

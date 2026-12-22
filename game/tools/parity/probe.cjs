@@ -1051,6 +1051,74 @@ const SCENARIOS = {
     { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0] },
     { choices: [["p1", "move 1"], ["p2", "move 2"]], queue: [0, 23, 0, 99] },
   ]],
+  // M1h: objetos
+  leftovers: [{
+    p1: [{ species: "Mew", level: 50, ability: "Run Away", moves: ["tackle"] }],
+    p2: [{ species: "Snorlax", level: 50, ability: "Run Away", item: "Leftovers", moves: ["splash"] }],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] }]],
+  life_orb: [{
+    p1: [{ species: "Mew", level: 50, ability: "Run Away", item: "Life Orb", moves: ["tackle"] }],
+    p2: [{ species: "Snorlax", level: 50, ability: "Run Away", moves: ["splash"] }],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] }]],
+  life_orb_miss: [{
+    p1: [{ species: "Mew", level: 50, ability: "Run Away", item: "Life Orb", moves: ["stoneedge"] }],
+    p2: [{ species: "Snorlax", level: 50, ability: "Run Away", moves: ["splash"] }],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [99] }]],
+  life_orb_ko: [{
+    p1: [{ species: "Mew", level: 50, ability: "Run Away", item: "Life Orb", moves: ["tackle"] }],
+    p2: [{ species: "Snorlax", level: 5, ability: "Run Away", moves: ["splash"] }],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] }]],
+  life_orb_magic_guard: [{
+    p1: [{ species: "Mew", level: 50, ability: "Magic Guard", item: "Life Orb", moves: ["tackle"] }],
+    p2: [{ species: "Snorlax", level: 50, ability: "Run Away", moves: ["splash"] }],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] }]],
+  choice_band: [{
+    p1: [{ species: "Snorlax", level: 50, ability: "Run Away", item: "Choice Band", moves: ["tackle"] }],
+    p2: [{ species: "Mew", level: 50, ability: "Run Away", moves: ["splash"] }],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] }]],
+  choice_specs: [{
+    p1: [{ species: "Mew", level: 50, ability: "Run Away", item: "Choice Specs", moves: ["flamethrower"] }],
+    p2: [{ species: "Snorlax", level: 50, ability: "Run Away", moves: ["splash"] }],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15, 99] }]],
+  choice_scarf_order: [{
+    p1: [{ species: "Snorlax", level: 50, ability: "Run Away", item: "Choice Scarf", moves: ["tackle"] }],
+    p2: [{ species: "Rhydon", level: 50, ability: "Run Away", moves: ["doubleteam", "splash"] }],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [75, 23, 15] }]],
+  assault_vest: [{
+    p1: [{ species: "Mew", level: 50, ability: "Run Away", moves: ["flamethrower"] }],
+    p2: [{ species: "Snorlax", level: 50, ability: "Run Away", item: "Assault Vest", moves: ["tackle"] }],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15, 99, 0, 23, 15] }]],
+  eviolite_pikachu: [{
+    p1: [{ species: "Mew", level: 50, ability: "Run Away", moves: ["tackle"] }],
+    p2: [{ species: "Pikachu", level: 50, ability: "Run Away", item: "Eviolite", moves: ["splash"] }],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] }]],
+  focus_sash: [{
+    p1: [{ species: "Snorlax", level: 50, ability: "Run Away", moves: ["tackle"] }],
+    p2: [{ species: "Mew", level: 5, ability: "Run Away", item: "Focus Sash", moves: ["splash"] }],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] },
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  expert_belt: [{
+    p1: [{ species: "Mew", level: 50, ability: "Run Away", item: "Expert Belt", moves: ["thunderbolt"] }],
+    p2: [{ species: "Blastoise", level: 50, ability: "Run Away", moves: ["splash"] }],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15, 99] }]],
+  rocky_helmet: [{
+    p1: [{ species: "Mew", level: 50, ability: "Run Away", moves: ["tackle"] }],
+    p2: [{ species: "Snorlax", level: 50, ability: "Run Away", item: "Rocky Helmet", moves: ["splash"] }],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] }]],
+  sitrus_berry: [{
+    p1: [{ species: "Mew", level: 50, ability: "Run Away", moves: ["highjumpkick"] }],
+    p2: [{ species: "Snorlax", level: 50, ability: "Run Away", item: "Sitrus Berry", moves: ["splash"] }],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] }]],
+  lum_berry_toxic: [{
+    p1: [{ species: "Mew", level: 50, ability: "Run Away", moves: ["toxic"] }],
+    p2: [{ species: "Snorlax", level: 50, ability: "Run Away", item: "Lum Berry", moves: ["splash"] }],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0] }]],
+  lum_berry_confusion: [{
+    p1: [{ species: "Mew", level: 50, ability: "Run Away", moves: ["confuseray"] }],
+    p2: [{ species: "Snorlax", level: 50, ability: "Run Away", item: "Lum Berry", moves: ["splash"] }],
+  }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 0] }]],
 };
 
 if (require.main === module) {
