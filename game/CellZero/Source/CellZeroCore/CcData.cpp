@@ -228,12 +228,22 @@ CcData LoadCcData(const std::string& dataDir) {
             }
         }
         if (const Json* fl = o.Find("flags"); fl && fl->IsObject()) {
+            auto flag = [&fl](const char* key) {
+                const Json* f = fl->Find(key);
+                return f && (f->AsBool() || f->AsInt() != 0);
+            };
             if (const Json* df = fl->Find("defrost")) m.defrost = df->AsBool() || df->AsInt() != 0;
             if (const Json* ct = fl->Find("contact")) m.contact = ct->AsBool() || ct->AsInt() != 0;
-            if (const Json* pr = fl->Find("protect")) m.protectFlag = pr->AsBool() || pr->AsInt() != 0;
-            if (const Json* so = fl->Find("sound")) m.soundFlag = so->AsBool() || so->AsInt() != 0;
-            if (const Json* bs = fl->Find("bypasssub")) m.bypassSubFlag = bs->AsBool() || bs->AsInt() != 0;
-            if (const Json* pw = fl->Find("powder")) m.powderFlag = pw->AsBool() || pw->AsInt() != 0;
+            m.bullet = flag("bullet");
+            m.sound = flag("sound");
+            m.punch = flag("punch");
+            m.bite = flag("bite");
+            m.pulse = flag("pulse");
+            m.slicing = flag("slicing");
+            m.powder = flag("powder");
+            // M1k
+            m.protectFlag = flag("protect");
+            m.bypassSubFlag = flag("bypasssub");
         }
         auto parseSecondary = [](const Json& sec, SecondaryData& out) {
             out.chance = OptInt(sec, "chance", 100); // sin chance en los datos = siempre (Showdown)
@@ -243,6 +253,7 @@ CcData LoadCcData(const std::string& dataDir) {
                 for (const auto& kv : sb->obj) out.boosts[ToLower(kv.first)] = static_cast<int>(kv.second.AsNumber());
             }
             if (const Json* sself = sec.Find("self"); sself && sself->IsObject()) {
+                out.hasSelf = true;
                 if (const Json* sbo = sself->Find("boosts"); sbo && sbo->IsObject()) {
                     for (const auto& kv : sbo->obj) out.selfBoosts[ToLower(kv.first)] = static_cast<int>(kv.second.AsNumber());
                 }
@@ -319,9 +330,19 @@ CcData LoadCcData(const std::string& dataDir) {
             for (const auto& kv : ms->obj) it.megaStone[ToId(kv.first)] = ToId(kv.second.AsString());
         }
         if (const Json* iu = o.Find("itemUser"); iu && iu->IsArray()) {
-            for (const Json& u : iu->AsArray()) it.itemUser.push_back(ToId(u.AsString()));
+            for (const Json& x : iu->AsArray()) {
+                if (x.IsString()) {
+                    it.itemUser.push_back(x.str);       // nombre EN (Showdown / check_data de main)
+                    it.itemUserIds.push_back(ToId(x.str)); // id normalizado (M1k: GetZMove)
+                }
+            }
         }
         if (const Json* po = o.Find("isPrimalOrb")) it.isPrimalOrb = po->AsBool();
+        if (const Json* zb = o.Find("isBerry")) it.isBerry = zb->AsBool();
+        if (const Json* zg = o.Find("isGem")) it.isGem = zg->AsBool();
+        if (const Json* ib = o.Find("boosts"); ib && ib->IsObject()) {
+            for (const auto& kv : ib->obj) it.boosts[ToLower(kv.first)] = static_cast<int>(kv.second.AsNumber());
+        }
         if (const Json* z = o.Find("zMove")) {
             it.hasZMove = true;
             if (z->IsString()) {

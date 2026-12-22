@@ -1,15 +1,16 @@
 #pragma once
 
-// Motor de combate CellZeroCore (M1a-M1k): estadisticas Gen 9, tipos, dano, turnos
+// Motor de combate CellZeroCore (M1a-M1g2/M1k): estadisticas Gen 9, tipos, dano, turnos
 // individuales con equipos, cambios, reemplazos, empates de velocidad, criticos con ratio,
-// estados (brn/par/psn/tox/slp/frz), confusion/flinch, multi-golpe, secondaries[],
+// estados (brn/par/psn/slp/frz), confusion/flinch, multi-golpe, secondaries[],
 // potencia variable, etapas de precision/evasion, callbacks de estado de turno, efectos basicos,
-// primer lote de habilidades, primer lote de objetos, clima (sol/lluvia/arena/nieve/granizo),
-// habilidades y objetos de clima, trampas de entrada (Stealth Rock, Spikes, Toxic Spikes,
-// Sticky Web) con Defog y Rapid Spin, terreno (electrico, herboso, psiquico, niebla) con
-// movimientos, habilidades Surge y semillas, pantallas (Reflect, Light Screen, Aurora Veil)
-// y Chilly Reception con pivote a mitad de turno, Mega/Primal/Ultra Burst, Teracristalizacion
-// (incl. Stellar), Z-movimientos, Dynamax/Gigantamax, Protect/Max Guard basicos y Tailwind.
+// habilidades de M1g y lote L1 de 47 habilidades (M1g2), objetos de M1h y M1h2-M1h5,
+// clima (sol/lluvia/arena/nieve/granizo), habilidades y objetos de clima, trampas de entrada
+// (Stealth Rock, Spikes, Toxic Spikes, Sticky Web) con Defog y Rapid Spin, terreno (electrico,
+// herboso, psiquico, niebla) con movimientos, habilidades Surge y semillas, pantallas (Reflect,
+// Light Screen, Aurora Veil), Chilly Reception con pivote a mitad de turno, Mega/Primal/Ultra
+// Burst, Teracristalizacion (incl. Stellar), Z-movimientos, Dynamax/Gigantamax, Protect/Max Guard
+// basicos, Tailwind y climas extremos (Desolate Land/Primordial Sea/Delta Stream).
 // Sin dobles (M1m).
 
 #include "CcData.h"
@@ -83,6 +84,19 @@ struct BattlePokemon {
     bool hitByFoeThisTurn = false; // el rival le hizo dano este turno (Avalanche, Revenge)
     bool lastTurnMoveFailed = false; // su movimiento del turno anterior fallo (Stomping Tantrum, Temper Flare)
     int happiness = 255;           // 0..255 (Return, Frustration, PikaPapow, VeeveeVolley); no se toca al iniciar batalla
+    // Habilidades L1 (M1g2): flags de una vez por batalla por Pokemon; NO se limpian al cambiar.
+    bool swordBoostUsed = false;  // Intrepid Sword
+    bool shieldBoostUsed = false; // Dauntless Shield
+    bool syrupUsed = false;       // Supersweet Syrup
+    // Estado de objetos (M1h3/M1h4):
+    bool focusEnergy = false;      // volatil focusenergy (Focus Energy / Lansat Berry / Z crit2); +2 ratio critico; se pierde al cambiar
+    bool gemActive = false;        // volatil gem (gema consumida): potencia el movimiento actual; se limpia al final del turno
+    bool micleBerry = false;       // volatil micleberry (Micle Berry); se pierde al usarse o al cambiar
+    int micleBerryTurns = 0;       // duracion restante del volatil micleberry (duration 2 en Showdown)
+    int mirrorHerbBoosts[BoostCount] = {0, 0, 0, 0, 0, 0, 0, 0};
+    bool mirrorHerbReady = false;
+    std::string metronomeLastMove; // objeto Metronome: ultimo movimiento usado
+    int metronomeCount = 0;        // usos consecutivos con exito (tabla 4096..8192)
 
     // --- M1k: formas especiales (Mega/Ultra/Primal/Tera) y Dynamax ---
     std::string baseSpeciesId;     // especie del set al iniciar (InitBattlePokemon: si vacio = speciesId)
@@ -103,7 +117,6 @@ struct BattlePokemon {
     std::string protectKind;       // "" | "protect" | "maxguard" | "kingsshield" | "spikyshield" | "banefulbunker" | "obstruct" | "burningbulwark" | "silktrap"
     int stallCounter = 0;          // contador de Protect consecutivo (3, 9, 27... 729); 0 = sin stall
     int stallTurns = 0;            // turnos restantes del volatil stall (2 al usarlo; baja en el residual)
-    bool focusEnergy = false;      // volatil focusenergy (Z crit2); crit ratio +2; se limpia al cambiar
     bool followMe = false;         // volatil followme (Z redirect); dura el turno
     bool tailwind = false;         // espejo del SideConds.tailwind del lado para EffectiveSpeed
     // M1k: ultimo movimiento intentado (para G-Max Depletion; se limpia al cambiar)
@@ -200,7 +213,7 @@ struct DamageContext {
 std::vector<std::string> CurrentTypes(const CcData& data, const BattlePokemon& p);
 bool HasCurrentType(const CcData& data, const BattlePokemon& p, const std::string& type);
 
-int CalcDamageEx(const CcData& data, BattlePokemon& attacker, const BattlePokemon& defender,
+int CalcDamageEx(const CcData& data, BattlePokemon& attacker, BattlePokemon& defender,
                  const ActiveMove& move, bool crit, int roll, int basePower, Weather weather,
                  const FieldMods& field, DamageContext& ctx);
 
@@ -371,12 +384,12 @@ private:
         ActiveMove am;
     };
     void ResolveAction(int side, int moveIndex, const ActiveMove& am);
-    bool ApplyStatus(int targetSide, Status st, bool silent = false);
+    bool ApplyStatus(int targetSide, Status st, bool quiet = false);
     bool ApplyBoosts(int targetSide, const std::map<std::string, int>& boosts, const std::string& moveId, int sourceSide);
     bool ApplyVolatileConfusion(int targetSide);
     void ApplyEndOfTurn();
     void ApplyIntimidate(int side);
-    void ApplyEntryAbility(int side);  // clima de habilidad al entrar + Intimidate
+    void ApplyEntryAbility(int side);  // clima/terreno de habilidad al entrar + Intimidate + entrada L1
     void ApplyEntryHazards(int side);  // trampas del lado al entrar el activo
     bool SetWeather(Weather w, int duration, int sourceSide, const std::string& moveId = "");
     void WeatherAbilityTick(int side); // onWeather de habilidades (Dry Skin, Rain Dish, Ice Body, Solar Power)
@@ -393,7 +406,12 @@ private:
     void TryUseSeed(int side);     // consume la semilla del activo si el terreno coincide y sube Def/SpD +1
     bool AnyAliveBench(int side) const;
     void FinishTurn(); // residual + limpieza + TurnEnd (se reutiliza al reanudar un pivote)
-    void TrySitrus(int side);
+    void RunUpdate();  // eachEvent("Update") de Showdown: handlers de objeto de ambos activos en orden de velocidad
+    void ApplySwitchInItems(); // onAnySwitchIn: White Herb (prioridad -2) y Mirror Herb (-3)
+    void ApplyAfterMoveItems(); // onAnyAfterMove: White Herb y Mirror Herb
+    bool ApplyWhiteHerb(int side);
+    bool ApplyMirrorHerb(int side);
+    bool ConsumeUseItem(int side, const std::string& itemId, const std::map<std::string, int>& boosts);
     void CheckWinner();
     bool IsGrounded(const BattlePokemon& p) const; // usa tipos actuales (Tera) y Levitate
 

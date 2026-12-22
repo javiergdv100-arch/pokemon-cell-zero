@@ -39,6 +39,7 @@ struct SecondaryData {
     std::map<std::string, int> boosts;     // etapas al objetivo
     std::map<std::string, int> selfBoosts; // etapas al usuario (secondary.self.boosts)
     bool present = false; // existe el bloque secondary en los datos (aunque este vacio: se tira random(100) igual)
+    bool hasSelf = false; // el secundario tiene bloque self (Covert Cloak lo conserva)
 };
 
 struct MoveData {
@@ -74,13 +75,19 @@ struct MoveData {
     int recoilNum = 0, recoilDen = 1;  // recoil [num, den] (retroceso: dana al usuario)
     bool defrost = false;              // flags.defrost (Scald, Flame Wheel...): puede usarse congelado y lo cura
     bool contact = false;              // flags.contact (Tough Claws, Fluffy)
+    // M1g2/M1h3/M1h4: flags de movimiento
+    bool bullet = false;               // flags.bullet (Bulletproof)
+    bool sound = false;                // flags.sound (Soundproof)
+    bool punch = false;                // flags.punch (Iron Fist)
+    bool bite = false;                 // flags.bite (Strong Jaw)
+    bool pulse = false;                // flags.pulse (Mega Launcher)
+    bool slicing = false;              // flags.slicing (Sharpness)
+    bool powder = false;               // flags.powder (inmunidad natural de tipo Planta, Safety Goggles)
     // M1k: flags extra y campos de Z/Max/Tera
     bool protectFlag = false;          // flags.protect (bloqueable por Protect/Max Guard)
-    bool soundFlag = false;            // flags.sound
     bool bypassSubFlag = false;        // flags.bypasssub
-    bool powderFlag = false;           // flags.powder
     int maxMovePower = 0;              // maxMove.basePower (0 si no aplica: Z, Max, estado y Struggle)
-    int zMoveBasePower = 0;            // zMove.basePower (solo movimientos dañinos genericos Z)
+    int zMoveBasePower = 0;            // zMove.basePower (solo movimientos daninos genericos Z)
     bool hasZMove = false;             // existe el bloque zMove en los datos
     std::map<std::string, int> zMoveBoost; // zMove.boost (Z de estado)
     std::string zMoveEffect;           // zMove.effect (Z de estado)
@@ -115,8 +122,12 @@ struct AbilityData {
 struct ItemData {
     std::string id, nameEn, nameEs, shortDescEn, isNonstandard;
     int num = 0;
-    std::map<std::string, std::string> megaStone; // clave especie (id) -> forma Mega (id)
-    std::vector<std::string> itemUser; // especies (ids) que pueden usar el objeto (Z especifico / piedra / orbe)
+    std::map<std::string, std::string> megaStone; // clave especie (nombre EN normalizado al cargar) -> forma Mega (id)
+    std::vector<std::string> itemUser;    // especies (nombres EN, como en Showdown/items.json)
+    std::vector<std::string> itemUserIds; // especies (ids normalizados) para el motor (Z especifico / M1k)
+    bool isBerry = false;
+    bool isGem = false;
+    std::map<std::string, int> boosts; // boosts aplicados al consumirse (useItem)
     bool isPrimalOrb = false;
     bool hasZMove = false;
     bool zMoveGeneric = false;         // zMove === true (cristal generico por tipo)

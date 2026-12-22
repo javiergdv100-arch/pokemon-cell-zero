@@ -1,4 +1,4 @@
-// Tests de CellZeroCore v0 (M1a). Los numeros *parity* salen de Showdown real (game/tools/parity/probe.cjs).
+﻿// Tests de CellZeroCore v0 (M1a). Los numeros *parity* salen de Showdown real (game/tools/parity/probe.cjs).
 #include "CcBattle.h"
 #include "CcData.h"
 #include "CcJson.h"
@@ -6894,6 +6894,2817 @@ TEST(m1j_chilly_reception) {
     }
 }
 
+// Regresiones de la revisión fresca M1j
+TEST(m1j_review_regressions) {
+    CcData& d = D();
+    // 1) Con pivote pendiente SOLO vale ChooseSwitch valido: ChooseMove (activo, u otra ranura) no es indice de equipo.
+    {
+        ScriptedRng rng({});
+        Battle b(d, std::vector<BattlePokemon>{MonAb("blastoise", 50, "", {"chillyreception", "splash", "tackle", "skullbash"}), MonAb("pikachu", 50, "", {"splash"})},
+                 std::vector<BattlePokemon>{MonAb("snorlax", 50, "", {"splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.NeedsPivotSwitch(0));
+        b.ChooseMove(0, 0); // movimiento, no cambio
+        CHECK(!b.BothChosen());
+        b.ChooseMove(0, 3); // ranura valida como movimiento pero indice 3 fuera del equipo de 2
+        CHECK(!b.BothChosen());
+        b.Step(); // no debe hacer nada ni corromper el estado
+        CHECK(b.Get(0).speciesId == "blastoise" && b.Get(0).hp == 154 && b.NeedsPivotSwitch(0));
+        b.ChooseSwitch(0, 0); // mismo activo: invalido
+        CHECK(!b.BothChosen());
+        b.ChooseSwitch(0, 1);
+        CHECK(b.BothChosen());
+        b.Step();
+        CHECK(b.Get(0).speciesId == "pikachu" && b.TurnCount() == 1);
+        CHECK(rng.Empty());
+    }
+    // 2) Pivote cuyo entrante muere por trampas: el movimiento rival pendiente se resuelve sin objetivo
+    // (MoveUsed + Failed "notarget", gasta PP y cuenta como fallido: Stomping Tantrum del turno siguiente dobla).
+    {
+        ScriptedRng rng({0, 23, 15});
+        Battle b(d, std::vector<BattlePokemon>{MonAb("blissey", 50, "", {"chillyreception", "splash"}), MonAb("pikachu", 50, "", {"splash"}),
+                                               MonAb("mew", 50, "", {"splash"})},
+                 std::vector<BattlePokemon>{MonAb("snorlax", 50, "", {"stealthrock", "spikes", "stompingtantrum", "splash"})}, rng);
+        b.Start();
+        // T1 SR; T2-T4 Spikes x3 (Blissey 55 > Snorlax 50: Blissey usa Splash y Snorlax pone trampas)
+        b.ChooseMove(0, 1);
+        b.ChooseMove(1, 0);
+        b.Step();
+        for (int t = 0; t < 3; ++t) {
+            b.ChooseMove(0, 1);
+            b.ChooseMove(1, 1);
+            b.Step();
+        }
+        CHECK(b.SideLayers(0, "stealthrock") == 1 && b.SideLayers(0, "spikes") == 3);
+        // T5/T7 entran Pikachu (110 - 13 - 27 = 70 -> 30); T6/T8 vuelve Blissey (330 - 41 - 82 = 207 -> 84)
+        for (int round = 0; round < 2; ++round) {
+            b.ChooseSwitch(0, 1);
+            b.ChooseMove(1, 3);
+            b.Step();
+            CHECK(b.Get(0).speciesId == "pikachu" && b.Get(0).hp == (round == 0 ? 70 : 30));
+            b.ChooseSwitch(0, 0);
+            b.ChooseMove(1, 3);
+            b.Step();
+            CHECK(b.Get(0).speciesId == "blissey" && b.Get(0).hp == (round == 0 ? 207 : 84));
+        }
+        // T9: Chilly Reception (pausa) y Snorlax elige Stomping Tantrum; al entrar Pikachu cae (30 - 40)
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 2);
+        b.Step();
+        CHECK(b.NeedsPivotSwitch(0) && b.Get(1).pp[2] == 10);
+        b.ChooseSwitch(0, 1);
+        b.Step();
+        CHECK(b.Get(0).speciesId == "pikachu" && b.Get(0).hp == 0 && b.Get(0).fainted);
+        CHECK(b.Get(1).pp[2] == 9); // el movimiento pendiente gasta PP
+        const Event* fail = b.FindEvent(EventType::Failed);
+        CHECK(fail != nullptr && fail->text == "notarget" && fail->side == 1);
+        CHECK(b.TurnCount() == 9 && b.NeedsReplacement(0));
+        // T10: entra Mew (175 - 21 - 43 = 111)
+        b.ChooseSwitch(0, 2);
+        b.Step();
+        CHECK(b.Get(0).speciesId == "mew" && b.Get(0).hp == 111);
+        // T11: Stomping Tantrum dobla (150 BP, Ground sin STAB -> 62) por el fallo del turno anterior: Mew 111 -> 49
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 2);
+        b.Step();
+        CHECK(b.Get(0).hp == 49 && b.Get(1).pp[2] == 8);
+        CHECK(rng.Empty());
+    }
+    // 3) selfSwitch con valores de cadena ("copyvolatile"/"shedtail") se carga como true
+    CHECK(d.Move("batonpass").selfSwitch == true && d.Move("shedtail").selfSwitch == true);
+    CHECK(d.Move("chillyreception").selfSwitch == true && d.Move("splash").selfSwitch == false);
+}
+
+// Regresiones del arnés de paridad aleatoria (M1n-c): bugs reales encontrados
+TEST(parity_random_regressions) {
+    CcData& d = D();
+    // 1) Eficacia de tipos por exponente sumado (sonda type_mod_iceshard_charizard): Hielo vs Fuego/Volador = neutro
+    // exacto sin /2 intermedio: Snorlax Ice Shard a Charizard 153 -> 130 (23 de dano)
+    {
+        ScriptedRng rng({0, 23, 6});
+        Battle b(d, std::vector<BattlePokemon>{MonAb("snorlax", 50, "", {"iceshard"})},
+                 std::vector<BattlePokemon>{MonAb("charizard", 50, "", {"splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).hp == 130);
+        CHECK(rng.Empty());
+    }
+    // 2) Crítico ignora la Def +2 del rival (sonda crit_ignores_def_boost): Mew Tackle crítico 235 -> 202 (33)
+    {
+        ScriptedRng rng({0, 0, 15});
+        Battle b(d, std::vector<BattlePokemon>{MonAb("mew", 50, "", {"splash", "tackle"})},
+                 std::vector<BattlePokemon>{MonAb("snorlax", 50, "", {"irondefense", "splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).boosts[StatDef] == 2);
+        b.ChooseMove(0, 1);
+        b.ChooseMove(1, 1);
+        b.Step();
+        CHECK(b.Get(1).hp == 202);
+        CHECK(b.FindEvent(EventType::Crit) != nullptr);
+        CHECK(rng.Empty());
+    }
+    // 3) Crítico ignora el Atk -1 del atacante (sonda crit_ignores_neg_atk): Mew Tackle crítico 235 -> 202 (33)
+    {
+        ScriptedRng rng({0, 0, 0, 15});
+        Battle b(d, std::vector<BattlePokemon>{MonAb("mew", 50, "", {"splash", "tackle"})},
+                 std::vector<BattlePokemon>{MonAb("snorlax", 50, "", {"growl", "splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(0).boosts[StatAtk] == -1);
+        b.ChooseMove(0, 1);
+        b.ChooseMove(1, 1);
+        b.Step();
+        CHECK(b.Get(1).hp == 202);
+        CHECK(rng.Empty());
+    }
+    // 4) El rival rápido cae a mitad de turno (Casco Dentado) y el movimiento de campo del lento (Sunny Day) se
+    // resuelve igual (sonda sunnyday_after_fast_recoil_ko)
+    {
+        ScriptedRng rng({0, 23, 15});
+        Battle b(d, std::vector<BattlePokemon>{MonIt("snorlax", 50, "", "rockyhelmet", {"sunnyday", "splash"})},
+                 std::vector<BattlePokemon>{MonAb("mew", 50, "", {"doubleedge", "splash"}), MonAb("snorlax", 50, "", {"splash"})}, rng);
+        b.Start();
+        b.Mutable(1).hp = 1;
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).speciesId == "mew" && b.Get(1).fainted);
+        CHECK(b.Get(0).hp == 171);
+        CHECK(b.CurrentWeather() == Weather::Sun && b.WeatherTurnsLeft() == 4);
+        CHECK(b.Winner() == -1 && b.NeedsReplacement(1));
+        CHECK(rng.Empty());
+    }
+    // 5) selfBoost no se aplica si el movimiento debilita (sonda scaleshot_ko_selfboost): Snorlax L5 cae y Mew sigue a 0
+    {
+        ScriptedRng rng({0, 23, 15, 0});
+        Battle b(d, std::vector<BattlePokemon>{MonAb("mew", 50, "", {"scaleshot"})},
+                 std::vector<BattlePokemon>{MonAb("snorlax", 5, "", {"splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).fainted && b.Winner() == 0);
+        CHECK(b.Get(0).boosts[StatDef] == 0 && b.Get(0).boosts[StatSpe] == 0);
+        CHECK(rng.Empty());
+    }
+    // 6) El último Pokémon de p1 cae por granizo (sonda hail_tick_after_last_mon_faints) y el rival recibe su tick
+    // igualmente antes de cerrar el combate: Snorlax 235 -> 221 y gana p2
+    {
+        ScriptedRng rng({});
+        Battle b(d, std::vector<BattlePokemon>{MonAb("shedinja", 50, "", {"hail"})},
+                 std::vector<BattlePokemon>{MonAb("snorlax", 50, "", {"splash"})}, rng);
+        b.Start();
+        b.Mutable(0).hp = 1; // Shedinja real tiene 1 PS (el motor aun no le aplica esa regla)
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(0).fainted && b.Winner() == 1);
+        CHECK(b.Get(1).hp == 221);
+        CHECK(rng.Empty());
+    }
+}
+
+// ---------------------------------------------------------------- M1g2: habilidades L1
+
+static bool M1g2Failed(const Battle& b, const char* text, int side = -1) {
+    for (const Event& e : b.Events()) {
+        if (e.type == EventType::Failed && e.text == text && (side < 0 || e.side == side)) return true;
+    }
+    return false;
+}
+
+TEST(m1g2_abilities_a_damage_mods) {
+    CcData& d = D();
+    // Sondas m1g2_hustle_tackle (37 de dano; p2 117/154) y m1g2_hustle_base (25; p2 129/154).
+    // Hustle hace modify directo de Atk x1.5 antes de la cadena de modificadores.
+    {
+        ScriptedRng rng({0, 23, 15});
+        Battle b(d, std::vector<BattlePokemon>{MonAb("snorlax", 50, "hustle", {"tackle"})},
+                 std::vector<BattlePokemon>{Mon("blastoise", 50, {"splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(0).hp == 235 && b.Get(1).hp == 117);
+        CHECK(rng.Empty());
+    }
+    {
+        ScriptedRng rng({0, 23, 15});
+        Battle b(d, std::vector<BattlePokemon>{Mon("snorlax", 50, {"tackle"})},
+                 std::vector<BattlePokemon>{Mon("blastoise", 50, {"splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(0).hp == 235 && b.Get(1).hp == 129);
+        CHECK(rng.Empty());
+    }
+    // Sonda m1g2_hustle_choiceband: Hustle directo + Cinta Elegida (p2 99/154).
+    {
+        ScriptedRng rng({0, 23, 15});
+        Battle b(d, std::vector<BattlePokemon>{MonIt("snorlax", 50, "hustle", "choiceband", {"tackle"})},
+                 std::vector<BattlePokemon>{Mon("blastoise", 50, {"splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).hp == 99);
+        CHECK(rng.Empty());
+    }
+    // Sondas m1g2_hustle_acc_hit (Body Slam 100 -> 80: raw 79 acierta, 78 de dano y sin paralisis) y _miss (80 falla).
+    {
+        ScriptedRng rng({79, 23, 15, 99});
+        Battle b(d, std::vector<BattlePokemon>{MonAb("snorlax", 50, "hustle", {"bodyslam"})},
+                 std::vector<BattlePokemon>{Mon("blastoise", 50, {"splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).hp == 76 && b.Get(1).status == Status::None);
+        CHECK(rng.Empty());
+    }
+    {
+        ScriptedRng rng({80});
+        Battle b(d, std::vector<BattlePokemon>{MonAb("snorlax", 50, "hustle", {"bodyslam"})},
+                 std::vector<BattlePokemon>{Mon("blastoise", 50, {"splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).hp == 154 && b.FindEvent(EventType::Miss) != nullptr);
+        CHECK(rng.Empty());
+    }
+    // Sondas fur_coat_tackle (11 de dano; p2 225/235) y _base (19; p2 216/235).
+    {
+        ScriptedRng rng({0, 23, 15});
+        Battle b(d, std::vector<BattlePokemon>{Mon("blastoise", 50, {"tackle"})},
+                 std::vector<BattlePokemon>{MonAb("snorlax", 50, "furcoat", {"splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).hp == 225);
+        CHECK(rng.Empty());
+    }
+    {
+        ScriptedRng rng({0, 23, 15});
+        Battle b(d, std::vector<BattlePokemon>{Mon("blastoise", 50, {"tackle"})},
+                 std::vector<BattlePokemon>{Mon("snorlax", 50, {"splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).hp == 216);
+        CHECK(rng.Empty());
+    }
+    // Sondas m1g2_marvelscale (paralizado: Def x1.5; Tackle de Mew 15 -> p2 220) y _base (22 -> p2 213).
+    for (bool marvel : {true, false}) {
+        ScriptedRng rng({0, 3, 0, 23, 15, 3});
+        Battle b(d, std::vector<BattlePokemon>{Mon("mew", 50, {"thunderwave", "tackle"})},
+                 std::vector<BattlePokemon>{MonAb("snorlax", 50, marvel ? "marvelscale" : "", {"splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).status == Status::Paralysis && b.Get(1).hp == 235);
+        b.ChooseMove(0, 1);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).status == Status::Paralysis);
+        CHECK(b.Get(1).hp == (marvel ? 220 : 213));
+        CHECK(rng.Empty());
+    }
+    // Sondas m1g2_icescales_psychic (24 de dano; p2 211/235) y _base (48; p2 187/235).
+    for (bool ab : {true, false}) {
+        ScriptedRng rng({0, 23, 15, 99});
+        Battle b(d, std::vector<BattlePokemon>{Mon("mew", 50, {"psychic"})},
+                 std::vector<BattlePokemon>{MonAb("snorlax", 50, ab ? "icescales" : "", {"splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).hp == (ab ? 211 : 187));
+        CHECK(rng.Empty());
+    }
+    // Sonda m1g2_transistor_thunderbolt: Transistor x5325/4096 (41 de dano; p2 194/235).
+    {
+        ScriptedRng rng({0, 23, 15, 99});
+        Battle b(d, std::vector<BattlePokemon>{MonAb("mew", 50, "transistor", {"thunderbolt"})},
+                 std::vector<BattlePokemon>{Mon("snorlax", 50, {"splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).hp == 194);
+        CHECK(rng.Empty());
+    }
+    // Sonda m1g2_dragonsmaw_dragonclaw: Dragon's Maw x1.5 (64; p2 171/235).
+    {
+        ScriptedRng rng({0, 23, 15});
+        Battle b(d, std::vector<BattlePokemon>{MonAb("mew", 50, "dragonsmaw", {"dragonclaw"})},
+                 std::vector<BattlePokemon>{Mon("snorlax", 50, {"splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).hp == 171);
+        CHECK(rng.Empty());
+    }
+    // Sonda m1g2_steelworker_ironhead: Steelworker x1.5 (64; p2 171/235).
+    {
+        ScriptedRng rng({0, 23, 15, 99});
+        Battle b(d, std::vector<BattlePokemon>{MonAb("mew", 50, "steelworker", {"ironhead"})},
+                 std::vector<BattlePokemon>{Mon("snorlax", 50, {"splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).hp == 171);
+        CHECK(rng.Empty());
+    }
+    // Sonda m1g2_rockypayload_rockslide: Rocky Payload x1.5 (60 de dano; p2 175/235).
+    {
+        ScriptedRng rng({0, 23, 15, 99});
+        Battle b(d, std::vector<BattlePokemon>{MonAb("mew", 50, "rockypayload", {"rockslide"})},
+                 std::vector<BattlePokemon>{Mon("snorlax", 50, {"splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).hp == 175);
+        CHECK(rng.Empty());
+    }
+    // Sondas m1g2_waterbubble_waterpulse (42; p2 193/235) y _base (22; p2 213/235).
+    for (bool ab : {true, false}) {
+        ScriptedRng rng({0, 23, 15, 99});
+        Battle b(d, std::vector<BattlePokemon>{MonAb("mew", 50, ab ? "waterbubble" : "", {"waterpulse"})},
+                 std::vector<BattlePokemon>{Mon("snorlax", 50, {"splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).hp == (ab ? 193 : 213));
+        CHECK(rng.Empty());
+    }
+    // Sonda m1g2_waterbubble_fire_in: Fuego recibido x0.5 (17; p2 218/235).
+    {
+        ScriptedRng rng({0, 23, 15, 99});
+        Battle b(d, std::vector<BattlePokemon>{Mon("mew", 50, {"flamethrower"})},
+                 std::vector<BattlePokemon>{MonAb("snorlax", 50, "waterbubble", {"splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).hp == 218);
+        CHECK(rng.Empty());
+    }
+    // Sonda m1g2_waterbubble_burn: inmune a quemadura (status "" y sin residual).
+    {
+        ScriptedRng rng({0});
+        Battle b(d, std::vector<BattlePokemon>{MonAb("snorlax", 50, "waterbubble", {"splash"})},
+                 std::vector<BattlePokemon>{Mon("mew", 50, {"willowisp"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(0).status == Status::None && b.Get(0).hp == 235);
+        CHECK(M1g2Failed(b, "statusimmune"));
+        CHECK(rng.Empty());
+    }
+    // Sonda m1g2_heatproof_flamethrower: Fuego recibido x0.5 (17; p2 218/235).
+    {
+        ScriptedRng rng({0, 23, 15, 99});
+        Battle b(d, std::vector<BattlePokemon>{Mon("mew", 50, {"flamethrower"})},
+                 std::vector<BattlePokemon>{MonAb("snorlax", 50, "heatproof", {"splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).hp == 218);
+        CHECK(rng.Empty());
+    }
+    // Sonda m1g2_heatproof_burn: quemadura 14/2 = 7 -> Snorlax 228/235.
+    {
+        ScriptedRng rng({0});
+        Battle b(d, std::vector<BattlePokemon>{MonAb("snorlax", 50, "heatproof", {"splash"})},
+                 std::vector<BattlePokemon>{Mon("mew", 50, {"willowisp"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(0).status == Status::Burn && b.Get(0).hp == 228);
+        CHECK(rng.Empty());
+    }
+    // Sonda m1g2_purifyingsalt_shadowball: Fantasma recibido x0.5 (15 de dano; Blastoise 139/154).
+    {
+        ScriptedRng rng({0, 23, 15, 99});
+        Battle b(d, std::vector<BattlePokemon>{Mon("mew", 50, {"shadowball"})},
+                 std::vector<BattlePokemon>{MonAb("blastoise", 50, "purifyingsalt", {"splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).hp == 139);
+        CHECK(rng.Empty());
+    }
+    // Sonda m1g2_purifyingsalt_toxic: inmune a todos los estados primarios.
+    {
+        ScriptedRng rng({0});
+        Battle b(d, std::vector<BattlePokemon>{MonAb("snorlax", 50, "purifyingsalt", {"splash"})},
+                 std::vector<BattlePokemon>{Mon("mew", 50, {"toxic"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(0).status == Status::None && b.Get(0).hp == 235);
+        CHECK(M1g2Failed(b, "statusimmune"));
+        CHECK(rng.Empty());
+    }
+    // Sondas m1g2_flareboost_ember (quemado especial x1.5 BP: 22 -> p2 213) y _base (15 -> p2 220).
+    for (bool ab : {true, false}) {
+        ScriptedRng rng({0, 0, 23, 15, 99});
+        Battle b(d, std::vector<BattlePokemon>{MonAb("mew", 50, ab ? "flareboost" : "", {"splash", "ember"})},
+                 std::vector<BattlePokemon>{Mon("snorlax", 50, {"willowisp", "splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(0).status == Status::Burn && b.Get(0).hp == 165);
+        b.ChooseMove(0, 1);
+        b.ChooseMove(1, 1);
+        b.Step();
+        CHECK(b.Get(1).hp == (ab ? 213 : 220) && b.Get(1).status == Status::None);
+        CHECK(b.Get(0).hp == 155);
+        CHECK(rng.Empty());
+    }
+    // Sondas m1g2_toxicboost_tackle (psn/tox fisico x1.5 BP: 37 -> p2 117) y _base (25 -> p2 129);
+    // residual toxico de Snorlax 221 -> 193 en T2.
+    for (bool ab : {true, false}) {
+        ScriptedRng rng({0, 0, 23, 15});
+        Battle b(d, std::vector<BattlePokemon>{MonAb("snorlax", 50, ab ? "toxicboost" : "", {"splash", "tackle"})},
+                 std::vector<BattlePokemon>{Mon("blastoise", 50, {"toxic", "splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(0).status == Status::BadlyPoisoned && b.Get(0).hp == 221 && b.Get(1).hp == 154);
+        b.ChooseMove(0, 1);
+        b.ChooseMove(1, 1);
+        b.Step();
+        CHECK(b.Get(1).hp == (ab ? 117 : 129) && b.Get(0).hp == 193);
+        CHECK(rng.Empty());
+    }
+    // Sondas m1g2_tintedlens_aron (poco eficaz x2: 8 -> Aron 117/125) y _base (4 -> 121/125).
+    for (bool ab : {true, false}) {
+        ScriptedRng rng({0, 23, 15});
+        Battle b(d, std::vector<BattlePokemon>{MonAb("mew", 50, ab ? "tintedlens" : "", {"tackle"})},
+                 std::vector<BattlePokemon>{Mon("aron", 50, {"splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).hp == (ab ? 117 : 121));
+        CHECK(rng.Empty());
+    }
+    // Sondas m1g2_neuroforce_brickbreak (supereficaz x1.25: 100 -> p2 135) y _base (80 -> p2 155).
+    for (bool ab : {true, false}) {
+        ScriptedRng rng({0, 23, 15});
+        Battle b(d, std::vector<BattlePokemon>{MonAb("mew", 50, ab ? "neuroforce" : "", {"brickbreak"})},
+                 std::vector<BattlePokemon>{Mon("snorlax", 50, {"splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).hp == (ab ? 135 : 155));
+        CHECK(rng.Empty());
+    }
+    // Sonda m1g2_prismarmor_brickbreak: supereficaz x0.75 (60 -> p2 175/235).
+    {
+        ScriptedRng rng({0, 23, 15});
+        Battle b(d, std::vector<BattlePokemon>{Mon("mew", 50, {"brickbreak"})},
+                 std::vector<BattlePokemon>{MonAb("snorlax", 50, "prismarmor", {"splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).hp == 175);
+        CHECK(rng.Empty());
+    }
+    // Sondas m1g2_sniper_crit (critico x1.5 extra: 58 -> Blastoise 96/154) y _base (39 -> 115/154).
+    for (bool ab : {true, false}) {
+        ScriptedRng rng({0, 0, 15});
+        Battle b(d, std::vector<BattlePokemon>{MonAb("snorlax", 50, ab ? "sniper" : "", {"tackle"})},
+                 std::vector<BattlePokemon>{Mon("blastoise", 50, {"splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).hp == (ab ? 96 : 115));
+        CHECK(CountEvents(b, EventType::Crit, 1) == 1);
+        CHECK(rng.Empty());
+    }
+    // Sondas m1g2_defeatist_tackle (Mew Close Combat deja a Snorlax a 107 <= 235/2: Tackle 19 -> Mew 156)
+    // y _base (Tackle 37 -> Mew 138). Mew queda Def/SpD -1 por Close Combat.
+    for (bool ab : {true, false}) {
+        ScriptedRng rng({0, 23, 15, 0, 0, 23, 15});
+        Battle b(d, std::vector<BattlePokemon>{MonAb("snorlax", 50, ab ? "defeatist" : "", {"tackle"})},
+                 std::vector<BattlePokemon>{Mon("mew", 50, {"closecombat"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(0).hp == 107 && b.Get(1).hp == (ab ? 156 : 138));
+        CHECK(b.Get(1).boosts[StatDef] == -1 && b.Get(1).boosts[StatSpd] == -1);
+        CHECK(rng.Empty());
+    }
+    // Sondas m1g2_blaze_flamethrower (Snorlax 35 <= 235/3: 36 de dano -> Mew 139) y _base (25 -> Mew 150).
+    // Cuatro Seismic Toss de Mew (50 cada uno) dejan a Snorlax en 35.
+    for (bool ab : {true, false}) {
+        ScriptedRng rng({0, 0, 0, 0, 0, 23, 15, 99});
+        Battle b(d, std::vector<BattlePokemon>{MonAb("snorlax", 50, ab ? "blaze" : "", {"splash", "splash", "splash", "flamethrower"})},
+                 std::vector<BattlePokemon>{Mon("mew", 50, {"seismictoss"})}, rng);
+        b.Start();
+        for (int t = 0; t < 3; ++t) {
+            b.ChooseMove(0, 0);
+            b.ChooseMove(1, 0);
+            b.Step();
+        }
+        CHECK(b.Get(0).hp == 85);
+        b.ChooseMove(0, 3);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(0).hp == 35 && b.Get(1).hp == (ab ? 139 : 150));
+        CHECK(rng.Empty());
+    }
+    // Sondas m1g2_torrent_surf (36 -> Mew 139), m1g2_overgrow_energyball (36 -> 139) y m1g2_swarm_xscissor (100 -> 75).
+    struct BoostCase { const char* ability; const char* move; int mewHp; bool secondary; };
+    for (const BoostCase& c : {BoostCase{"torrent", "surf", 139, false}, BoostCase{"overgrow", "energyball", 139, true},
+                               BoostCase{"swarm", "xscissor", 75, false}}) {
+        std::vector<int> q{0, 0, 0, 0, 0, 23, 15};
+        if (c.secondary) q.push_back(99); // Energy Ball: tirada del secundario 10% (no baja SpD)
+        ScriptedRng rng(q);
+        Battle b(d, std::vector<BattlePokemon>{MonAb("snorlax", 50, c.ability, {"splash", "splash", "splash", c.move})},
+                 std::vector<BattlePokemon>{Mon("mew", 50, {"seismictoss"})}, rng);
+        b.Start();
+        for (int t = 0; t < 3; ++t) {
+            b.ChooseMove(0, 0);
+            b.ChooseMove(1, 0);
+            b.Step();
+        }
+        b.ChooseMove(0, 3);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(0).hp == 35 && b.Get(1).hp == c.mewHp);
+        CHECK(rng.Empty());
+    }
+    // Sonda m1g2_ironfist_drainpunch: Iron Fist x4915/4096 a puñetazo (96 -> Snorlax 139/235).
+    {
+        ScriptedRng rng({0, 23, 15});
+        Battle b(d, std::vector<BattlePokemon>{MonAb("mew", 50, "ironfist", {"drainpunch"})},
+                 std::vector<BattlePokemon>{Mon("snorlax", 50, {"splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).hp == 139 && b.Get(0).hp == 175); // ya a PS lleno: no cura
+        CHECK(rng.Empty());
+    }
+    // Sonda m1g2_strongjaw_crunch: Strong Jaw x1.5 a mordisco (64 -> Snorlax 171/235).
+    {
+        ScriptedRng rng({0, 23, 15, 99});
+        Battle b(d, std::vector<BattlePokemon>{MonAb("mew", 50, "strongjaw", {"crunch"})},
+                 std::vector<BattlePokemon>{Mon("snorlax", 50, {"splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).hp == 171);
+        CHECK(rng.Empty());
+    }
+    // Sonda m1g2_megalauncher_aurasphere: Mega Launcher x1.5 a pulso; Aura Sphere acierta sin tirada (84 -> Snorlax 151).
+    {
+        ScriptedRng rng({23, 15});
+        Battle b(d, std::vector<BattlePokemon>{MonAb("mew", 50, "megalauncher", {"aurasphere"})},
+                 std::vector<BattlePokemon>{Mon("snorlax", 50, {"splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).hp == 151);
+        CHECK(rng.Empty());
+    }
+    // Sonda m1g2_sharpness_xscissor: Sharpness x1.5 a corte (64 -> Snorlax 171/235).
+    {
+        ScriptedRng rng({0, 23, 15});
+        Battle b(d, std::vector<BattlePokemon>{MonAb("mew", 50, "sharpness", {"xscissor"})},
+                 std::vector<BattlePokemon>{Mon("snorlax", 50, {"splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).hp == 171);
+        CHECK(rng.Empty());
+    }
+    // Sonda m1g2_steelyspirit_ironhead: Steely Spirit x1.5 BP a Acero (64 -> Snorlax 171/235).
+    {
+        ScriptedRng rng({0, 23, 15, 99});
+        Battle b(d, std::vector<BattlePokemon>{MonAb("mew", 50, "steelyspirit", {"ironhead"})},
+                 std::vector<BattlePokemon>{Mon("snorlax", 50, {"splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).hp == 171);
+        CHECK(rng.Empty());
+    }
+    // Sonda m1g2_skilllink_bulletseed: 5 golpes sin Random(20) (70 -> Snorlax 165/235).
+    {
+        std::vector<int> q{0};
+        for (int h = 0; h < 5; ++h) { q.push_back(23); q.push_back(15); }
+        ScriptedRng rng(q);
+        Battle b(d, std::vector<BattlePokemon>{MonAb("mew", 50, "skilllink", {"bulletseed"})},
+                 std::vector<BattlePokemon>{Mon("snorlax", 50, {"splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).hp == 165 && CountEvents(b, EventType::Damage, 1) == 5);
+        CHECK(rng.Empty());
+    }
+    // Sonda m1g2_skilllink_populationbomb: 10 golpes sin precision por golpe (110 -> Snorlax 125/235).
+    {
+        std::vector<int> q{0};
+        for (int h = 0; h < 10; ++h) { q.push_back(23); q.push_back(15); }
+        ScriptedRng rng(q);
+        Battle b(d, std::vector<BattlePokemon>{MonAb("mew", 50, "skilllink", {"populationbomb"})},
+                 std::vector<BattlePokemon>{Mon("snorlax", 50, {"splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).hp == 125 && CountEvents(b, EventType::Damage, 1) == 10);
+        CHECK(rng.Empty());
+    }
+    // Umbrales directos con CalcDamage: Blaze (<= maxPS/3), Defeatist (<= maxPS/2, Atk y SpA), Water Bubble (Atk y SpA).
+    {
+        BattlePokemon mew = Mon("mew", 50, {"splash"});
+        InitBattlePokemon(d, mew);
+        BattlePokemon sn = MonAb("snorlax", 50, "blaze", {"flamethrower"});
+        InitBattlePokemon(d, sn);
+        BattlePokemon snNo = Mon("snorlax", 50, {"flamethrower"});
+        InitBattlePokemon(d, snNo);
+        const MoveData& ft = d.Move("flamethrower");
+        sn.hp = 78;
+        const int blazeOn = CalcDamage(d, sn, mew, ft, false, 15);
+        sn.hp = 79;
+        const int blazeOff = CalcDamage(d, sn, mew, ft, false, 15);
+        snNo.hp = 78;
+        const int base = CalcDamage(d, snNo, mew, ft, false, 15);
+        CHECK(blazeOn > base && blazeOff == base);
+        // Defeatist: 117 = floor(235/2) activo; 118 no; afecta a Tackle (Atk) y Flamethrower (SpA).
+        BattlePokemon df = MonAb("snorlax", 50, "defeatist", {"tackle", "flamethrower"});
+        InitBattlePokemon(d, df);
+        const MoveData& tackle = d.Move("tackle");
+        df.hp = 117;
+        const int dfAtk = CalcDamage(d, df, mew, tackle, false, 15);
+        const int dfSpa = CalcDamage(d, df, mew, ft, false, 15);
+        df.hp = 118;
+        const int dfAtkOff = CalcDamage(d, df, mew, tackle, false, 15);
+        const int dfSpaOff = CalcDamage(d, df, mew, ft, false, 15);
+        BattlePokemon dfNo = Mon("snorlax", 50, {"tackle", "flamethrower"});
+        InitBattlePokemon(d, dfNo);
+        dfNo.hp = 117;
+        CHECK(dfAtk < CalcDamage(d, dfNo, mew, tackle, false, 15));
+        CHECK(dfSpa < CalcDamage(d, dfNo, mew, ft, false, 15));
+        CHECK(dfAtkOff == CalcDamage(d, dfNo, mew, tackle, false, 15));
+        CHECK(dfSpaOff == CalcDamage(d, dfNo, mew, ft, false, 15));
+        // Water Bubble: +2 en Atk/SpA para movimientos de Agua (fisico y especial).
+        BattlePokemon wb = MonAb("snorlax", 50, "waterbubble", {"waterfall", "waterpulse"});
+        InitBattlePokemon(d, wb);
+        BattlePokemon wbNo = Mon("snorlax", 50, {"waterfall", "waterpulse"});
+        InitBattlePokemon(d, wbNo);
+        CHECK(CalcDamage(d, wb, mew, d.Move("waterfall"), false, 15) > CalcDamage(d, wbNo, mew, d.Move("waterfall"), false, 15));
+        CHECK(CalcDamage(d, wb, mew, d.Move("waterpulse"), false, 15) > CalcDamage(d, wbNo, mew, d.Move("waterpulse"), false, 15));
+    }
+}
+
+TEST(m1g2_abilities_b_immunities_status) {
+    CcData& d = D();
+    // Sonda m1g2_bulletproof: Bullet Seed inmune sin tiradas (T1 sin RNG; T2 Tackle 22 -> 213).
+    {
+        ScriptedRng rng({0, 23, 15});
+        Battle b(d, std::vector<BattlePokemon>{Mon("mew", 50, {"bulletseed", "tackle"})},
+                 std::vector<BattlePokemon>{MonAb("snorlax", 50, "bulletproof", {"splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).hp == 235 && M1g2Failed(b, "abilityimmune"));
+        CHECK(rng.Remaining() == 3);
+        b.ChooseMove(0, 1);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).hp == 213);
+        CHECK(rng.Empty());
+    }
+    // Sonda m1g2_soundproof: Hyper Voice inmune sin tiradas (T2 Tackle 22 -> 213).
+    {
+        ScriptedRng rng({0, 23, 15});
+        Battle b(d, std::vector<BattlePokemon>{Mon("mew", 50, {"hypervoice", "tackle"})},
+                 std::vector<BattlePokemon>{MonAb("snorlax", 50, "soundproof", {"splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).hp == 235 && M1g2Failed(b, "abilityimmune"));
+        CHECK(rng.Remaining() == 3);
+        b.ChooseMove(0, 1);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).hp == 213);
+        CHECK(rng.Empty());
+    }
+    // Sonda m1g2_wellbakedbody: Flamethrower inmune (sin RNG), Def +2; Tackle con Def +2 hace 11 (224).
+    {
+        ScriptedRng rng({0, 23, 15});
+        Battle b(d, std::vector<BattlePokemon>{Mon("mew", 50, {"flamethrower", "tackle"})},
+                 std::vector<BattlePokemon>{MonAb("snorlax", 50, "wellbakedbody", {"splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).hp == 235 && b.Get(1).boosts[StatDef] == 2 && M1g2Failed(b, "abilityimmune"));
+        CHECK(rng.Remaining() == 3);
+        b.ChooseMove(0, 1);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).hp == 224 && b.Get(1).boosts[StatDef] == 2);
+        CHECK(rng.Empty());
+    }
+    // Sonda m1g2_powder_grass: Spore (polvo) inmune contra tipo Planta antes de precision, sin RNG.
+    {
+        ScriptedRng rng({});
+        Battle b(d, std::vector<BattlePokemon>{Mon("snorlax", 50, {"spore"})},
+                 std::vector<BattlePokemon>{Mon("bulbasaur", 50, {"splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).status == Status::None && b.Get(1).hp == 120);
+        CHECK(M1g2Failed(b, "typeimmune"));
+        CHECK(rng.Empty());
+    }
+    // Sonda m1g2_thermalexchange_burn: inmune a quemadura (sin residual).
+    {
+        ScriptedRng rng({0});
+        Battle b(d, std::vector<BattlePokemon>{MonAb("snorlax", 50, "thermalexchange", {"splash"})},
+                 std::vector<BattlePokemon>{Mon("mew", 50, {"willowisp"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(0).status == Status::None && b.Get(0).hp == 235);
+        CHECK(M1g2Failed(b, "statusimmune"));
+        CHECK(rng.Empty());
+    }
+    // Sonda m1g2_thermalexchange_firehit: Flamethrower hace 32 (Snorlax 203) y sube Atk +1 sin quemar.
+    {
+        ScriptedRng rng({0, 23, 15, 99});
+        Battle b(d, std::vector<BattlePokemon>{Mon("mew", 50, {"flamethrower"})},
+                 std::vector<BattlePokemon>{MonAb("snorlax", 50, "thermalexchange", {"splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).hp == 203 && b.Get(1).status == Status::None);
+        CHECK(b.Get(1).boosts[StatAtk] == 1);
+        CHECK(rng.Empty());
+    }
+    // Sonda m1g2_sweetveil: bloquea sueno (sin Random(2,5)); T2 Will-O-Wisp si quema (brn, 221 tras residual).
+    {
+        ScriptedRng rng({0, 0});
+        Battle b(d, std::vector<BattlePokemon>{MonAb("snorlax", 50, "sweetveil", {"splash"})},
+                 std::vector<BattlePokemon>{Mon("mew", 50, {"spore", "willowisp"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(0).status == Status::None && b.Get(0).hp == 235);
+        CHECK(M1g2Failed(b, "statusimmune"));
+        CHECK(rng.Remaining() == 1);
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 1);
+        b.Step();
+        CHECK(b.Get(0).status == Status::Burn && b.Get(0).hp == 221);
+        CHECK(rng.Empty());
+    }
+    // Sonda m1g2_pastelveil: bloquea psn/tox (sin Random de duracion; el shuffle 0-2 de Showdown no lo consume el motor);
+    // T2 Will-O-Wisp si quema (221). Ademas cura psn/tox al entrar y cuando entra cualquier Pokemon.
+    {
+        ScriptedRng rng({0, 0});
+        Battle b(d, std::vector<BattlePokemon>{MonAb("snorlax", 50, "pastelveil", {"splash"})},
+                 std::vector<BattlePokemon>{Mon("mew", 50, {"toxic", "willowisp"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(0).status == Status::None && b.Get(0).hp == 235);
+        CHECK(M1g2Failed(b, "statusimmune"));
+        CHECK(rng.Remaining() == 1);
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 1);
+        b.Step();
+        CHECK(b.Get(0).status == Status::Burn && b.Get(0).hp == 221);
+        CHECK(rng.Empty());
+    }
+    {
+        ScriptedRng rng({});
+        Battle b(d, std::vector<BattlePokemon>{MonAb("snorlax", 50, "pastelveil", {"splash"}), Mon("blastoise", 50, {"splash"})},
+                 std::vector<BattlePokemon>{Mon("mew", 50, {"splash"})}, rng);
+        b.Start();
+        b.Mutable(0).status = Status::Poison;
+        b.ChooseSwitch(0, 1);
+        b.ChooseMove(1, 0);
+        b.Step(); // BeforeSwitchOut Update (M1h): Pastel Veil cura al portador antes de salir
+        CHECK(b.TeamMember(0, 0).status == Status::None);
+        CHECK(FindStatusCured(b, 0, Status::Poison) != nullptr);
+        b.ChooseSwitch(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(0).speciesId == "snorlax" && b.Get(0).status == Status::None);
+        CHECK(rng.Empty());
+    }
+    {
+        ScriptedRng rng({});
+        Battle b(d, std::vector<BattlePokemon>{MonAb("snorlax", 50, "pastelveil", {"splash"})},
+                 std::vector<BattlePokemon>{Mon("mew", 50, {"splash"}), Mon("blastoise", 50, {"splash"})}, rng);
+        b.Start();
+        b.Mutable(0).status = Status::BadlyPoisoned;
+        b.Mutable(0).statusCounter = 1;
+        b.ChooseMove(0, 0);
+        b.ChooseSwitch(1, 1); // entra el rival: onAnySwitchIn del portador lo cura
+        b.Step();
+        CHECK(b.Get(0).status == Status::None);
+        CHECK(rng.Empty());
+    }
+    // Sonda m1g2_purifyingsalt_confusion: Purifying Salt no bloquea confusion: Confuse Ray aplica confusion
+    // (duracion 2) y el raw 99 evita el autogolpe; Snorlax sigue confuso tras actuar y a 235 de PS.
+    {
+        ScriptedRng rng({0, 0, 99});
+        Battle b(d, std::vector<BattlePokemon>{MonAb("snorlax", 50, "purifyingsalt", {"splash"})},
+                 std::vector<BattlePokemon>{Mon("mew", 50, {"confuseray"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(0).confused && b.Get(0).hp == 235);
+        CHECK(!M1g2Failed(b, "statusimmune"));
+        CHECK(rng.Empty());
+    }
+    // Sonda m1g2_regenerator: T1 Close Combat deja a Snorlax a 107; T2 cambia a Blastoise (cura 78 -> 185);
+    // T3 vuelve a entrar con 185/235.
+    {
+        ScriptedRng rng({0, 23, 15, 0});
+        Battle b(d, std::vector<BattlePokemon>{MonAb("snorlax", 50, "regenerator", {"splash"}), Mon("blastoise", 50, {"splash"})},
+                 std::vector<BattlePokemon>{Mon("mew", 50, {"closecombat", "splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(0).hp == 107);
+        b.ChooseSwitch(0, 1);
+        b.ChooseMove(1, 1);
+        b.Step();
+        const Event* heal = b.FindEvent(EventType::Heal);
+        CHECK(heal != nullptr && heal->side == 0 && heal->text == "regenerator" && heal->value == 78);
+        CHECK(b.Get(0).speciesId == "blastoise" && b.Get(0).hp == 154);
+        CHECK(b.TeamMember(0, 0).hp == 185);
+        b.ChooseSwitch(0, 0);
+        b.ChooseMove(1, 1);
+        b.Step();
+        CHECK(b.Get(0).speciesId == "snorlax" && b.Get(0).hp == 185);
+        CHECK(rng.Empty());
+    }
+    // Sondas m1g2_earlybird_spore (duracion 2: T1 duerme tras actuar; T2 Early Bird resta 2, cura y actua)
+    // y m1g2_earlybird_base (T2 sigue dormido).
+    for (bool early : {true, false}) {
+        ScriptedRng rng({0, 0});
+        Battle b(d, std::vector<BattlePokemon>{MonAb("mew", 50, early ? "earlybird" : "", {"splash"})},
+                 std::vector<BattlePokemon>{Mon("snorlax", 50, {"spore", "splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(0).status == Status::Sleep && b.Get(0).statusCounter == 2);
+        CHECK(rng.Empty());
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 1);
+        b.Step();
+        if (early) {
+            CHECK(b.Get(0).status == Status::None);
+            CHECK(FindStatusCured(b, 0, Status::Sleep) != nullptr);
+            CHECK(!M1g2Failed(b, "asleep", 0));
+        } else {
+            CHECK(b.Get(0).status == Status::Sleep);
+            CHECK(M1g2Failed(b, "asleep", 0));
+        }
+        CHECK(rng.Empty());
+    }
+    // Sondas m1g2_innerfocus_fakeout (consume la tirada 100 del flinch pero no aplica flinch: Snorlax actua)
+    // y m1g2_fakeout_base (sin Inner Focus: cant flinch).
+    for (bool inner : {true, false}) {
+        ScriptedRng rng({0, 23, 15, 0});
+        Battle b(d, std::vector<BattlePokemon>{MonAb("snorlax", 50, inner ? "innerfocus" : "", {"splash"})},
+                 std::vector<BattlePokemon>{Mon("mew", 50, {"fakeout"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(0).hp == 213);
+        CHECK(M1g2Failed(b, "flinch", 0) == !inner);
+        CHECK(rng.Empty());
+    }
+}
+
+TEST(m1g2_abilities_c_crit_accuracy) {
+    CcData& d = D();
+    // Sondas m1g2_battlearmor_crit (consume Random(24) raw 0 pero anula el critico: 25 de dano, Blastoise 129)
+    // y m1g2_battlearmor_base (critico: 39 de dano, Blastoise 115).
+    for (int mode = 0; mode < 3; ++mode) {
+        const char* ab = mode == 0 ? "battlearmor" : (mode == 1 ? "shellarmor" : "");
+        ScriptedRng rng({0, 0, 15});
+        Battle b(d, std::vector<BattlePokemon>{Mon("snorlax", 50, {"tackle"})},
+                 std::vector<BattlePokemon>{MonAb("blastoise", 50, ab, {"splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        const bool crit = (mode == 2);
+        CHECK(b.Get(1).hp == (crit ? 115 : 129));
+        CHECK(CountEvents(b, EventType::Crit) == (crit ? 1 : 0));
+        CHECK(rng.Empty());
+    }
+    // Sondas m1g2_superluck_crit (Random(8) raw 0 critica: 115) y _nocrit (raw 1: 129).
+    {
+        ScriptedRng rng({0, 0, 15});
+        Battle b(d, std::vector<BattlePokemon>{MonAb("snorlax", 50, "superluck", {"tackle"})},
+                 std::vector<BattlePokemon>{Mon("blastoise", 50, {"splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).hp == 115 && CountEvents(b, EventType::Crit) == 1);
+        CHECK(rng.Empty());
+    }
+    {
+        ScriptedRng rng({0, 1, 15});
+        Battle b(d, std::vector<BattlePokemon>{MonAb("snorlax", 50, "superluck", {"tackle"})},
+                 std::vector<BattlePokemon>{Mon("blastoise", 50, {"splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).hp == 129 && CountEvents(b, EventType::Crit) == 0);
+        CHECK(rng.Empty());
+    }
+    // Sonda m1g2_merciless: T1 Toxic (Snorlax tox, residual 14 -> 221); T2 Tackle critico garantizado
+    // (consume Random(1): 33 -> 188, residual tox 28 -> 160).
+    {
+        ScriptedRng rng({0, 0, 0, 15});
+        Battle b(d, std::vector<BattlePokemon>{MonAb("mew", 50, "merciless", {"toxic", "tackle"})},
+                 std::vector<BattlePokemon>{Mon("snorlax", 50, {"splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).status == Status::BadlyPoisoned && b.Get(1).hp == 221);
+        b.ChooseMove(0, 1);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).hp == 160 && CountEvents(b, EventType::Crit, 1) == 1);
+        CHECK(rng.Empty());
+    }
+    // Sondas m1g2_compoundeyes_hit (Hypnosis 60 -> 78: raw 77 acierta; duerme 2) y _miss (78 falla).
+    {
+        ScriptedRng rng({77, 0});
+        Battle b(d, std::vector<BattlePokemon>{MonAb("snorlax", 50, "compoundeyes", {"hypnosis"})},
+                 std::vector<BattlePokemon>{Mon("blastoise", 50, {"splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).status == Status::Sleep && b.Get(1).statusCounter == 2);
+        CHECK(rng.Empty());
+    }
+    {
+        ScriptedRng rng({78});
+        Battle b(d, std::vector<BattlePokemon>{MonAb("snorlax", 50, "compoundeyes", {"hypnosis"})},
+                 std::vector<BattlePokemon>{Mon("blastoise", 50, {"splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).status == Status::None && b.FindEvent(EventType::Miss) != nullptr);
+        CHECK(rng.Empty());
+    }
+    // Sondas m1g2_victorystar_hit (Hypnosis 60 -> 66: raw 65 acierta; duerme 2) y _miss (66 falla).
+    {
+        ScriptedRng rng({65, 0});
+        Battle b(d, std::vector<BattlePokemon>{MonAb("snorlax", 50, "victorystar", {"hypnosis"})},
+                 std::vector<BattlePokemon>{Mon("blastoise", 50, {"splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).status == Status::Sleep && b.Get(1).statusCounter == 2);
+        CHECK(rng.Empty());
+    }
+    {
+        ScriptedRng rng({66});
+        Battle b(d, std::vector<BattlePokemon>{MonAb("snorlax", 50, "victorystar", {"hypnosis"})},
+                 std::vector<BattlePokemon>{Mon("blastoise", 50, {"splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).status == Status::None && b.FindEvent(EventType::Miss) != nullptr);
+        CHECK(rng.Empty());
+    }
+}
+
+TEST(m1g2_abilities_d_entry_speed) {
+    CcData& d = D();
+    // Sonda m1g2_intrepidsword_once: +1 Atk al entrar la primera vez; al volver a entrar no se repite (Atk 0).
+    {
+        ScriptedRng rng({});
+        Battle b(d, std::vector<BattlePokemon>{MonAb("mew", 50, "intrepidsword", {"splash"}), Mon("blastoise", 50, {"splash"})},
+                 std::vector<BattlePokemon>{Mon("snorlax", 50, {"splash"})}, rng);
+        b.Start();
+        CHECK(b.Get(0).speciesId == "mew" && b.Get(0).boosts[StatAtk] == 1);
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(0).boosts[StatAtk] == 1);
+        b.ChooseSwitch(0, 1);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(0).speciesId == "blastoise" && b.Get(0).boosts[StatAtk] == 0);
+        b.ChooseSwitch(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(0).speciesId == "mew" && b.Get(0).boosts[StatAtk] == 0);
+        CHECK(rng.Empty());
+    }
+    // Sonda m1g2_dauntlessshield_once: +1 Def solo la primera entrada.
+    {
+        ScriptedRng rng({});
+        Battle b(d, std::vector<BattlePokemon>{MonAb("mew", 50, "dauntlessshield", {"splash"}), Mon("blastoise", 50, {"splash"})},
+                 std::vector<BattlePokemon>{Mon("snorlax", 50, {"splash"})}, rng);
+        b.Start();
+        CHECK(b.Get(0).boosts[StatDef] == 1);
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        b.ChooseSwitch(0, 1);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(0).speciesId == "blastoise" && b.Get(0).boosts[StatDef] == 0);
+        b.ChooseSwitch(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(0).speciesId == "mew" && b.Get(0).boosts[StatDef] == 0);
+        CHECK(rng.Empty());
+    }
+    // Sonda m1g2_supersweetsyrup_once: evasion -1 al rival la primera vez; al volver a entrar sigue en -1.
+    {
+        ScriptedRng rng({});
+        Battle b(d, std::vector<BattlePokemon>{MonAb("mew", 50, "supersweetsyrup", {"splash"}), Mon("blastoise", 50, {"splash"})},
+                 std::vector<BattlePokemon>{Mon("snorlax", 50, {"splash"})}, rng);
+        b.Start();
+        CHECK(b.Get(1).boosts[StatEvasion] == -1);
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).boosts[StatEvasion] == -1);
+        b.ChooseSwitch(0, 1);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(0).speciesId == "blastoise" && b.Get(1).boosts[StatEvasion] == -1);
+        b.ChooseSwitch(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(0).speciesId == "mew" && b.Get(1).boosts[StatEvasion] == -1);
+        CHECK(rng.Empty());
+    }
+    // Sonda m1g2_speedboost: residual 28/2 +1 Vel por turno (T1 +1, T2 +2).
+    {
+        ScriptedRng rng({});
+        Battle b(d, std::vector<BattlePokemon>{MonAb("mew", 50, "speedboost", {"splash"})},
+                 std::vector<BattlePokemon>{Mon("snorlax", 50, {"splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(0).boosts[StatSpe] == 1);
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(0).boosts[StatSpe] == 2);
+        CHECK(rng.Empty());
+    }
+    // Sonda m1g2_speedboost_switch: Pikachu con Speed Boost entra por cambio voluntario en T2 (activeTurns 0:
+    // no sube en el residual de T2); en el residual de T3 sube +1.
+    {
+        ScriptedRng rng({});
+        Battle b(d, std::vector<BattlePokemon>{Mon("mew", 50, {"splash"}), MonAb("pikachu", 50, "speedboost", {"splash"})},
+                 std::vector<BattlePokemon>{Mon("snorlax", 50, {"splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step(); // T1
+        CHECK(b.Get(0).boosts[StatSpe] == 0);
+        b.ChooseSwitch(0, 1);
+        b.ChooseMove(1, 0);
+        b.Step(); // T2: entra Pikachu
+        CHECK(b.Get(0).speciesId == "pikachu" && b.Get(0).boosts[StatSpe] == 0);
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step(); // T3
+        CHECK(b.Get(0).boosts[StatSpe] == 1);
+        CHECK(rng.Empty());
+    }
+}
+
+TEST(m1g2_abilities_data_flags) {
+    CcData& d = D();
+    // Las 47 habilidades L1 de la matriz existen en abilities.json.
+    const char* l1[] = {
+        "blaze", "defeatist", "dragonsmaw", "flareboost", "furcoat", "heatproof", "hustle", "icescales", "ironfist",
+        "marvelscale", "megalauncher", "neuroforce", "overgrow", "prismarmor", "rockypayload", "sharpness", "skilllink",
+        "sniper", "steelworker", "steelyspirit", "strongjaw", "swarm", "tintedlens", "torrent", "toxicboost", "transistor",
+        "waterbubble", "bulletproof", "earlybird", "innerfocus", "pastelveil", "purifyingsalt", "regenerator", "soundproof",
+        "sweetveil", "thermalexchange", "wellbakedbody", "battlearmor", "compoundeyes", "merciless", "shellarmor", "superluck",
+        "victorystar", "dauntlessshield", "intrepidsword", "speedboost", "supersweetsyrup",
+    };
+    int l1Count = 0;
+    for (const char* id : l1) {
+        ++l1Count;
+        CHECK(d.abilities.count(id) == 1);
+    }
+    CHECK(l1Count == 47);
+    // Flags de movimiento parseados en MoveData.
+    CHECK(d.Move("bulletseed").bullet && d.Move("aurasphere").bullet);
+    CHECK(d.Move("hypervoice").sound && !d.Move("tackle").sound);
+    CHECK(d.Move("drainpunch").punch && !d.Move("tackle").punch);
+    CHECK(d.Move("crunch").bite && !d.Move("tackle").bite);
+    CHECK(d.Move("waterpulse").pulse && d.Move("aurasphere").pulse && !d.Move("tackle").pulse);
+    CHECK(d.Move("xscissor").slicing && !d.Move("tackle").slicing);
+    CHECK(d.Move("spore").powder && d.Move("sleeppowder").powder && !d.Move("tackle").powder);
+    CHECK(d.Move("tackle").contact && !d.Move("tackle").bullet);
+}
+
+// ---------------------------------------------------------------- M1h2/M1h3: objetos (segundo y tercer lote)
+
+static std::vector<int> OneHitQueue(const MoveData& mv) {
+    std::vector<int> q;
+    if (mv.hasAccuracy) q.push_back(0);
+    q.push_back(1);  // critico no (critMult 24)
+    q.push_back(15); // randomizer
+    const size_t nsec = !mv.secondaries.empty() ? mv.secondaries.size() : (mv.secondary.present ? 1 : 0);
+    for (size_t i = 0; i < nsec; ++i) q.push_back(99);
+    return q;
+}
+
+TEST(m1h2_type_boost_items) {
+    CcData& d = D();
+    auto run1 = [&](BattlePokemon a, BattlePokemon b, std::vector<int> q) {
+        ScriptedRng rng(q);
+        Battle bt(d, std::vector<BattlePokemon>{a}, std::vector<BattlePokemon>{b}, rng);
+        bt.Start();
+        bt.ChooseMove(0, 0);
+        bt.ChooseMove(1, 0);
+        bt.Step();
+        CHECK(rng.Empty());
+        return bt.Get(1).hp;
+    };
+    // Sondas m1h2_*: cintas/placas/inciensos 1.2x (4915/4096) en BasePower prioridad 15.
+    CHECK(run1(MonIt("charizard", 50, "", "charcoal", {"flamethrower"}), Mon("snorlax", 50, {"splash"}), {0, 1, 15, 99}) == 174);
+    CHECK(run1(Mon("charizard", 50, {"flamethrower"}), Mon("snorlax", 50, {"splash"}), {0, 1, 15, 99}) == 184);
+    CHECK(run1(MonIt("scizor", 50, "technician", "metalcoat", {"bulletpunch"}), Mon("snorlax", 50, {"splash"}), {0, 1, 15}) == 163);
+    CHECK(run1(MonAb("scizor", 50, "technician", {"bulletpunch"}), Mon("snorlax", 50, {"splash"}), {0, 1, 15}) == 175);
+    CHECK(run1(MonIt("scizor", 50, "swarm", "metalcoat", {"bulletpunch"}), Mon("snorlax", 50, {"splash"}), {0, 1, 15}) == 186);
+    CHECK(run1(MonAb("scizor", 50, "swarm", {"bulletpunch"}), Mon("snorlax", 50, {"splash"}), {0, 1, 15}) == 193);
+    // Muscle Band (prioridad 16, 4505) ya entra en el mismo orden que las cintas (15).
+    CHECK(run1(MonIt("scizor", 50, "technician", "muscleband", {"bulletpunch"}), Mon("snorlax", 50, {"splash"}), {0, 1, 15}) == 168);
+    // Placa Pixie: 1.2x para cualquier portador (Mew Dazzling Gleam).
+    CHECK(run1(MonIt("mew", 50, "", "pixieplate", {"dazzlinggleam"}), Mon("snorlax", 50, {"splash"}), {0, 1, 15}) == 201);
+    CHECK(run1(Mon("mew", 50, {"dazzlinggleam"}), Mon("snorlax", 50, {"splash"}), {0, 1, 15}) == 207);
+    CHECK(run1(MonIt("mew", 50, "", "magnet", {"thunderbolt"}), Mon("blastoise", 50, {"splash"}), {0, 1, 15, 99}) == 76);
+    CHECK(run1(Mon("mew", 50, {"thunderbolt"}), Mon("blastoise", 50, {"splash"}), {0, 1, 15, 99}) == 86);
+    CHECK(run1(MonIt("mew", 50, "", "silkscarf", {"tackle"}), Mon("snorlax", 50, {"splash"}), {0, 1, 15}) == 209);
+    CHECK(run1(MonIt("mew", 50, "", "softsand", {"earthquake"}), Mon("blastoise", 50, {"splash"}), {0, 1, 15}) == 109);
+    CHECK(run1(MonIt("mew", 50, "", "spelltag", {"shadowball"}), Mon("blastoise", 50, {"splash"}), {0, 1, 15, 99}) == 119);
+    CHECK(run1(Mon("mew", 50, {"shadowball"}), Mon("blastoise", 50, {"splash"}), {0, 1, 15, 99}) == 125);
+    CHECK(run1(MonIt("mew", 50, "", "oddincense", {"psychic"}), Mon("snorlax", 50, {"splash"}), {0, 1, 15, 99}) == 178);
+    CHECK(run1(Mon("mew", 50, {"psychic"}), Mon("snorlax", 50, {"splash"}), {0, 1, 15, 99}) == 187);
+    CHECK(run1(MonIt("mew", 50, "", "rockincense", {"rockslide"}), Mon("snorlax", 50, {"splash"}), {0, 1, 15, 99}) == 187);
+    CHECK(run1(Mon("mew", 50, {"rockslide"}), Mon("snorlax", 50, {"splash"}), {0, 1, 15, 99}) == 195);
+    CHECK(run1(MonIt("mew", 50, "", "roseincense", {"energyball"}), Mon("snorlax", 50, {"splash"}), {0, 1, 15, 99}) == 197);
+    CHECK(run1(MonIt("mew", 50, "", "seaincense", {"surf"}), Mon("snorlax", 50, {"splash"}), {0, 1, 15}) == 197);
+    CHECK(run1(MonIt("mew", 50, "", "waveincense", {"watergun"}), Mon("snorlax", 50, {"splash"}), {0, 1, 15}) == 218);
+    // Datos: flags isBerry/isGem/boosts e itemUser cargados.
+    CHECK(d.items.at("charcoal").isGem == false && d.items.at("charcoal").isBerry == false);
+    CHECK(d.items.at("occaberry").isBerry && !d.items.at("occaberry").isGem);
+    CHECK(d.items.at("normalgem").isGem && d.items.at("normalgem").boosts.empty());
+    CHECK(d.items.at("weaknesspolicy").boosts.at("atk") == 2 && d.items.at("weaknesspolicy").boosts.at("spa") == 2);
+    CHECK(d.items.at("throatspray").boosts.at("spa") == 1 && d.items.at("adrenalineorb").boosts.at("spe") == 1);
+    CHECK(d.items.at("lightball").itemUser.size() == 16 && d.items.at("leek").itemUser.size() == 3);
+    CHECK(d.Move("spore").powder && d.Move("hypervoice").sound && d.Move("icepunch").punch);
+}
+
+TEST(m1h2_orbs_and_masks) {
+    CcData& d = D();
+    auto run1 = [&](BattlePokemon a, BattlePokemon b, std::vector<int> q) {
+        ScriptedRng rng(q);
+        Battle bt(d, std::vector<BattlePokemon>{a}, std::vector<BattlePokemon>{b}, rng);
+        bt.Start();
+        bt.ChooseMove(0, 0);
+        bt.ChooseMove(1, 0);
+        bt.Step();
+        CHECK(rng.Empty());
+        return bt.Get(1).hp;
+    };
+    // Sondas m1h2_adamantorb_*, m1h2_lustrous*, m1h2_griseous*, m1h2_souldew*, m1h2_*mask*.
+    CHECK(run1(MonIt("dialga", 50, "", "adamantorb", {"dragonclaw"}), Mon("snorlax", 50, {"splash"}), {0, 1, 15}) == 145);
+    CHECK(run1(Mon("dialga", 50, {"dragonclaw"}), Mon("snorlax", 50, {"splash"}), {0, 1, 15}) == 160);
+    CHECK(run1(MonIt("mew", 50, "", "adamantorb", {"dragonclaw"}), Mon("snorlax", 50, {"splash"}), {0, 1, 15}) == 192);
+    // Adamant Orb solo potencia Acero/Dragon: Flamethrower de Dialga no cambia (190 con y sin orbe).
+    CHECK(run1(MonIt("dialga", 50, "", "adamantorb", {"flamethrower"}), Mon("snorlax", 50, {"splash"}), {0, 1, 15, 99}) == 190);
+    CHECK(run1(Mon("dialga", 50, {"flamethrower"}), Mon("snorlax", 50, {"splash"}), {0, 1, 15, 99}) == 190);
+    CHECK(run1(MonIt("dialga", 50, "", "adamantcrystal", {"dragonclaw"}), Mon("snorlax", 50, {"splash"}), {0, 1, 15}) == 145);
+    CHECK(run1(MonIt("palkia", 50, "", "lustrousorb", {"surf"}), Mon("snorlax", 50, {"splash"}), {0, 1, 15}) == 154);
+    CHECK(run1(MonIt("palkia", 50, "", "lustrousglobe", {"surf"}), Mon("snorlax", 50, {"splash"}), {0, 1, 15}) == 154);
+    // Giratina-Origin (SpA 120) y Giratina (SpA 100) comparten num 487: el orbe potencia a ambos.
+    CHECK(run1(MonIt("giratinaorigin", 50, "", "griseousorb", {"shadowball"}), Mon("blastoise", 50, {"splash"}), {0, 1, 15, 99}) == 93);
+    CHECK(run1(MonIt("giratina", 50, "", "griseouscore", {"shadowball"}), Mon("blastoise", 50, {"splash"}), {0, 1, 15, 99}) == 102);
+    // Soul Dew: Latios/Latias, Psiquico/Dragon (1.2x en gen9).
+    CHECK(run1(MonIt("latios", 50, "", "souldew", {"dragonpulse"}), Mon("snorlax", 50, {"splash"}), {0, 1, 15}) == 168);
+    CHECK(run1(Mon("latios", 50, {"dragonpulse"}), Mon("snorlax", 50, {"splash"}), {0, 1, 15}) == 178);
+    // Mascaras: solo la forma concreta de Ogerpon (Teal con mascara no recibe el 1.2x).
+    CHECK(run1(MonIt("ogerponwellspring", 50, "", "wellspringmask", {"tackle"}), Mon("snorlax", 50, {"splash"}), {0, 1, 15}) == 205);
+    CHECK(run1(Mon("ogerponwellspring", 50, {"tackle"}), Mon("snorlax", 50, {"splash"}), {0, 1, 15}) == 210);
+    CHECK(run1(MonIt("ogerpon", 50, "", "wellspringmask", {"tackle"}), Mon("snorlax", 50, {"splash"}), {0, 1, 15}) == 210);
+    CHECK(run1(MonIt("ogerponhearthflame", 50, "", "hearthflamemask", {"tackle"}), Mon("snorlax", 50, {"splash"}), {0, 1, 15}) == 205);
+    CHECK(run1(Mon("ogerponhearthflame", 50, {"tackle"}), Mon("snorlax", 50, {"splash"}), {0, 1, 15}) == 210);
+    CHECK(run1(MonIt("ogerponcornerstone", 50, "", "cornerstonemask", {"tackle"}), Mon("snorlax", 50, {"splash"}), {0, 1, 15}) == 205);
+    CHECK(run1(Mon("ogerponcornerstone", 50, {"tackle"}), Mon("snorlax", 50, {"splash"}), {0, 1, 15}) == 210);
+}
+
+TEST(m1h2_resist_berries) {
+    CcData& d = D();
+    auto run1 = [&](BattlePokemon a, BattlePokemon b, std::vector<int> q) {
+        ScriptedRng rng(q);
+        Battle bt(d, std::vector<BattlePokemon>{a}, std::vector<BattlePokemon>{b}, rng);
+        bt.Start();
+        bt.ChooseMove(0, 0);
+        bt.ChooseMove(1, 0);
+        bt.Step();
+        CHECK(rng.Empty());
+        return bt;
+    };
+    // Goldens de sonda Showdown.
+    {
+        Battle bt = run1(Mon("charizard", 50, {"flamethrower"}), MonIt("scizor", 50, "", "occaberry", {"splash"}), {0, 1, 15, 99});
+        CHECK(bt.Get(1).hp == 11 && bt.Get(1).itemId.empty());
+        Battle bt2 = run1(Mon("charizard", 50, {"flamethrower"}), MonIt("snorlax", 50, "", "occaberry", {"splash"}), {0, 1, 15, 99});
+        CHECK(bt2.Get(1).hp == 184 && bt2.Get(1).itemId == "occaberry");
+        Battle bt3 = run1(Mon("charizard", 50, {"ember"}), MonIt("scizor", 50, "", "occaberry", {"splash"}), {0, 0, 15, 99});
+        CHECK(bt3.Get(1).hp == 55 && bt3.Get(1).itemId.empty()); // critico x0.5, baya consumida
+        Battle bt4 = run1(Mon("mew", 50, {"tackle"}), MonIt("snorlax", 50, "", "chilanberry", {"splash"}), {0, 1, 15});
+        CHECK(bt4.Get(1).hp == 224 && bt4.Get(1).itemId.empty());
+        Battle bt5 = run1(Mon("mew", 50, {"tackle"}), Mon("snorlax", 50, {"splash"}), {0, 1, 15});
+        CHECK(bt5.Get(1).hp == 213);
+        Battle bt6 = run1(Mon("mew", 50, {"tackle"}), MonIt("aggron", 50, "", "chilanberry", {"splash"}), {0, 1, 15});
+        CHECK(bt6.Get(1).hp == 144 && bt6.Get(1).itemId.empty());
+        Battle bt7 = run1(Mon("mew", 50, {"tackle"}), Mon("aggron", 50, {"splash"}), {0, 1, 15});
+        CHECK(bt7.Get(1).hp == 143);
+        Battle bt8 = run1(Mon("mew", 50, {"iciclespear"}), MonIt("dragonite", 50, "", "yacheberry", {"splash"}), {0, 0, 1, 15, 1, 15});
+        CHECK(bt8.Get(1).hp == 100 && bt8.Get(1).itemId.empty());
+        Battle bt9 = run1(Mon("mew", 50, {"iciclespear"}), Mon("dragonite", 50, {"splash"}), {0, 0, 1, 15, 1, 15});
+        CHECK(bt9.Get(1).hp == 78);
+        // Hielo x0.5 (Agua) * x2 (Tierra) = neutro (typeMod 0): Yache no se consume.
+        Battle bt10 = run1(Mon("mew", 50, {"icebeam"}), MonIt("quagsire", 50, "", "yacheberry", {"splash"}), {0, 1, 15, 99});
+        CHECK(bt10.Get(1).hp == 122 && bt10.Get(1).itemId == "yacheberry");
+        // Dano fijo: no pasa por ModifyDamage -> Chilan intacta.
+        Battle bt11 = run1(Mon("mew", 50, {"seismictoss"}), MonIt("snorlax", 50, "", "chilanberry", {"splash"}), {0});
+        CHECK(bt11.Get(1).hp == 185 && bt11.Get(1).itemId == "chilanberry");
+    }
+    // Las 18 bayas: cada una reduce y se consume con su tipo (y solo con el) en un golpe supereficaz.
+    struct BerryCase { const char* berry; const char* move; const char* def; };
+    static const BerryCase cases[] = {
+        {"occaberry", "flamethrower", "scizor"}, {"passhoberry", "watergun", "charizard"},
+        {"wacanberry", "thunderbolt", "blastoise"}, {"rindoberry", "energyball", "blastoise"},
+        {"yacheberry", "icebeam", "dragonite"}, {"chopleberry", "brickbreak", "snorlax"},
+        {"kebiaberry", "sludgebomb", "clefable"}, {"shucaberry", "earthquake", "aggron"},
+        {"cobaberry", "airslash", "venusaur"}, {"payapaberry", "psychic", "machamp"},
+        {"tangaberry", "bugbuzz", "slowbro"}, {"chartiberry", "rockslide", "charizard"},
+        {"kasibberry", "shadowball", "slowbro"}, {"habanberry", "dragonclaw", "dragonite"},
+        {"colburberry", "crunch", "slowbro"}, {"babiriberry", "ironhead", "clefable"},
+        {"roseliberry", "dazzlinggleam", "dragonite"}, {"chilanberry", "tackle", "snorlax"},
+    };
+    for (const BerryCase& bc : cases) {
+        CHECK(d.items.at(bc.berry).isBerry);
+        const MoveData& mv = d.Move(bc.move);
+        std::vector<int> q = OneHitQueue(mv);
+        ScriptedRng rng(q);
+        Battle bt(d, std::vector<BattlePokemon>{Mon("mew", 5, {bc.move})},
+                 std::vector<BattlePokemon>{MonIt(bc.def, 50, "", bc.berry, {"splash"})}, rng);
+        bt.Start();
+        bt.ChooseMove(0, 0);
+        bt.ChooseMove(1, 0);
+        bt.Step();
+        CHECK(bt.Get(1).itemId.empty());
+        CHECK(bt.Get(1).hp < bt.Get(1).stats[StatHp]);
+        CHECK(rng.Empty());
+        // Un movimiento de otro tipo (Tackle) no la consume (salvo Chilan, que es Normal).
+        ScriptedRng rng2({0, 1, 15});
+        Battle bt2(d, std::vector<BattlePokemon>{Mon("mew", 50, {"tackle"})},
+                   std::vector<BattlePokemon>{MonIt("snorlax", 50, "", bc.berry, {"splash"})}, rng2);
+        bt2.Start();
+        bt2.ChooseMove(0, 0);
+        bt2.ChooseMove(1, 0);
+        bt2.Step();
+        if (std::string(bc.berry) == "chilanberry") CHECK(bt2.Get(1).itemId.empty());
+        else CHECK(bt2.Get(1).itemId == bc.berry);
+        CHECK(rng2.Empty());
+    }
+}
+
+TEST(m1h2_gems) {
+    CcData& d = D();
+    auto run = [&](BattlePokemon a, BattlePokemon b, std::vector<int> q) {
+        ScriptedRng rng(q);
+        Battle bt(d, std::vector<BattlePokemon>{a}, std::vector<BattlePokemon>{b}, rng);
+        bt.Start();
+        bt.ChooseMove(0, 0);
+        bt.ChooseMove(1, 0);
+        bt.Step();
+        CHECK(rng.Empty());
+        return bt;
+    };
+    // Sondas m1h2_*gem*: la gema se consume en TryPrimaryHit y el volatil potencia todo el movimiento (multigolpe).
+    {
+        Battle bt = run(MonIt("mew", 50, "", "normalgem", {"doublehit"}), Mon("snorlax", 50, {"splash"}), {0, 1, 15, 1, 15});
+        CHECK(bt.Get(1).hp == 185 && bt.Get(0).itemId.empty());
+        Battle bt2 = run(Mon("mew", 50, {"doublehit"}), Mon("snorlax", 50, {"splash"}), {0, 1, 15, 1, 15});
+        CHECK(bt2.Get(1).hp == 197);
+        Battle bt3 = run(MonIt("mew", 50, "", "normalgem", {"tackle"}), Mon("snorlax", 50, {"splash"}), {0, 1, 15});
+        CHECK(bt3.Get(1).hp == 207 && bt3.Get(0).itemId.empty());
+        // Inmunidad de tipo: no se consume ni hay tiradas.
+        Battle bt4 = run(MonIt("mew", 50, "", "normalgem", {"tackle"}), Mon("gengar", 50, {"splash"}), {});
+        CHECK(bt4.Get(1).hp == 135 && bt4.Get(0).itemId == "normalgem");
+        // Fallo de precision: no se consume.
+        Battle bt5 = run(MonIt("mew", 50, "", "normalgem", {"doublehit"}), Mon("snorlax", 50, {"splash"}), {99});
+        CHECK(bt5.Get(1).hp == 235 && bt5.Get(0).itemId == "normalgem");
+        // Dos turnos: T1 con gema (41), T2 sin gema (32) frente a no-item 32+32.
+        ScriptedRng rng({0, 1, 15, 99, 0, 1, 15, 99});
+        Battle bt6(d, std::vector<BattlePokemon>{MonIt("mew", 50, "", "firegem", {"flamethrower"})},
+                   std::vector<BattlePokemon>{Mon("snorlax", 50, {"splash"})}, rng);
+        bt6.Start();
+        bt6.ChooseMove(0, 0);
+        bt6.ChooseMove(1, 0);
+        bt6.Step();
+        CHECK(bt6.Get(1).hp == 194 && bt6.Get(0).itemId.empty());
+        bt6.ChooseMove(0, 0);
+        bt6.ChooseMove(1, 0);
+        bt6.Step();
+        CHECK(bt6.Get(1).hp == 162);
+        CHECK(rng.Empty());
+        ScriptedRng rng2({0, 1, 15, 99, 0, 1, 15, 99});
+        Battle bt7(d, std::vector<BattlePokemon>{Mon("mew", 50, {"flamethrower"})},
+                   std::vector<BattlePokemon>{Mon("snorlax", 50, {"splash"})}, rng2);
+        bt7.Start();
+        for (int t = 0; t < 2; ++t) {
+            bt7.ChooseMove(0, 0);
+            bt7.ChooseMove(1, 0);
+            bt7.Step();
+        }
+        CHECK(bt7.Get(1).hp == 171);
+        CHECK(rng2.Empty());
+    }
+    // Las 18 gemas se consumen con su tipo (y no con Tackle si no son Normal).
+    struct GemCase { const char* gem; const char* move; const char* def; };
+    static const GemCase gemCases[] = {
+        {"normalgem", "tackle", "snorlax"}, {"firegem", "flamethrower", "snorlax"}, {"watergem", "watergun", "snorlax"},
+        {"electricgem", "thunderbolt", "snorlax"}, {"grassgem", "energyball", "snorlax"}, {"icegem", "icebeam", "snorlax"},
+        {"fightinggem", "brickbreak", "snorlax"}, {"poisongem", "sludgebomb", "snorlax"}, {"groundgem", "earthquake", "snorlax"},
+        {"flyinggem", "airslash", "snorlax"}, {"psychicgem", "psychic", "snorlax"}, {"buggem", "bugbuzz", "snorlax"},
+        {"rockgem", "rockslide", "snorlax"}, {"ghostgem", "shadowball", "blastoise"}, {"dragongem", "dragonclaw", "snorlax"},
+        {"darkgem", "crunch", "snorlax"}, {"steelgem", "ironhead", "snorlax"}, {"fairygem", "dazzlinggleam", "snorlax"},
+    };
+    for (const GemCase& gc : gemCases) {
+        CHECK(d.items.at(gc.gem).isGem);
+        const MoveData& mv = d.Move(gc.move);
+        ScriptedRng rng(OneHitQueue(mv));
+        Battle bt(d, std::vector<BattlePokemon>{MonIt("mew", 50, "", gc.gem, {gc.move})},
+                 std::vector<BattlePokemon>{Mon(gc.def, 50, {"splash"})}, rng);
+        bt.Start();
+        bt.ChooseMove(0, 0);
+        bt.ChooseMove(1, 0);
+        bt.Step();
+        CHECK(bt.Get(0).itemId.empty());
+        CHECK(bt.Get(1).hp < bt.Get(1).stats[StatHp]);
+        CHECK(rng.Empty());
+        if (std::string(gc.gem) != "normalgem") {
+            ScriptedRng rng2({0, 1, 15});
+            Battle bt2(d, std::vector<BattlePokemon>{MonIt("mew", 50, "", gc.gem, {"tackle"})},
+                      std::vector<BattlePokemon>{Mon("snorlax", 50, {"splash"})}, rng2);
+            bt2.Start();
+            bt2.ChooseMove(0, 0);
+            bt2.ChooseMove(1, 0);
+            bt2.Step();
+            CHECK(bt2.Get(0).itemId == gc.gem);
+            CHECK(rng2.Empty());
+        }
+    }
+}
+
+TEST(m1h3_stat_and_heal_berries) {
+    CcData& d = D();
+    auto splashTurn = [&](BattlePokemon a, BattlePokemon b, std::vector<int> q) {
+        ScriptedRng rng(q);
+        Battle bt(d, std::vector<BattlePokemon>{a}, std::vector<BattlePokemon>{b}, rng);
+        bt.Start();
+        bt.ChooseMove(0, 0);
+        bt.ChooseMove(1, 0);
+        bt.Step();
+        CHECK(rng.Empty());
+        return bt;
+    };
+    // Umbrales exactos con maxPS 235: mitad 117 (si) / 118 (no); cuarto 58 / 59.
+    {
+        ScriptedRng rn({});
+        Battle b1(d, std::vector<BattlePokemon>{MonIt("snorlax", 50, "", "oranberry", {"splash"})},
+                   std::vector<BattlePokemon>{Mon("mew", 50, {"splash"})}, rn);
+        b1.Start();
+        b1.Mutable(0).hp = 117;
+        b1.ChooseMove(0, 0);
+        b1.ChooseMove(1, 0);
+        b1.Step();
+        CHECK(b1.Get(0).hp == 127 && b1.Get(0).itemId.empty() && rn.Empty());
+        ScriptedRng rn2({});
+        Battle b2(d, std::vector<BattlePokemon>{MonIt("snorlax", 50, "", "oranberry", {"splash"})},
+                   std::vector<BattlePokemon>{Mon("mew", 50, {"splash"})}, rn2);
+        b2.Start();
+        b2.Mutable(0).hp = 118;
+        b2.ChooseMove(0, 0);
+        b2.ChooseMove(1, 0);
+        b2.Step();
+        CHECK(b2.Get(0).hp == 118 && b2.Get(0).itemId == "oranberry" && rn2.Empty());
+        ScriptedRng rs({});
+        Battle s1(d, std::vector<BattlePokemon>{MonIt("snorlax", 50, "", "sitrusberry", {"splash"})},
+                   std::vector<BattlePokemon>{Mon("mew", 50, {"splash"})}, rs);
+        s1.Start();
+        s1.Mutable(0).hp = 117;
+        s1.ChooseMove(0, 0);
+        s1.ChooseMove(1, 0);
+        s1.Step();
+        CHECK(s1.Get(0).hp == 175 && s1.Get(0).itemId.empty() && rs.Empty());
+        ScriptedRng rs2({});
+        Battle s2(d, std::vector<BattlePokemon>{MonIt("snorlax", 50, "", "sitrusberry", {"splash"})},
+                   std::vector<BattlePokemon>{Mon("mew", 50, {"splash"})}, rs2);
+        s2.Start();
+        s2.Mutable(0).hp = 118;
+        s2.ChooseMove(0, 0);
+        s2.ChooseMove(1, 0);
+        s2.Step();
+        CHECK(s2.Get(0).hp == 118 && s2.Get(0).itemId == "sitrusberry" && rs2.Empty());
+    }
+    // Aguav: 4 Seismic Toss -> 35 -> come -> 113 (cura floor(235/3)=78).
+    {
+        ScriptedRng rng({0, 0, 0, 0});
+        Battle bt(d, std::vector<BattlePokemon>{Mon("mew", 50, {"seismictoss"})},
+                  std::vector<BattlePokemon>{MonIt("snorlax", 50, "", "aguavberry", {"splash"})}, rng);
+        bt.Start();
+        for (int t = 0; t < 4; ++t) {
+            bt.ChooseMove(0, 0);
+            bt.ChooseMove(1, 0);
+            bt.Step();
+            if (t < 3) CHECK(bt.Get(1).hp == 185 - 50 * t);
+        }
+        CHECK(bt.Get(1).hp == 113 && bt.Get(1).itemId.empty());
+        CHECK(rng.Empty());
+    }
+    // Figy con naturaleza Modest (-Atk): T4 come, cura 78 y se confunde (Random(2,6) raw 0 => 2); su accion
+    // en el mismo turno: 33% raw 0 -> autogolpe 26 -> 87.
+    {
+        ScriptedRng rng({0, 0, 0, 0, 0, 0, 0});
+        Battle bt(d, std::vector<BattlePokemon>{Mon("mew", 50, {"seismictoss"})},
+                  std::vector<BattlePokemon>{MonIt("snorlax", 50, "", "figyberry", {"splash"}, "modest")}, rng);
+        bt.Start();
+        for (int t = 0; t < 3; ++t) {
+            bt.ChooseMove(0, 0);
+            bt.ChooseMove(1, 0);
+            bt.Step();
+        }
+        CHECK(bt.Get(1).hp == 85);
+        bt.ChooseMove(0, 0);
+        bt.ChooseMove(1, 0);
+        bt.Step();
+        CHECK(bt.Get(1).hp == 87 && bt.Get(1).itemId.empty() && bt.Get(1).confused);
+        CHECK(rng.Empty());
+    }
+    // Figy con Own Tempo: cura igual (113) y bloquea confusion sin consumir Random(2,6).
+    {
+        ScriptedRng rng({0, 0, 0, 0});
+        Battle bt(d, std::vector<BattlePokemon>{Mon("mew", 50, {"seismictoss"})},
+                  std::vector<BattlePokemon>{MonIt("snorlax", 50, "owntempo", "figyberry", {"splash"}, "modest")}, rng);
+        bt.Start();
+        for (int t = 0; t < 4; ++t) {
+            bt.ChooseMove(0, 0);
+            bt.ChooseMove(1, 0);
+            bt.Step();
+        }
+        CHECK(bt.Get(1).hp == 113 && bt.Get(1).itemId.empty() && !bt.Get(1).confused);
+        CHECK(rng.Empty());
+    }
+    // Naturalezas de las 5 bayas curativas: coincide minus -> confusion; si no, no.
+    struct HealNature { const char* berry; const char* confuseNature; const char* safeNature; };
+    static const HealNature healNatures[] = {
+        {"aguavberry", "lax", "modest"}, {"wikiberry", "adamant", "mild"}, {"magoberry", "brave", "timid"},
+        {"figyberry", "modest", "lax"}, {"iapapaberry", "mild", "brave"},
+    };
+    for (const HealNature& hn : healNatures) {
+        {
+            ScriptedRng rng({0, 99}); // confusion Random(2,6) raw 0 -> 2; luego chequeo 33% raw 99 (no autogolpe)
+            Battle bt(d, std::vector<BattlePokemon>{MonIt("snorlax", 50, "", hn.berry, {"splash"}, hn.confuseNature)},
+                      std::vector<BattlePokemon>{Mon("mew", 50, {"splash"})}, rng);
+            bt.Start();
+            bt.Mutable(0).hp = 30;
+            bt.ChooseMove(0, 0);
+            bt.ChooseMove(1, 0);
+            bt.Step();
+            CHECK(bt.Get(0).hp == 108 && bt.Get(0).itemId.empty());
+            CHECK(bt.Get(0).confused);
+            CHECK(rng.Empty());
+        }
+        {
+            ScriptedRng rng({});
+            Battle bt(d, std::vector<BattlePokemon>{MonIt("snorlax", 50, "", hn.berry, {"splash"}, hn.safeNature)},
+                      std::vector<BattlePokemon>{Mon("mew", 50, {"splash"})}, rng);
+            bt.Start();
+            bt.Mutable(0).hp = 30;
+            bt.ChooseMove(0, 0);
+            bt.ChooseMove(1, 0);
+            bt.Step();
+            CHECK(bt.Get(0).hp == 108 && bt.Get(0).itemId.empty() && !bt.Get(0).confused);
+            CHECK(rng.Empty());
+        }
+    }
+    // Starf: cuarto -> Random(5) decide stat (+2): raw 0 Atk, raw 1 Def; todo a +6 no tira y se consume igual.
+    {
+        ScriptedRng rng({0, 0, 0, 0, 0});
+        Battle bt(d, std::vector<BattlePokemon>{Mon("mew", 50, {"seismictoss"})},
+                  std::vector<BattlePokemon>{MonIt("snorlax", 50, "", "starfberry", {"splash"})}, rng);
+        bt.Start();
+        for (int t = 0; t < 4; ++t) {
+            bt.ChooseMove(0, 0);
+            bt.ChooseMove(1, 0);
+            bt.Step();
+        }
+        CHECK(bt.Get(1).hp == 35 && bt.Get(1).boosts[StatAtk] == 2 && bt.Get(1).itemId.empty());
+        CHECK(rng.Empty());
+    }
+    {
+        ScriptedRng rng({0, 0, 0, 0, 1});
+        Battle bt(d, std::vector<BattlePokemon>{Mon("mew", 50, {"seismictoss"})},
+                  std::vector<BattlePokemon>{MonIt("snorlax", 50, "", "starfberry", {"splash"})}, rng);
+        bt.Start();
+        for (int t = 0; t < 4; ++t) {
+            bt.ChooseMove(0, 0);
+            bt.ChooseMove(1, 0);
+            bt.Step();
+        }
+        CHECK(bt.Get(1).hp == 35 && bt.Get(1).boosts[StatDef] == 2 && bt.Get(1).itemId.empty());
+        CHECK(rng.Empty());
+    }
+    {
+        ScriptedRng rng({});
+        Battle bt(d, std::vector<BattlePokemon>{MonIt("snorlax", 50, "", "starfberry", {"splash"})},
+                  std::vector<BattlePokemon>{Mon("mew", 50, {"splash"})}, rng);
+        bt.Start();
+        for (int i = StatAtk; i < BoostCount; ++i) bt.Mutable(0).boosts[i] = 6;
+        bt.Mutable(0).hp = 30;
+        bt.ChooseMove(0, 0);
+        bt.ChooseMove(1, 0);
+        bt.Step();
+        CHECK(bt.Get(0).itemId.empty());
+        for (int i = StatAtk; i < BoostCount; ++i) CHECK(bt.Get(0).boosts[i] == 6);
+        CHECK(rng.Empty());
+    }
+    // Lansat: come al cuarto -> focusenergy (+2 critRatio): Tackle tira Random(2) (raw 0 crit) -> Mew 136.
+    {
+        ScriptedRng rng({0, 0, 15});
+        Battle bt(d, std::vector<BattlePokemon>{MonIt("snorlax", 50, "", "lansatberry", {"tackle"})},
+                  std::vector<BattlePokemon>{Mon("mew", 50, {"splash"})}, rng);
+        bt.Start();
+        bt.Mutable(0).hp = 30;
+        bt.ChooseMove(0, 0);
+        bt.ChooseMove(1, 0);
+        bt.Step();
+        CHECK(bt.Get(0).focusEnergy && bt.Get(0).itemId.empty());
+        CHECK(bt.Get(1).hp == 136);
+        CHECK(rng.Empty());
+    }
+    // Focus Energy (movimiento) activa el mismo volatil.
+    {
+        ScriptedRng rng({});
+        Battle bt(d, std::vector<BattlePokemon>{Mon("mew", 50, {"focusenergy"})},
+                  std::vector<BattlePokemon>{Mon("snorlax", 50, {"splash"})}, rng);
+        bt.Start();
+        bt.ChooseMove(0, 0);
+        bt.ChooseMove(1, 0);
+        bt.Step();
+        CHECK(bt.Get(0).focusEnergy);
+        CHECK(rng.Empty());
+    }
+    // Leppa: al gastar el ultimo PP, el Update posterior restaura 10 PP (tope = pp base del motor).
+    {
+        ScriptedRng rng({0, 1, 15});
+        Battle bt(d, std::vector<BattlePokemon>{MonIt("snorlax", 50, "", "leppaberry", {"tackle"})},
+                  std::vector<BattlePokemon>{Mon("mew", 50, {"splash"})}, rng);
+        bt.Start();
+        bt.Mutable(0).pp[0] = 1;
+        bt.ChooseMove(0, 0);
+        bt.ChooseMove(1, 0);
+        bt.Step();
+        CHECK(bt.Get(0).pp[0] == 10 && bt.Get(0).itemId.empty());
+        CHECK(bt.Get(1).hp == 150);
+        CHECK(rng.Empty());
+    }
+    {
+        ScriptedRng rng({});
+        Battle bt(d, std::vector<BattlePokemon>{MonIt("mew", 50, "", "leppaberry", {"recover"})},
+                  std::vector<BattlePokemon>{Mon("snorlax", 50, {"splash"})}, rng);
+        bt.Start();
+        bt.Mutable(0).pp[0] = 0;
+        bt.ChooseMove(0, 0);
+        bt.ChooseMove(1, 0);
+        bt.Step();
+        CHECK(bt.Get(0).pp[0] == 5 && bt.Get(0).itemId.empty()); // 5 PP base en el motor; min(0+10, 5)
+        CHECK(rng.Empty());
+    }
+    // Kee/Maranga: se disparan en AfterMoveSecondary (una vez por movimiento, no por golpe).
+    {
+        Battle bt = splashTurn(Mon("mew", 50, {"tackle"}), MonIt("snorlax", 50, "", "keeberry", {"splash"}), {0, 1, 15});
+        CHECK(bt.Get(1).hp == 213 && bt.Get(1).boosts[StatDef] == 1 && bt.Get(1).itemId.empty());
+        Battle bt2 = splashTurn(Mon("mew", 50, {"watergun"}), MonIt("snorlax", 50, "", "keeberry", {"splash"}), {0, 1, 15});
+        CHECK(bt2.Get(1).hp == 220 && bt2.Get(1).boosts[StatDef] == 0 && bt2.Get(1).itemId == "keeberry");
+        Battle bt3 = splashTurn(Mon("mew", 50, {"watergun"}), MonIt("snorlax", 50, "", "marangaberry", {"splash"}), {0, 1, 15});
+        CHECK(bt3.Get(1).hp == 220 && bt3.Get(1).boosts[StatSpd] == 1 && bt3.Get(1).itemId.empty());
+        Battle bt4 = splashTurn(Mon("mew", 50, {"tackle"}), MonIt("snorlax", 50, "", "marangaberry", {"splash"}), {0, 1, 15});
+        CHECK(bt4.Get(1).hp == 213 && bt4.Get(1).boosts[StatSpd] == 0 && bt4.Get(1).itemId == "marangaberry");
+        Battle bt5 = splashTurn(Mon("mew", 50, {"bulletseed"}), MonIt("snorlax", 50, "", "keeberry", {"splash"}), {0, 0, 1, 15, 1, 15});
+        CHECK(bt5.Get(1).hp == 207 && bt5.Get(1).boosts[StatDef] == 1 && bt5.Get(1).itemId.empty());
+        // Dano fijo (Seismic Toss es Fisico): Kee se activa si el objetivo sobrevive.
+        Battle bt6 = splashTurn(Mon("mew", 50, {"seismictoss"}), MonIt("snorlax", 50, "", "keeberry", {"splash"}), {0});
+        CHECK(bt6.Get(1).hp == 185 && bt6.Get(1).boosts[StatDef] == 1 && bt6.Get(1).itemId.empty());
+    }
+}
+
+TEST(m1h3_status_berries) {
+    CcData& d = D();
+    auto run = [&](const char* attackerMove, const char* item, std::vector<int> q) {
+        ScriptedRng rng(q);
+        Battle bt(d, std::vector<BattlePokemon>{Mon("mew", 50, {attackerMove})},
+                  std::vector<BattlePokemon>{MonIt("snorlax", 50, "", item, {"tackle"})}, rng);
+        bt.Start();
+        bt.ChooseMove(0, 0);
+        bt.ChooseMove(1, 0);
+        bt.Step();
+        CHECK(rng.Empty());
+        return bt;
+    };
+    // Sondas m1h3_chesto_spore / cheri_twave / rawst_wisp / pecha_toxic / persim_confuse / aspear_icebeam.
+    {
+        Battle b = run("spore", "chestoberry", {0, 0, 0, 1, 15});
+        CHECK(b.Get(1).status == Status::None && b.Get(1).itemId.empty() && b.Get(0).hp == 150);
+        Battle b2 = run("thunderwave", "cheriberry", {0, 0, 1, 15});
+        CHECK(b2.Get(1).status == Status::None && b2.Get(1).itemId.empty() && b2.Get(0).hp == 150);
+        Battle b3 = run("willowisp", "rawstberry", {0, 0, 1, 15});
+        CHECK(b3.Get(1).status == Status::None && b3.Get(1).itemId.empty() && b3.Get(0).hp == 150);
+        Battle b4 = run("toxic", "pechaberry", {0, 0, 1, 15});
+        CHECK(b4.Get(1).status == Status::None && b4.Get(1).itemId.empty() && b4.Get(0).hp == 150);
+        Battle b5 = run("confuseray", "persimberry", {0, 0, 0, 1, 15});
+        CHECK(!b5.Get(1).confused && b5.Get(1).itemId.empty() && b5.Get(0).hp == 150);
+        Battle b6 = run("icebeam", "aspearberry", {0, 1, 15, 0, 0, 1, 15});
+        CHECK(b6.Get(1).status == Status::None && b6.Get(1).itemId.empty() && b6.Get(0).hp == 150);
+        CHECK(b6.Get(1).hp == 203);
+        CHECK(b6.FindEvent(EventType::StatusCured) != nullptr);
+    }
+    // Baya de estado equivocada no cura ni se consume (Rawst con paralisis).
+    {
+        ScriptedRng rng({0, 1}); // Thunder Wave acc 0; Snorlax intenta Splash y tira paralisis total (raw 1: no)
+        Battle bt(d, std::vector<BattlePokemon>{Mon("mew", 50, {"thunderwave"})},
+                  std::vector<BattlePokemon>{MonIt("snorlax", 50, "", "rawstberry", {"splash"})}, rng);
+        bt.Start();
+        bt.ChooseMove(0, 0);
+        bt.ChooseMove(1, 0);
+        bt.Step();
+        CHECK(bt.Get(1).status == Status::Paralysis && bt.Get(1).itemId == "rawstberry");
+        CHECK(rng.Empty());
+    }
+}
+
+TEST(m1h3_herbs_cloak_goggles_amulet) {
+    CcData& d = D();
+    auto run = [&](BattlePokemon a, BattlePokemon b, std::vector<int> q) {
+        ScriptedRng rng(q);
+        Battle bt(d, std::vector<BattlePokemon>{a}, std::vector<BattlePokemon>{b}, rng);
+        bt.Start();
+        bt.ChooseMove(0, 0);
+        bt.ChooseMove(1, 0);
+        bt.Step();
+        CHECK(rng.Empty());
+        return bt;
+    };
+    // --- White Herb ---
+    {
+        Battle bt = run(MonIt("mew", 50, "", "whiteherb", {"closecombat"}), Mon("snorlax", 50, {"splash"}), {0, 1, 15, 0});
+        CHECK(bt.Get(1).hp == 107);
+        CHECK(bt.Get(0).boosts[StatDef] == 0 && bt.Get(0).boosts[StatSpd] == 0 && bt.Get(0).itemId.empty());
+    }
+    { // Overheat T1 restaura SpA; T2 sin hierba queda -2 (mismo dano ambos turnos: 45).
+        ScriptedRng rng({0, 1, 15, 0, 0, 1, 15, 0});
+        Battle bt(d, std::vector<BattlePokemon>{MonIt("mew", 50, "", "whiteherb", {"overheat"})},
+                  std::vector<BattlePokemon>{Mon("snorlax", 50, {"splash"})}, rng);
+        bt.Start();
+        bt.ChooseMove(0, 0);
+        bt.ChooseMove(1, 0);
+        bt.Step();
+        CHECK(bt.Get(1).hp == 190 && bt.Get(0).boosts[StatSpa] == 0 && bt.Get(0).itemId.empty());
+        bt.ChooseMove(0, 0);
+        bt.ChooseMove(1, 0);
+        bt.Step();
+        CHECK(bt.Get(1).hp == 145 && bt.Get(0).boosts[StatSpa] == -2);
+        CHECK(rng.Empty());
+    }
+    { // Growl rival: White Herb restaura antes de que Snorlax actue (Tackle a Atk 0 -> Mew 150).
+        Battle bt = run(Mon("mew", 50, {"growl"}), MonIt("snorlax", 50, "", "whiteherb", {"tackle"}), {0, 0, 1, 15});
+        CHECK(bt.Get(1).boosts[StatAtk] == 0 && bt.Get(1).itemId.empty() && bt.Get(0).hp == 150);
+    }
+    { // Sticky Web al entrar: -1 Vel -> White Herb -> 0 y consumida.
+        ScriptedRng rng({});
+        Battle bt(d, std::vector<BattlePokemon>{Mon("mew", 50, {"stickyweb", "splash"})},
+                  std::vector<BattlePokemon>{Mon("pikachu", 50, {"splash"}), MonIt("snorlax", 50, "", "whiteherb", {"splash"})}, rng);
+        bt.Start();
+        bt.ChooseMove(0, 0);
+        bt.ChooseMove(1, 0);
+        bt.Step();
+        bt.ChooseMove(0, 1);
+        bt.ChooseSwitch(1, 1);
+        bt.Step();
+        CHECK(bt.Get(1).speciesId == "snorlax" && bt.Get(1).boosts[StatSpe] == 0 && bt.Get(1).itemId.empty());
+        CHECK(rng.Empty());
+    }
+    { // Cambio del rival a Arcanine (Intimidate): -1 Atk -> White Herb -> 0 antes de que actue Snorlax.
+        ScriptedRng rng({0, 1, 15});
+        Battle bt(d, std::vector<BattlePokemon>{MonIt("snorlax", 50, "", "whiteherb", {"tackle", "splash"})},
+                  std::vector<BattlePokemon>{Mon("pikachu", 50, {"splash"}), MonAb("arcanine", 50, "intimidate", {"splash"})}, rng);
+        bt.Start();
+        bt.ChooseMove(0, 1);
+        bt.ChooseMove(1, 0);
+        bt.Step();
+        bt.ChooseMove(0, 0);
+        bt.ChooseSwitch(1, 1);
+        bt.Step();
+        CHECK(bt.Get(0).boosts[StatAtk] == 0 && bt.Get(0).itemId.empty());
+        CHECK(bt.Get(1).speciesId == "arcanine" && bt.Get(1).hp == 135);
+        CHECK(rng.Empty());
+    }
+    { // Lider inicial: Intimidate rival -> White Herb restaura y se consume; control sin hierba queda -1.
+        ScriptedRng rng({});
+        Battle bt(d, std::vector<BattlePokemon>{MonIt("snorlax", 50, "", "whiteherb", {"splash"})},
+                  std::vector<BattlePokemon>{MonAb("arcanine", 50, "intimidate", {"splash"})}, rng);
+        bt.Start();
+        bt.ChooseMove(0, 0);
+        bt.ChooseMove(1, 0);
+        bt.Step();
+        CHECK(bt.Get(0).boosts[StatAtk] == 0 && bt.Get(0).itemId.empty());
+        CHECK(rng.Empty());
+        ScriptedRng rng2({});
+        Battle bt2(d, std::vector<BattlePokemon>{Mon("snorlax", 50, {"splash"})},
+                   std::vector<BattlePokemon>{MonAb("arcanine", 50, "intimidate", {"splash"})}, rng2);
+        bt2.Start();
+        bt2.ChooseMove(0, 0);
+        bt2.ChooseMove(1, 0);
+        bt2.Step();
+        CHECK(bt2.Get(0).boosts[StatAtk] == -1);
+        CHECK(rng2.Empty());
+    }
+    // --- Mirror Herb ---
+    { // Copia Swords Dance (+2 Atk) tras el movimiento del rival y se consume.
+        Battle bt = run(MonIt("snorlax", 50, "", "mirrorherb", {"splash"}), Mon("mew", 50, {"swordsdance"}), {});
+        CHECK(bt.Get(0).boosts[StatAtk] == 2 && bt.Get(0).itemId.empty());
+    }
+    { // Dragon Dance: copia +1 Atk y +1 Vel.
+        Battle bt = run(MonIt("snorlax", 50, "", "mirrorherb", {"splash"}), Mon("mew", 50, {"dragondance"}), {});
+        CHECK(bt.Get(0).boosts[StatAtk] == 1 && bt.Get(0).boosts[StatSpe] == 1 && bt.Get(0).itemId.empty());
+    }
+    { // Subidas propias: no se copian ni consume.
+        Battle bt = run(MonIt("snorlax", 50, "", "mirrorherb", {"swordsdance"}), Mon("mew", 50, {"splash"}), {});
+        CHECK(bt.Get(0).boosts[StatAtk] == 2 && bt.Get(0).itemId == "mirrorherb");
+    }
+    { // Sticky Web (bajada): no copia ni consume.
+        ScriptedRng rng({});
+        Battle bt(d, std::vector<BattlePokemon>{Mon("pikachu", 50, {"splash"}), MonIt("snorlax", 50, "", "mirrorherb", {"splash"})},
+                  std::vector<BattlePokemon>{Mon("mew", 50, {"stickyweb", "splash"})}, rng);
+        bt.Start();
+        bt.ChooseMove(0, 0);
+        bt.ChooseMove(1, 0);
+        bt.Step();
+        bt.ChooseSwitch(0, 1);
+        bt.ChooseMove(1, 1);
+        bt.Step();
+        CHECK(bt.Get(0).speciesId == "snorlax" && bt.Get(0).boosts[StatSpe] == -1 && bt.Get(0).itemId == "mirrorherb");
+        CHECK(rng.Empty());
+    }
+    { // Al tope +6: consume igualmente y el boost queda en +0.
+        ScriptedRng rng({});
+        Battle bt(d, std::vector<BattlePokemon>{MonIt("snorlax", 50, "", "mirrorherb", {"swordsdance", "splash"})},
+                  std::vector<BattlePokemon>{Mon("mew", 50, {"splash", "swordsdance"})}, rng);
+        bt.Start();
+        for (int t = 0; t < 3; ++t) {
+            bt.ChooseMove(0, 0);
+            bt.ChooseMove(1, 0);
+            bt.Step();
+        }
+        CHECK(bt.Get(0).boosts[StatAtk] == 6);
+        bt.ChooseMove(0, 1);
+        bt.ChooseMove(1, 1);
+        bt.Step();
+        CHECK(bt.Get(0).boosts[StatAtk] == 6 && bt.Get(0).itemId.empty());
+        CHECK(bt.Get(1).boosts[StatAtk] == 2);
+        CHECK(rng.Empty());
+    }
+    { // Copia el delta ya topado del rival: Mew a +5 usa Swords Dance (+1 real) -> Mirror Herb copia +1.
+        ScriptedRng rng({});
+        Battle bt(d, std::vector<BattlePokemon>{MonIt("snorlax", 50, "", "mirrorherb", {"splash"})},
+                  std::vector<BattlePokemon>{Mon("mew", 50, {"swordsdance"})}, rng);
+        bt.Start();
+        bt.Mutable(1).boosts[StatAtk] = 5;
+        bt.ChooseMove(0, 0);
+        bt.ChooseMove(1, 0);
+        bt.Step();
+        CHECK(bt.Get(1).boosts[StatAtk] == 6);
+        CHECK(bt.Get(0).boosts[StatAtk] == 1 && bt.Get(0).itemId.empty());
+        CHECK(rng.Empty());
+    }
+    // --- Covert Cloak ---
+    { // Rock Slide vs Covert Cloak: sin tirada de flinch; Snorlax Tacklea ese turno.
+        Battle bt = run(Mon("mew", 50, {"rockslide"}), MonIt("snorlax", 50, "", "covertcloak", {"tackle"}), {0, 1, 15, 0, 1, 15});
+        CHECK(bt.Get(1).hp == 195 && bt.Get(0).hp == 150);
+    }
+    { // Sin capa: tirada de flinch 30% (raw 0) y Snorlax no se mueve.
+        Battle bt = run(Mon("mew", 50, {"rockslide"}), Mon("snorlax", 50, {"tackle"}), {0, 1, 15, 0});
+        CHECK(bt.Get(1).hp == 195 && bt.Get(0).hp == 175);
+    }
+    { // Secundario con self (Flame Charge): no se filtra; se tira Random(100) y sube Vel.
+        Battle bt = run(Mon("mew", 50, {"flamecharge"}), MonIt("snorlax", 50, "", "covertcloak", {"splash"}), {0, 1, 15, 0});
+        CHECK(bt.Get(0).boosts[StatSpe] == 1 && bt.Get(1).hp == 207);
+    }
+    // --- Safety Goggles ---
+    { // Spore (polvo): bloqueado en TryHit antes de precision, sin tiradas.
+        ScriptedRng rng({});
+        Battle bt(d, std::vector<BattlePokemon>{Mon("mew", 50, {"spore"})},
+                  std::vector<BattlePokemon>{MonIt("snorlax", 50, "", "safetygoggles", {"splash"})}, rng);
+        bt.Start();
+        bt.ChooseMove(0, 0);
+        bt.ChooseMove(1, 0);
+        bt.Step();
+        CHECK(bt.Get(1).status == Status::None && bt.Get(1).hp == 235);
+        CHECK(rng.Empty());
+    }
+    { // Dano de arena: inmune con gafas; Mew 175 -> 165 -> 155.
+        ScriptedRng rng({});
+        Battle bt(d, std::vector<BattlePokemon>{Mon("mew", 50, {"sandstorm", "splash"})},
+                  std::vector<BattlePokemon>{MonIt("snorlax", 50, "", "safetygoggles", {"splash"})}, rng);
+        bt.Start();
+        bt.ChooseMove(0, 0);
+        bt.ChooseMove(1, 0);
+        bt.Step();
+        CHECK(bt.Get(0).hp == 165 && bt.Get(1).hp == 235);
+        bt.ChooseMove(0, 1);
+        bt.ChooseMove(1, 0);
+        bt.Step();
+        CHECK(bt.Get(0).hp == 155 && bt.Get(1).hp == 235);
+        CHECK(rng.Empty());
+    }
+    { // No protege de movimientos de estado que no son polvo (Thunder Wave).
+        ScriptedRng rng({0, 1}); // Thunder Wave acc 0; Snorlax paralizado intenta Splash: random(4) raw 1 (no lo paraliza)
+        Battle bt(d, std::vector<BattlePokemon>{Mon("mew", 50, {"thunderwave"})},
+                  std::vector<BattlePokemon>{MonIt("snorlax", 50, "", "safetygoggles", {"splash"})}, rng);
+        bt.Start();
+        bt.ChooseMove(0, 0);
+        bt.ChooseMove(1, 0);
+        bt.Step();
+        CHECK(bt.Get(1).status == Status::Paralysis);
+        CHECK(rng.Empty());
+    }
+    // --- Clear Amulet ---
+    { // Growl bloqueado: no baja y el movimiento falla.
+        ScriptedRng rng({0});
+        Battle bt(d, std::vector<BattlePokemon>{Mon("mew", 50, {"growl"})},
+                  std::vector<BattlePokemon>{MonIt("snorlax", 50, "", "clearamulet", {"splash"})}, rng);
+        bt.Start();
+        bt.ChooseMove(0, 0);
+        bt.ChooseMove(1, 0);
+        bt.Step();
+        CHECK(bt.Get(1).boosts[StatAtk] == 0 && bt.Get(1).itemId == "clearamulet");
+        CHECK(bt.FindEvent(EventType::Failed) != nullptr);
+        CHECK(rng.Empty());
+    }
+    { // Sticky Web bloqueada (source = rival).
+        ScriptedRng rng({});
+        Battle bt(d, std::vector<BattlePokemon>{Mon("pikachu", 50, {"splash"}), MonIt("snorlax", 50, "", "clearamulet", {"splash"})},
+                  std::vector<BattlePokemon>{Mon("mew", 50, {"stickyweb", "splash"})}, rng);
+        bt.Start();
+        bt.ChooseMove(0, 0);
+        bt.ChooseMove(1, 0);
+        bt.Step();
+        bt.ChooseSwitch(0, 1);
+        bt.ChooseMove(1, 1);
+        bt.Step();
+        CHECK(bt.Get(0).speciesId == "snorlax" && bt.Get(0).boosts[StatSpe] == 0 && bt.Get(0).itemId == "clearamulet");
+        CHECK(rng.Empty());
+    }
+    { // Bajadas propias (Close Combat) no se bloquean.
+        Battle bt = run(MonIt("mew", 50, "", "clearamulet", {"closecombat"}), Mon("snorlax", 50, {"splash"}), {0, 1, 15, 0});
+        CHECK(bt.Get(0).boosts[StatDef] == -1 && bt.Get(0).boosts[StatSpd] == -1 && bt.Get(0).itemId == "clearamulet");
+        CHECK(bt.Get(1).hp == 107);
+    }
+    { // Secundario de bajada (Shadow Ball): la tirada se consume pero SpD no baja.
+        Battle bt = run(Mon("mew", 50, {"shadowball"}), MonIt("blastoise", 50, "", "clearamulet", {"splash"}), {0, 1, 15, 0});
+        CHECK(bt.Get(1).hp == 125 && bt.Get(1).boosts[StatSpd] == 0 && bt.Get(1).itemId == "clearamulet");
+    }
+    { // Intimidate bloqueado al entrar.
+        ScriptedRng rng({});
+        Battle bt(d, std::vector<BattlePokemon>{MonIt("snorlax", 50, "", "clearamulet", {"splash"})},
+                  std::vector<BattlePokemon>{MonAb("arcanine", 50, "intimidate", {"splash"})}, rng);
+        bt.Start();
+        bt.ChooseMove(0, 0);
+        bt.ChooseMove(1, 0);
+        bt.Step();
+        CHECK(bt.Get(0).boosts[StatAtk] == 0 && bt.Get(0).itemId == "clearamulet");
+        CHECK(rng.Empty());
+    }
+}
+
+// ---------------------------------------------------------------- M1h4/M1h5: objetos (cuarto/quinto lote)
+
+static std::vector<int> MoveSides(const Battle& b) {
+    std::vector<int> v;
+    for (const Event& e : b.Events()) {
+        if (e.type == EventType::MoveUsed) v.push_back(e.side);
+    }
+    return v;
+}
+
+TEST(m1h4_accuracy_crit_and_power) {
+    CcData& d = D();
+    auto run = [&](BattlePokemon a, BattlePokemon b, std::vector<int> q) {
+        ScriptedRng rng(q);
+        Battle bt(d, std::vector<BattlePokemon>{a}, std::vector<BattlePokemon>{b}, rng);
+        bt.Start();
+        bt.ChooseMove(0, 0);
+        bt.ChooseMove(1, 0);
+        bt.Step();
+        CHECK(rng.Empty());
+        return bt;
+    };
+    // Sondas m1h4_scopelens_*/razorclaw_crit: +1 critRatio (1/8).
+    {
+        Battle bt = run(MonIt("mew", 50, "", "scopelens", {"tackle"}), Mon("snorlax", 50, {"splash"}), {0, 0, 15});
+        CHECK(bt.Get(1).hp == 202);
+        Battle bt2 = run(MonIt("mew", 50, "", "scopelens", {"tackle"}), Mon("snorlax", 50, {"splash"}), {0, 1, 15});
+        CHECK(bt2.Get(1).hp == 213);
+        Battle bt3 = run(MonIt("mew", 50, "", "razorclaw", {"tackle"}), Mon("snorlax", 50, {"splash"}), {0, 0, 15});
+        CHECK(bt3.Get(1).hp == 202);
+    }
+    // Muscle Band / Wise Glasses (prioridad 16, 4505).
+    CHECK(run(MonIt("mew", 50, "", "muscleband", {"tackle"}), Mon("snorlax", 50, {"splash"}), {0, 1, 15}).Get(1).hp == 211);
+    CHECK(run(Mon("mew", 50, {"tackle"}), Mon("snorlax", 50, {"splash"}), {0, 1, 15}).Get(1).hp == 213);
+    CHECK(run(MonIt("mew", 50, "", "wiseglasses", {"psychic"}), Mon("snorlax", 50, {"splash"}), {0, 1, 15, 99}).Get(1).hp == 183);
+    // Precision: Wide Lens 80->88; Bright Powder 80->72; ambos encadenados 4054 -> 79; Zoom Lens 80->96 si mueve
+    // segundo y 80 si mueve primero; Lax Incense igual que Bright Powder.
+    {
+        Battle bt = run(MonIt("mew", 50, "", "widelens", {"hydropump"}), Mon("snorlax", 50, {"splash"}), {87, 1, 15});
+        CHECK(bt.Get(1).hp == 196);
+        Battle bt2 = run(MonIt("mew", 50, "", "widelens", {"hydropump"}), Mon("snorlax", 50, {"splash"}), {88});
+        CHECK(bt2.Get(1).hp == 235 && bt2.FindEvent(EventType::Miss) != nullptr);
+        Battle bt3 = run(Mon("mew", 50, {"hydropump"}), MonIt("snorlax", 50, "", "brightpowder", {"splash"}), {71, 1, 15});
+        CHECK(bt3.Get(1).hp == 196);
+        Battle bt4 = run(Mon("mew", 50, {"hydropump"}), MonIt("snorlax", 50, "", "brightpowder", {"splash"}), {72});
+        CHECK(bt4.Get(1).hp == 235);
+        Battle bt5 = run(MonIt("mew", 50, "", "widelens", {"hydropump"}), MonIt("snorlax", 50, "", "brightpowder", {"splash"}), {78, 1, 15});
+        CHECK(bt5.Get(1).hp == 196);
+        Battle bt6 = run(MonIt("mew", 50, "", "widelens", {"hydropump"}), MonIt("snorlax", 50, "", "brightpowder", {"splash"}), {79});
+        CHECK(bt6.Get(1).hp == 235);
+        Battle bt7 = run(Mon("mew", 50, {"hydropump"}), MonIt("snorlax", 50, "", "laxincense", {"splash"}), {71, 1, 15});
+        CHECK(bt7.Get(1).hp == 196);
+        Battle bt8 = run(Mon("mew", 50, {"hydropump"}), MonIt("snorlax", 50, "", "laxincense", {"splash"}), {72});
+        CHECK(bt8.Get(1).hp == 235);
+        // Zoom Lens: Snorlax (lento) mueve despues de Mew Splash -> 80->96 (95 acierta / 96 falla).
+        Battle bt9 = run(MonIt("snorlax", 50, "", "zoomlens", {"hydropump"}), Mon("mew", 50, {"splash"}), {95, 1, 15});
+        CHECK(bt9.Get(1).hp == 145);
+        Battle bt10 = run(MonIt("snorlax", 50, "", "zoomlens", {"hydropump"}), Mon("mew", 50, {"splash"}), {96});
+        CHECK(bt10.Get(1).hp == 175);
+        // Mew con Zoom Lens mueve primero: 80 sin modificar; raw 80 falla.
+        Battle bt11 = run(MonIt("mew", 50, "", "zoomlens", {"hydropump"}), Mon("snorlax", 50, {"splash"}), {80});
+        CHECK(bt11.Get(1).hp == 235);
+    }
+    // Blunder Policy: fallo de precision -> consume y +2 Velocidad; inmunidad de tipo no lo dispara.
+    {
+        Battle bt = run(MonIt("mew", 50, "", "blunderpolicy", {"hydropump"}), Mon("snorlax", 50, {"splash"}), {99});
+        CHECK(bt.Get(0).boosts[StatSpe] == 2 && bt.Get(0).itemId.empty() && bt.Get(1).hp == 235);
+        Battle bt2 = run(MonIt("mew", 50, "", "blunderpolicy", {"thunderwave"}), Mon("sandshrew", 50, {"splash"}), {});
+        CHECK(bt2.Get(0).boosts[StatSpe] == 0 && bt2.Get(0).itemId == "blunderpolicy");
+    }
+}
+
+TEST(m1h4_flinch_loadeddice_focusband) {
+    CcData& d = D();
+    auto run = [&](BattlePokemon a, BattlePokemon b, std::vector<int> q) {
+        ScriptedRng rng(q);
+        Battle bt(d, std::vector<BattlePokemon>{a}, std::vector<BattlePokemon>{b}, rng);
+        bt.Start();
+        bt.ChooseMove(0, 0);
+        bt.ChooseMove(1, 0);
+        bt.Step();
+        CHECK(rng.Empty());
+        return bt;
+    };
+    // King's Rock / Razor Fang: anaden flinch 10% tras los secundarios; no lo anaden si ya hay flinch.
+    {
+        Battle bt = run(MonIt("mew", 50, "", "kingsrock", {"firepunch"}), Mon("snorlax", 50, {"tackle"}), {0, 1, 15, 0, 0});
+        CHECK(bt.Get(1).hp == 181 && bt.Get(1).status == Status::Burn && bt.Get(0).hp == 175);
+        Battle bt2 = run(MonIt("mew", 50, "", "kingsrock", {"firepunch"}), Mon("snorlax", 50, {"tackle"}), {0, 1, 15, 99, 0});
+        CHECK(bt2.Get(1).hp == 195 && bt2.Get(1).status == Status::None && bt2.Get(0).hp == 175);
+        Battle bt3 = run(MonIt("mew", 50, "", "kingsrock", {"ironhead"}), Mon("snorlax", 50, {"tackle"}), {0, 1, 15, 0});
+        CHECK(bt3.Get(1).hp == 192 && bt3.Get(0).hp == 175);
+        Battle bt4 = run(MonIt("mew", 50, "", "kingsrock", {"bulletseed"}), Mon("snorlax", 50, {"tackle"}), {0, 0, 1, 15, 0, 1, 15, 99});
+        CHECK(bt4.Get(1).hp == 207 && bt4.Get(0).hp == 175);
+        Battle bt5 = run(MonIt("mew", 50, "", "kingsrock", {"growl"}), Mon("snorlax", 50, {"splash"}), {0});
+        CHECK(bt5.Get(1).boosts[StatAtk] == -1);
+        Battle bt6 = run(MonIt("mew", 50, "", "kingsrock", {"seismictoss"}), Mon("snorlax", 50, {"tackle"}), {0, 0});
+        CHECK(bt6.Get(1).hp == 185 && bt6.Get(0).hp == 175);
+        Battle bt7 = run(MonIt("mew", 50, "", "kingsrock", {"stoneaxe"}), Mon("snorlax", 50, {"splash"}), {0, 1, 15, 99, 99});
+        CHECK(bt7.Get(1).hp == 200);
+        Battle bt8 = run(MonIt("mew", 50, "", "razorfang", {"tackle"}), Mon("snorlax", 50, {"tackle"}), {0, 1, 15, 0});
+        CHECK(bt8.Get(1).hp == 213 && bt8.Get(0).hp == 175);
+        // Covert Cloak filtra tambien el flinch anadido: sin tiradas de secundario.
+        Battle bt9 = run(MonIt("mew", 50, "", "kingsrock", {"firepunch"}), MonIt("snorlax", 50, "", "covertcloak", {"splash"}), {0, 1, 15});
+        CHECK(bt9.Get(1).hp == 195 && bt9.Get(1).status == Status::None);
+    }
+    // Loaded Dice: 2-5 golpes (Random(20); Random(2) solo si <4); Population Bomb 10-Random(7); anula multiaccuracy.
+    {
+        Battle bt = run(MonIt("mew", 50, "", "loadeddice", {"bulletseed"}), Mon("snorlax", 50, {"splash"}),
+                        {0, 0, 0, 1, 15, 1, 15, 1, 15, 1, 15, 1, 15});
+        CHECK(bt.Get(1).hp == 165);
+        Battle bt2 = run(MonIt("mew", 50, "", "loadeddice", {"bulletseed"}), Mon("snorlax", 50, {"splash"}),
+                         {0, 13, 1, 1, 15, 1, 15, 1, 15, 1, 15});
+        CHECK(bt2.Get(1).hp == 179);
+        Battle bt3 = run(MonIt("mew", 50, "", "loadeddice", {"bulletseed"}), Mon("snorlax", 50, {"splash"}),
+                         {0, 14, 1, 15, 1, 15, 1, 15, 1, 15});
+        CHECK(bt3.Get(1).hp == 179);
+        Battle bt4 = run(MonIt("mew", 50, "", "loadeddice", {"populationbomb"}), Mon("snorlax", 50, {"splash"}),
+                         {0, 3, 1, 15, 1, 15, 1, 15, 1, 15, 1, 15, 1, 15, 1, 15});
+        CHECK(bt4.Get(1).hp == 158);
+        Battle bt5 = run(MonIt("mew", 50, "", "loadeddice", {"populationbomb"}), Mon("snorlax", 50, {"splash"}),
+                         {0, 6, 1, 15, 1, 15, 1, 15, 1, 15});
+        CHECK(bt5.Get(1).hp == 191);
+        Battle bt6 = run(MonIt("mew", 50, "", "loadeddice", {"tripleaxel"}), Mon("snorlax", 50, {"splash"}),
+                         {0, 1, 15, 1, 15, 1, 15});
+        CHECK(bt6.Get(1).hp == 169);
+    }
+    // Focus Band: Random(10) en cada paquete de dano; raw 0 + letal + movimiento -> sobrevive con 1 PS.
+    {
+        ScriptedRng rng({0, 1, 0, 1, 0, 1, 0, 1, 0, 0});
+        Battle bt(d, std::vector<BattlePokemon>{Mon("mew", 50, {"seismictoss"})},
+                  std::vector<BattlePokemon>{MonIt("snorlax", 50, "", "focusband", {"splash"})}, rng);
+        bt.Start();
+        for (int t = 0; t < 4; ++t) {
+            bt.ChooseMove(0, 0);
+            bt.ChooseMove(1, 0);
+            bt.Step();
+        }
+        CHECK(bt.Get(1).hp == 35);
+        bt.ChooseMove(0, 0);
+        bt.ChooseMove(1, 0);
+        bt.Step();
+        CHECK(bt.Get(1).hp == 1 && bt.Get(1).itemId == "focusband");
+        CHECK(rng.Empty());
+        ScriptedRng rng2({0, 1, 0, 1, 0, 1, 0, 1, 0, 1});
+        Battle bt2(d, std::vector<BattlePokemon>{Mon("mew", 50, {"seismictoss"})},
+                   std::vector<BattlePokemon>{MonIt("snorlax", 50, "", "focusband", {"splash"})}, rng2);
+        bt2.Start();
+        for (int t = 0; t < 5; ++t) {
+            bt2.ChooseMove(0, 0);
+            bt2.ChooseMove(1, 0);
+            bt2.Step();
+        }
+        CHECK(bt2.Get(1).hp == 0 && bt2.Get(1).fainted && bt2.Winner() == 0);
+        CHECK(rng2.Empty());
+    }
+    { // A 1 PS, Bullet Seed de 2 golpes: cada golpe tira Random(10) y Focus Band salva (dano 0) dos veces.
+        ScriptedRng rng({0, 1, 0, 1, 0, 1, 0, 1, 0, 0, 0, 0, 1, 15, 0, 1, 15, 0});
+        Battle bt(d, std::vector<BattlePokemon>{Mon("mew", 50, {"seismictoss", "bulletseed"})},
+                  std::vector<BattlePokemon>{MonIt("snorlax", 50, "", "focusband", {"splash"})}, rng);
+        bt.Start();
+        for (int t = 0; t < 4; ++t) { bt.ChooseMove(0, 0); bt.ChooseMove(1, 0); bt.Step(); }
+        bt.ChooseMove(0, 0); bt.ChooseMove(1, 0); bt.Step();
+        CHECK(bt.Get(1).hp == 1);
+        bt.ChooseMove(0, 1); bt.ChooseMove(1, 0); bt.Step();
+        CHECK(bt.Get(1).hp == 1 && !bt.Get(1).fainted);
+        CHECK(rng.Empty());
+    }
+    { // Residuo de quemadura: Focus Band tira Random(10) aunque no pueda salvar (T1 221, T2 207, T3 193).
+        ScriptedRng rng({0, 0, 0, 0});
+        Battle bt(d, std::vector<BattlePokemon>{Mon("mew", 50, {"willowisp", "splash"})},
+                  std::vector<BattlePokemon>{MonIt("snorlax", 50, "", "focusband", {"splash"})}, rng);
+        bt.Start();
+        bt.ChooseMove(0, 0); bt.ChooseMove(1, 0); bt.Step();
+        CHECK(bt.Get(1).hp == 221 && bt.Get(1).status == Status::Burn);
+        bt.ChooseMove(0, 1); bt.ChooseMove(1, 0); bt.Step();
+        CHECK(bt.Get(1).hp == 207);
+        bt.ChooseMove(0, 1); bt.ChooseMove(1, 0); bt.Step();
+        CHECK(bt.Get(1).hp == 193);
+        CHECK(rng.Empty());
+    }
+}
+
+TEST(m1h4_turn_order_metronome_micle) {
+    CcData& d = D();
+    // Quick Claw: Random(5) al inicio del turno; raw 0 -> +0.1 y mueve primero; falla raw 1 -> orden normal.
+    {
+        ScriptedRng rng({0, 0, 1, 15, 0, 1, 15});
+        Battle bt(d, std::vector<BattlePokemon>{MonIt("snorlax", 50, "", "quickclaw", {"tackle"})},
+                  std::vector<BattlePokemon>{Mon("mew", 50, {"tackle"})}, rng);
+        bt.Start();
+        bt.ChooseMove(0, 0); bt.ChooseMove(1, 0); bt.Step();
+        CHECK(bt.Get(0).hp == 213 && bt.Get(1).hp == 150);
+        std::vector<int> ms = MoveSides(bt);
+        CHECK(ms.size() == 2 && ms[0] == 0 && ms[1] == 1);
+        CHECK(rng.Empty());
+        ScriptedRng rng2({1, 0, 1, 15, 0, 1, 15});
+        Battle bt2(d, std::vector<BattlePokemon>{MonIt("snorlax", 50, "", "quickclaw", {"tackle"})},
+                   std::vector<BattlePokemon>{Mon("mew", 50, {"tackle"})}, rng2);
+        bt2.Start();
+        bt2.ChooseMove(0, 0); bt2.ChooseMove(1, 0); bt2.Step();
+        CHECK(bt2.Get(0).hp == 213 && bt2.Get(1).hp == 150);
+        std::vector<int> ms2 = MoveSides(bt2);
+        CHECK(ms2.size() == 2 && ms2[0] == 1 && ms2[1] == 0);
+        CHECK(rng2.Empty());
+        // Quirk: tambien tira/activa con prioridad +1 (Quick Attack); QA va primero de todos modos.
+        ScriptedRng rng3({0, 0, 1, 15, 0, 1, 15});
+        Battle bt3(d, std::vector<BattlePokemon>{MonIt("snorlax", 50, "", "quickclaw", {"quickattack"})},
+                   std::vector<BattlePokemon>{Mon("mew", 50, {"tackle"})}, rng3);
+        bt3.Start();
+        bt3.ChooseMove(0, 0); bt3.ChooseMove(1, 0); bt3.Step();
+        CHECK(bt3.Get(0).hp == 213 && bt3.Get(1).hp == 150);
+        std::vector<int> ms3 = MoveSides(bt3);
+        CHECK(ms3.size() == 2 && ms3[0] == 0);
+        CHECK(rng3.Empty());
+    }
+    // Lagging Tail / Full Incense: -0.1 sin RNG (Mew mas rapido pasa a mover despues de Snorlax).
+    {
+        for (const char* item : {"laggingtail", "fullincense"}) {
+            ScriptedRng rng({0, 1, 15, 0, 1, 15});
+            Battle bt(d, std::vector<BattlePokemon>{MonIt("mew", 50, "", item, {"tackle"})},
+                      std::vector<BattlePokemon>{Mon("snorlax", 50, {"tackle"})}, rng);
+            bt.Start();
+            bt.ChooseMove(0, 0); bt.ChooseMove(1, 0); bt.Step();
+            CHECK(bt.Get(0).hp == 150 && bt.Get(1).hp == 213);
+            std::vector<int> ms = MoveSides(bt);
+            CHECK(ms.size() == 2 && ms[0] == 1 && ms[1] == 0);
+            CHECK(rng.Empty());
+        }
+    }
+    // Custap Berry: se come al elegir movimiento si hp <= maxPS/4 (no en Update ni residual); +0.1.
+    {
+        ScriptedRng rng({0, 0, 0, 0, 0, 1, 15, 0, 1, 15});
+        Battle bt(d, std::vector<BattlePokemon>{Mon("mew", 50, {"seismictoss", "tackle"})},
+                  std::vector<BattlePokemon>{MonIt("snorlax", 50, "", "custapberry", {"splash", "tackle"})}, rng);
+        bt.Start();
+        for (int t = 0; t < 4; ++t) {
+            bt.ChooseMove(0, 0); bt.ChooseMove(1, 0); bt.Step();
+        }
+        CHECK(bt.Get(1).hp == 35 && bt.Get(1).itemId == "custapberry");
+        bt.ChooseMove(0, 1); bt.ChooseMove(1, 1); bt.Step();
+        CHECK(bt.Get(0).hp == 150 && bt.Get(1).hp == 13 && bt.Get(1).itemId.empty());
+        std::vector<int> ms = MoveSides(bt);
+        CHECK(ms.size() == 2 && ms[0] == 1 && ms[1] == 0);
+        CHECK(rng.Empty());
+        // Quick Attack tambien dispara Custap.
+        ScriptedRng rng2({0, 0, 0, 0, 0, 1, 15, 0, 1, 15});
+        Battle bt2(d, std::vector<BattlePokemon>{Mon("mew", 50, {"seismictoss", "tackle"})},
+                   std::vector<BattlePokemon>{MonIt("snorlax", 50, "", "custapberry", {"splash", "quickattack"})}, rng2);
+        bt2.Start();
+        for (int t = 0; t < 4; ++t) { bt2.ChooseMove(0, 0); bt2.ChooseMove(1, 0); bt2.Step(); }
+        bt2.ChooseMove(0, 1); bt2.ChooseMove(1, 1); bt2.Step();
+        CHECK(bt2.Get(0).hp == 150 && bt2.Get(1).hp == 13 && bt2.Get(1).itemId.empty());
+        std::vector<int> ms2 = MoveSides(bt2);
+        CHECK(ms2.size() == 2 && ms2[0] == 1);
+        CHECK(rng2.Empty());
+        // Umbral 58/59 (maxPS 235).
+        ScriptedRng rng3({});
+        Battle b58(d, std::vector<BattlePokemon>{MonIt("snorlax", 50, "", "custapberry", {"splash"})},
+                    std::vector<BattlePokemon>{Mon("mew", 50, {"splash"})}, rng3);
+        b58.Start();
+        b58.Mutable(0).hp = 58;
+        b58.ChooseMove(0, 0); b58.ChooseMove(1, 0); b58.Step();
+        CHECK(b58.Get(0).itemId.empty());
+        std::vector<int> ms58 = MoveSides(b58);
+        CHECK(ms58.size() == 2 && ms58[0] == 0);
+        CHECK(rng3.Empty());
+        ScriptedRng rng4({});
+        Battle b59(d, std::vector<BattlePokemon>{MonIt("snorlax", 50, "", "custapberry", {"splash"})},
+                    std::vector<BattlePokemon>{Mon("mew", 50, {"splash"})}, rng4);
+        b59.Start();
+        b59.Mutable(0).hp = 59;
+        b59.ChooseMove(0, 0); b59.ChooseMove(1, 0); b59.Step();
+        CHECK(b59.Get(0).itemId == "custapberry");
+        std::vector<int> ms59 = MoveSides(b59);
+        CHECK(ms59.size() == 2 && ms59[0] == 1);
+        CHECK(rng4.Empty());
+    }
+    // Objeto Metronome: 1x, 1.2x, 1.4x, 1.6x en usos consecutivos con exito (22, 26, 31, 35 de dano).
+    {
+        ScriptedRng rng({0, 1, 15, 0, 1, 15, 0, 1, 15, 0, 1, 15});
+        Battle bt(d, std::vector<BattlePokemon>{MonIt("mew", 50, "", "metronome", {"tackle"})},
+                  std::vector<BattlePokemon>{Mon("snorlax", 50, {"splash"})}, rng);
+        bt.Start();
+        const int expected[4] = {213, 187, 156, 121};
+        for (int t = 0; t < 4; ++t) {
+            bt.ChooseMove(0, 0); bt.ChooseMove(1, 0); bt.Step();
+            CHECK(bt.Get(1).hp == expected[t]);
+        }
+        CHECK(rng.Empty());
+    }
+    // Micle Berry: se come en el residual (ultimo) a <= maxPS/4; T5 Thunder 70 -> 84 (83 acierta / 84 falla).
+    {
+        ScriptedRng rng({0, 0, 0, 0, 83, 1, 15, 99});
+        Battle bt(d, std::vector<BattlePokemon>{Mon("mew", 50, {"seismictoss", "splash"})},
+                  std::vector<BattlePokemon>{MonIt("snorlax", 50, "", "micleberry", {"splash", "thunder"})}, rng);
+        bt.Start();
+        for (int t = 0; t < 4; ++t) { bt.ChooseMove(0, 0); bt.ChooseMove(1, 0); bt.Step(); }
+        CHECK(bt.Get(1).hp == 35 && bt.Get(1).itemId.empty() && bt.Get(1).micleBerry);
+        bt.ChooseMove(0, 1); bt.ChooseMove(1, 1); bt.Step();
+        CHECK(bt.Get(0).hp == 145 && !bt.Get(1).micleBerry);
+        CHECK(rng.Empty());
+        ScriptedRng rng2({0, 0, 0, 0, 84});
+        Battle bt2(d, std::vector<BattlePokemon>{Mon("mew", 50, {"seismictoss", "splash"})},
+                   std::vector<BattlePokemon>{MonIt("snorlax", 50, "", "micleberry", {"splash", "thunder"})}, rng2);
+        bt2.Start();
+        for (int t = 0; t < 4; ++t) { bt2.ChooseMove(0, 0); bt2.ChooseMove(1, 0); bt2.Step(); }
+        bt2.ChooseMove(0, 1); bt2.ChooseMove(1, 1); bt2.Step();
+        CHECK(bt2.Get(0).hp == 175 && !bt2.Get(1).micleBerry && bt2.FindEvent(EventType::Miss) != nullptr);
+        CHECK(rng2.Empty());
+    }
+}
+
+TEST(m1h4_reaction_and_recovery_items) {
+    CcData& d = D();
+    auto run = [&](BattlePokemon a, BattlePokemon b, std::vector<int> q) {
+        ScriptedRng rng(q);
+        Battle bt(d, std::vector<BattlePokemon>{a}, std::vector<BattlePokemon>{b}, rng);
+        bt.Start();
+        bt.ChooseMove(0, 0);
+        bt.ChooseMove(1, 0);
+        bt.Step();
+        CHECK(rng.Empty());
+        return bt;
+    };
+    // Big Root: Giga Drain cura 14 -> 18 (5324/4096) sobre dano 27.
+    {
+        ScriptedRng rng({0, 1, 15, 0, 1, 15});
+        Battle bt(d, std::vector<BattlePokemon>{MonIt("mew", 50, "", "bigroot", {"splash", "gigadrain"})},
+                  std::vector<BattlePokemon>{Mon("snorlax", 50, {"tackle", "splash"})}, rng);
+        bt.Start();
+        bt.ChooseMove(0, 0); bt.ChooseMove(1, 0); bt.Step();
+        CHECK(bt.Get(0).hp == 150);
+        bt.ChooseMove(0, 1); bt.ChooseMove(1, 1); bt.Step();
+        CHECK(bt.Get(1).hp == 208 && bt.Get(0).hp == 168);
+        CHECK(rng.Empty());
+        ScriptedRng rng2({0, 1, 15, 0, 1, 15});
+        Battle bt2(d, std::vector<BattlePokemon>{Mon("mew", 50, {"splash", "gigadrain"})},
+                   std::vector<BattlePokemon>{Mon("snorlax", 50, {"tackle", "splash"})}, rng2);
+        bt2.Start();
+        bt2.ChooseMove(0, 0); bt2.ChooseMove(1, 0); bt2.Step();
+        bt2.ChooseMove(0, 1); bt2.ChooseMove(1, 1); bt2.Step();
+        CHECK(bt2.Get(1).hp == 208 && bt2.Get(0).hp == 164);
+        CHECK(rng2.Empty());
+    }
+    // Shell Bell: cura floor(dano total/8) minimo 1 (Tackle 22 -> +2; Bullet Seed 28 -> +3).
+    { // hp inicial 150 via Mutable antes de la accion (Mew splashea? Mew faster: Mew ataca y cura; Snorlax splash)
+        ScriptedRng rng({0, 1, 15});
+        Battle bt(d, std::vector<BattlePokemon>{MonIt("mew", 50, "", "shellbell", {"tackle"})},
+                  std::vector<BattlePokemon>{Mon("snorlax", 50, {"splash"})}, rng);
+        bt.Start();
+        bt.Mutable(0).hp = 150;
+        bt.ChooseMove(0, 0); bt.ChooseMove(1, 0); bt.Step();
+        CHECK(bt.Get(1).hp == 213 && bt.Get(0).hp == 152);
+        CHECK(rng.Empty());
+        ScriptedRng rng2({0, 0, 1, 15, 1, 15});
+        Battle bt2(d, std::vector<BattlePokemon>{MonIt("mew", 50, "", "shellbell", {"bulletseed"})},
+                   std::vector<BattlePokemon>{Mon("snorlax", 50, {"splash"})}, rng2);
+        bt2.Start();
+        bt2.Mutable(0).hp = 150;
+        bt2.ChooseMove(0, 0); bt2.ChooseMove(1, 0); bt2.Step();
+        CHECK(bt2.Get(1).hp == 207 && bt2.Get(0).hp == 153);
+        CHECK(rng2.Empty());
+    }
+    // Throat Spray: tras movimiento con sound y exito (daniino o estado) consume y sube SpA +1; fallo/inmune no.
+    {
+        Battle bt = run(MonIt("mew", 50, "", "throatspray", {"hypervoice"}), Mon("snorlax", 50, {"splash"}), {0, 1, 15});
+        CHECK(bt.Get(1).hp == 203 && bt.Get(0).boosts[StatSpa] == 1 && bt.Get(0).itemId.empty());
+        Battle bt2 = run(MonIt("mew", 50, "", "throatspray", {"howl"}), Mon("snorlax", 50, {"splash"}), {});
+        CHECK(bt2.Get(0).boosts[StatAtk] == 1 && bt2.Get(0).boosts[StatSpa] == 1 && bt2.Get(0).itemId.empty());
+        Battle bt3 = run(MonIt("mew", 50, "", "throatspray", {"tackle"}), Mon("snorlax", 50, {"splash"}), {0, 1, 15});
+        CHECK(bt3.Get(0).boosts[StatSpa] == 0 && bt3.Get(0).itemId == "throatspray");
+        Battle bt4 = run(MonIt("mew", 50, "", "throatspray", {"hypervoice"}), Mon("gengar", 50, {"splash"}), {});
+        CHECK(bt4.Get(1).hp == 135 && bt4.Get(0).itemId == "throatspray");
+    }
+    // Weakness Policy: DamagingHit supereficaz -> Atk+2/SpA+2; no con neutro ni dano fijo; no si cae.
+    {
+        Battle bt = run(Mon("pikachu", 50, {"thunderbolt"}), MonIt("blastoise", 50, "", "weaknesspolicy", {"splash"}), {0, 1, 15, 99});
+        CHECK(bt.Get(1).hp == 94 && bt.Get(1).boosts[StatAtk] == 2 && bt.Get(1).boosts[StatSpa] == 2 && bt.Get(1).itemId.empty());
+        Battle bt2 = run(Mon("mew", 50, {"bulletseed"}), MonIt("blastoise", 50, "", "weaknesspolicy", {"splash"}), {0, 0, 1, 15, 1, 15});
+        CHECK(bt2.Get(1).hp == 110 && bt2.Get(1).boosts[StatAtk] == 2 && bt2.Get(1).itemId.empty());
+        Battle bt3 = run(Mon("pikachu", 50, {"thunderbolt"}), MonIt("blastoise", 5, "", "weaknesspolicy", {"splash"}), {0, 1, 15, 99});
+        CHECK(bt3.Get(1).hp == 0 && bt3.Get(1).itemId == "weaknesspolicy" && bt3.Get(1).boosts[StatAtk] == 0);
+        Battle bt4 = run(Mon("mew", 50, {"seismictoss"}), MonIt("snorlax", 50, "", "weaknesspolicy", {"splash"}), {0});
+        CHECK(bt4.Get(1).hp == 185 && bt4.Get(1).itemId == "weaknesspolicy");
+        Battle bt5 = run(Mon("mew", 50, {"watergun"}), MonIt("snorlax", 50, "", "weaknesspolicy", {"splash"}), {0, 1, 15});
+        CHECK(bt5.Get(1).itemId == "weaknesspolicy");
+    }
+    // Absorb Bulb / Cell Battery / Luminous Moss / Snowball.
+    {
+        Battle bt = run(Mon("mew", 50, {"watergun"}), MonIt("snorlax", 50, "", "absorbbulb", {"splash"}), {0, 1, 15});
+        CHECK(bt.Get(1).hp == 220 && bt.Get(1).boosts[StatSpa] == 1 && bt.Get(1).itemId.empty());
+        Battle bt2 = run(Mon("mew", 50, {"thunderbolt"}), MonIt("snorlax", 50, "", "cellbattery", {"splash"}), {0, 1, 15, 99});
+        CHECK(bt2.Get(1).hp == 203 && bt2.Get(1).boosts[StatAtk] == 1 && bt2.Get(1).itemId.empty());
+        Battle bt3 = run(Mon("mew", 50, {"icebeam"}), MonIt("snorlax", 50, "", "snowball", {"splash"}), {0, 1, 15, 99});
+        CHECK(bt3.Get(1).hp == 203 && bt3.Get(1).boosts[StatAtk] == 1 && bt3.Get(1).itemId.empty());
+        Battle bt4 = run(Mon("mew", 50, {"watergun"}), MonIt("snorlax", 50, "", "luminousmoss", {"splash"}), {0, 1, 15});
+        CHECK(bt4.Get(1).hp == 220 && bt4.Get(1).boosts[StatSpd] == 1 && bt4.Get(1).itemId.empty());
+        Battle bt5 = run(Mon("mew", 50, {"tackle"}), MonIt("snorlax", 50, "", "absorbbulb", {"splash"}), {0, 1, 15});
+        CHECK(bt5.Get(1).boosts[StatSpa] == 0 && bt5.Get(1).itemId == "absorbbulb");
+        Battle bt6 = run(Mon("mew", 50, {"watergun"}), MonIt("snorlax", 5, "", "absorbbulb", {"splash"}), {0, 1, 15});
+        CHECK(bt6.Get(1).fainted && bt6.Get(1).itemId == "absorbbulb");
+    }
+    // Enigma Berry: tras golpe supereficaz cura floor(maxPS/4)=42; neutro no; dano fijo no; KO no consume.
+    {
+        Battle bt = run(Mon("mew", 50, {"shadowball"}), MonIt("slowbro", 50, "", "enigmaberry", {"splash"}), {0, 1, 15, 99});
+        CHECK(bt.Get(1).hp == 138 && bt.Get(1).itemId.empty());
+        Battle bt2 = run(Mon("mew", 50, {"watergun"}), MonIt("slowbro", 50, "", "enigmaberry", {"splash"}), {0, 1, 15});
+        CHECK(bt2.Get(1).hp == 161 && bt2.Get(1).itemId == "enigmaberry");
+        Battle bt3 = run(Mon("mew", 50, {"seismictoss"}), MonIt("snorlax", 50, "", "enigmaberry", {"splash"}), {0});
+        CHECK(bt3.Get(1).hp == 185 && bt3.Get(1).itemId == "enigmaberry");
+        Battle bt4 = run(Mon("mew", 50, {"shadowball"}), MonIt("slowbro", 5, "", "enigmaberry", {"splash"}), {0, 1, 15, 99});
+        CHECK(bt4.Get(1).fainted && bt4.Get(1).itemId == "enigmaberry");
+    }
+    // Jaboca (fisico) / Rowap (especial): floor(maxPS atacante/8)=21; Magic Guard no recibe ni consume.
+    {
+        Battle bt = run(Mon("mew", 50, {"tackle"}), MonIt("snorlax", 50, "", "jabocaberry", {"splash"}), {0, 1, 15});
+        CHECK(bt.Get(1).hp == 213 && bt.Get(0).hp == 154 && bt.Get(1).itemId.empty());
+        Battle bt2 = run(Mon("mew", 50, {"watergun"}), MonIt("snorlax", 50, "", "jabocaberry", {"splash"}), {0, 1, 15});
+        CHECK(bt2.Get(1).hp == 220 && bt2.Get(0).hp == 175 && bt2.Get(1).itemId == "jabocaberry");
+        Battle bt3 = run(Mon("mew", 50, {"watergun"}), MonIt("snorlax", 50, "", "rowapberry", {"splash"}), {0, 1, 15});
+        CHECK(bt3.Get(1).hp == 220 && bt3.Get(0).hp == 154 && bt3.Get(1).itemId.empty());
+        Battle bt4 = run(Mon("mew", 50, {"tackle"}), MonIt("snorlax", 50, "", "rowapberry", {"splash"}), {0, 1, 15});
+        CHECK(bt4.Get(1).hp == 213 && bt4.Get(0).hp == 175 && bt4.Get(1).itemId == "rowapberry");
+        Battle bt5 = run(MonAb("mew", 50, "magicguard", {"tackle"}), MonIt("snorlax", 50, "", "jabocaberry", {"splash"}), {0, 1, 15});
+        CHECK(bt5.Get(1).hp == 213 && bt5.Get(0).hp == 175 && bt5.Get(1).itemId == "jabocaberry");
+    }
+    // Adrenaline Orb: Intimidate -> Atk -1 y Spe +1 (consume); si Spe ya esta a +6 no consume.
+    {
+        ScriptedRng rng({});
+        Battle bt(d, std::vector<BattlePokemon>{MonIt("snorlax", 50, "", "adrenalineorb", {"splash"})},
+                  std::vector<BattlePokemon>{MonAb("arcanine", 50, "intimidate", {"splash"})}, rng);
+        bt.Start();
+        bt.ChooseMove(0, 0); bt.ChooseMove(1, 0); bt.Step();
+        CHECK(bt.Get(0).boosts[StatAtk] == -1 && bt.Get(0).boosts[StatSpe] == 1 && bt.Get(0).itemId.empty());
+        CHECK(rng.Empty());
+        ScriptedRng rng2({});
+        Battle bt2(d, std::vector<BattlePokemon>{MonIt("snorlax", 50, "", "adrenalineorb", {"splash"})},
+                   std::vector<BattlePokemon>{Mon("pikachu", 50, {"splash"}), MonAb("arcanine", 50, "intimidate", {"splash"})}, rng2);
+        bt2.Start();
+        bt2.Mutable(0).boosts[StatSpe] = 6;
+        bt2.ChooseMove(0, 0); bt2.ChooseSwitch(1, 1); bt2.Step();
+        CHECK(bt2.Get(0).boosts[StatAtk] == -1 && bt2.Get(0).boosts[StatSpe] == 6 && bt2.Get(0).itemId == "adrenalineorb");
+        CHECK(rng2.Empty());
+    }
+    // Black Sludge: Veneno (Muk 180) cura 11 por turno; no-Veneno (Snorlax) pierde 29; Magic Guard bloquea el dano.
+    {
+        ScriptedRng rng({0, 0});
+        Battle bt(d, std::vector<BattlePokemon>{Mon("mew", 50, {"seismictoss"})},
+                  std::vector<BattlePokemon>{MonIt("muk", 50, "", "blacksludge", {"splash"})}, rng);
+        bt.Start();
+        bt.ChooseMove(0, 0); bt.ChooseMove(1, 0); bt.Step();
+        CHECK(bt.Get(1).hp == 141);
+        bt.ChooseMove(0, 0); bt.ChooseMove(1, 0); bt.Step();
+        CHECK(bt.Get(1).hp == 102);
+        CHECK(rng.Empty());
+        Battle bt2 = run(Mon("mew", 50, {"seismictoss"}), MonIt("snorlax", 50, "", "blacksludge", {"splash"}), {0});
+        CHECK(bt2.Get(1).hp == 156);
+        Battle bt3 = run(Mon("mew", 50, {"seismictoss"}), MonIt("snorlax", 50, "magicguard", "blacksludge", {"splash"}), {0});
+        CHECK(bt3.Get(1).hp == 185);
+    }
+    // Flame Orb / Toxic Orb: residual 28/3 (no dana el mismo turno); Fire no se quema; Magic Guard no impide el estado.
+    {
+        ScriptedRng rng({});
+        Battle bt(d, std::vector<BattlePokemon>{MonIt("snorlax", 50, "", "flameorb", {"splash"})},
+                  std::vector<BattlePokemon>{Mon("mew", 50, {"splash"})}, rng);
+        bt.Start();
+        bt.ChooseMove(0, 0); bt.ChooseMove(1, 0); bt.Step();
+        CHECK(bt.Get(0).status == Status::Burn && bt.Get(0).hp == 235);
+        bt.ChooseMove(0, 0); bt.ChooseMove(1, 0); bt.Step();
+        CHECK(bt.Get(0).hp == 221);
+        bt.ChooseMove(0, 0); bt.ChooseMove(1, 0); bt.Step();
+        CHECK(bt.Get(0).hp == 207);
+        CHECK(rng.Empty());
+        ScriptedRng rng2({});
+        Battle bt2(d, std::vector<BattlePokemon>{MonIt("snorlax", 50, "", "toxicorb", {"splash"})},
+                   std::vector<BattlePokemon>{Mon("mew", 50, {"splash"})}, rng2);
+        bt2.Start();
+        bt2.ChooseMove(0, 0); bt2.ChooseMove(1, 0); bt2.Step();
+        CHECK(bt2.Get(0).status == Status::BadlyPoisoned && bt2.Get(0).hp == 235);
+        bt2.ChooseMove(0, 0); bt2.ChooseMove(1, 0); bt2.Step();
+        CHECK(bt2.Get(0).hp == 221);
+        bt2.ChooseMove(0, 0); bt2.ChooseMove(1, 0); bt2.Step();
+        CHECK(bt2.Get(0).hp == 193);
+        CHECK(rng2.Empty());
+        ScriptedRng rng3({});
+        Battle bt3(d, std::vector<BattlePokemon>{MonIt("charizard", 50, "", "flameorb", {"splash"})},
+                   std::vector<BattlePokemon>{Mon("snorlax", 50, {"splash"})}, rng3);
+        bt3.Start();
+        bt3.ChooseMove(0, 0); bt3.ChooseMove(1, 0); bt3.Step();
+        CHECK(bt3.Get(0).status == Status::None);
+        CHECK(rng3.Empty());
+        // Magic Guard: Toxic Orb si envenena (el dano residual lo bloquea).
+        ScriptedRng rng4({});
+        Battle bt4(d, std::vector<BattlePokemon>{MonIt("snorlax", 50, "magicguard", "toxicorb", {"splash"})},
+                   std::vector<BattlePokemon>{Mon("mew", 50, {"splash"})}, rng4);
+        bt4.Start();
+        bt4.ChooseMove(0, 0); bt4.ChooseMove(1, 0); bt4.Step();
+        CHECK(bt4.Get(0).status == Status::BadlyPoisoned);
+        bt4.ChooseMove(0, 0); bt4.ChooseMove(1, 0); bt4.Step();
+        CHECK(bt4.Get(0).hp == 235);
+        CHECK(rng4.Empty());
+    }
+    // Sticky Barb: residual 1/8 (29) y transferencia por contacto si el atacante no lleva objeto.
+    {
+        Battle bt = run(MonIt("snorlax", 50, "", "stickybarb", {"splash"}), Mon("mew", 50, {"splash"}), {});
+        CHECK(bt.Get(0).hp == 206);
+        Battle bt2 = run(Mon("mew", 50, {"tackle"}), MonIt("snorlax", 50, "", "stickybarb", {"splash"}), {0, 1, 15});
+        CHECK(bt2.Get(1).hp == 213 && bt2.Get(0).hp == 154);
+        CHECK(bt2.Get(0).itemId == "stickybarb" && bt2.Get(1).itemId.empty());
+    }
+}
+
+TEST(m1h4_air_umbrella_contact_optional) {
+    CcData& d = D();
+    auto run = [&](BattlePokemon a, BattlePokemon b, std::vector<int> q) {
+        ScriptedRng rng(q);
+        Battle bt(d, std::vector<BattlePokemon>{a}, std::vector<BattlePokemon>{b}, rng);
+        bt.Start();
+        bt.ChooseMove(0, 0);
+        bt.ChooseMove(1, 0);
+        bt.Step();
+        CHECK(rng.Empty());
+        return bt;
+    };
+    // --- Air Balloon ---
+    {
+        Battle bt = run(Mon("mew", 50, {"earthquake"}), MonIt("snorlax", 50, "", "airballoon", {"splash"}), {});
+        CHECK(bt.Get(1).hp == 235 && bt.Get(1).itemId == "airballoon");
+        ScriptedRng rng({0, 1, 15, 0, 1, 15});
+        Battle bt2(d, std::vector<BattlePokemon>{Mon("mew", 50, {"tackle", "earthquake"})},
+                   std::vector<BattlePokemon>{MonIt("snorlax", 50, "", "airballoon", {"splash"})}, rng);
+        bt2.Start();
+        bt2.ChooseMove(0, 0); bt2.ChooseMove(1, 0); bt2.Step();
+        CHECK(bt2.Get(1).hp == 213 && bt2.Get(1).itemId.empty());
+        bt2.ChooseMove(0, 1); bt2.ChooseMove(1, 0); bt2.Step();
+        CHECK(bt2.Get(1).hp == 159);
+        CHECK(rng.Empty());
+        Battle bt3 = run(Mon("mew", 50, {"thousandarrows"}), MonIt("snorlax", 50, "", "airballoon", {"splash"}), {0, 1, 15});
+        CHECK(bt3.Get(1).hp == 187 && bt3.Get(1).itemId.empty());
+        // Con SR + Spikes + TSpikes + Web en su lado: solo recibe SR (29), globo intacto.
+        ScriptedRng rng4({});
+        Battle bt4(d, std::vector<BattlePokemon>{Mon("mew", 50, {"stealthrock", "spikes", "toxicspikes", "stickyweb"})},
+                   std::vector<BattlePokemon>{Mon("pikachu", 50, {"splash"}), MonIt("snorlax", 50, "", "airballoon", {"splash"})}, rng4);
+        bt4.Start();
+        for (int t = 0; t < 4; ++t) {
+            bt4.ChooseMove(0, t);
+            bt4.ChooseMove(1, 0);
+            bt4.Step();
+        }
+        bt4.ChooseMove(0, 0);
+        bt4.ChooseSwitch(1, 1);
+        bt4.Step();
+        CHECK(bt4.Get(1).speciesId == "snorlax" && bt4.Get(1).hp == 206 && bt4.Get(1).itemId == "airballoon");
+        CHECK(bt4.Get(1).boosts[StatSpe] == 0);
+        CHECK(rng4.Empty());
+    }
+    // --- Utility Umbrella ---
+    {
+        // Danio de Fuego/Agua en sol usa el clima efectivo del defensor; paraguas en atacante no cambia dano.
+        Battle bt = run(MonAb("charizard", 50, "drought", {"flamethrower"}), MonIt("snorlax", 50, "", "utilityumbrella", {"splash"}), {0, 1, 15, 99});
+        CHECK(bt.Get(1).hp == 184);
+        Battle bt2 = run(MonAb("charizard", 50, "drought", {"flamethrower"}), Mon("snorlax", 50, {"splash"}), {0, 1, 15, 99});
+        CHECK(bt2.Get(1).hp == 159);
+        Battle bt3 = run(MonIt("charizard", 50, "drought", "utilityumbrella", {"flamethrower"}), Mon("snorlax", 50, {"splash"}), {0, 1, 15, 99});
+        CHECK(bt3.Get(1).hp == 159);
+        Battle bt4 = run(MonAb("blastoise", 50, "drought", {"watergun"}), MonIt("snorlax", 50, "", "utilityumbrella", {"splash"}), {0, 1, 15});
+        CHECK(bt4.Get(1).hp == 216);
+        Battle bt5 = run(MonAb("blastoise", 50, "drought", {"watergun"}), Mon("snorlax", 50, {"splash"}), {0, 1, 15});
+        CHECK(bt5.Get(1).hp == 226);
+    }
+    { // Thunder/Hurricane miran el clima efectivo del objetivo: lluvia con paraguas = precision 70 (tira).
+        // Rain Dance + Thunder con objetivo Utility Umbrella: T1 sin RNG, T2 consume [0,1,15,99] (prec 70 tirada).
+        ScriptedRng rng({0, 1, 15, 99});
+        Battle bt(d, std::vector<BattlePokemon>{Mon("mew", 50, {"raindance", "thunder"})},
+                  std::vector<BattlePokemon>{MonIt("snorlax", 50, "", "utilityumbrella", {"splash"})}, rng);
+        bt.Start();
+        bt.ChooseMove(0, 0); bt.ChooseMove(1, 0); bt.Step();
+        bt.ChooseMove(0, 1); bt.ChooseMove(1, 0); bt.Step();
+        CHECK(bt.Get(1).hp == 196);
+        CHECK(rng.Empty());
+        ScriptedRng rng2({1, 15, 99});
+        Battle bt2(d, std::vector<BattlePokemon>{Mon("mew", 50, {"raindance", "thunder"})},
+                   std::vector<BattlePokemon>{Mon("snorlax", 50, {"splash"})}, rng2);
+        bt2.Start();
+        bt2.ChooseMove(0, 0); bt2.ChooseMove(1, 0); bt2.Step();
+        bt2.ChooseMove(0, 1); bt2.ChooseMove(1, 0); bt2.Step();
+        CHECK(bt2.Get(1).hp == 196);
+        CHECK(rng2.Empty());
+    }
+    { // Sol + Thunder: objetivo con paraguas 70 (raw 69 acierta); sin paraguas 50 (raw 49 acierta).
+        ScriptedRng rng({69, 1, 15, 99});
+        Battle bt(d, std::vector<BattlePokemon>{Mon("mew", 50, {"sunnyday", "thunder"})},
+                  std::vector<BattlePokemon>{MonIt("snorlax", 50, "", "utilityumbrella", {"splash"})}, rng);
+        bt.Start();
+        bt.ChooseMove(0, 0); bt.ChooseMove(1, 0); bt.Step();
+        bt.ChooseMove(0, 1); bt.ChooseMove(1, 0); bt.Step();
+        CHECK(bt.Get(1).hp == 196);
+        CHECK(rng.Empty());
+        ScriptedRng rng2({49, 1, 15, 99});
+        Battle bt2(d, std::vector<BattlePokemon>{Mon("mew", 50, {"sunnyday", "thunder"})},
+                   std::vector<BattlePokemon>{Mon("snorlax", 50, {"splash"})}, rng2);
+        bt2.Start();
+        bt2.ChooseMove(0, 0); bt2.ChooseMove(1, 0); bt2.Step();
+        bt2.ChooseMove(0, 1); bt2.ChooseMove(1, 0); bt2.Step();
+        CHECK(bt2.Get(1).hp == 196);
+        CHECK(rng2.Empty());
+    }
+    { // Sol + Ice Beam: con paraguas en el objetivo se congela y se descongela en su accion ([5,0]); sin, inmune.
+        ScriptedRng rng({0, 1, 15, 0, 0});
+        Battle bt(d, std::vector<BattlePokemon>{Mon("mew", 50, {"sunnyday", "icebeam"})},
+                  std::vector<BattlePokemon>{MonIt("snorlax", 50, "", "utilityumbrella", {"splash"})}, rng);
+        bt.Start();
+        bt.ChooseMove(0, 0); bt.ChooseMove(1, 0); bt.Step();
+        bt.ChooseMove(0, 1); bt.ChooseMove(1, 0); bt.Step();
+        CHECK(bt.Get(1).hp == 203 && bt.Get(1).status == Status::None);
+        CHECK(rng.Empty());
+        ScriptedRng rng2({0, 1, 15, 0});
+        Battle bt2(d, std::vector<BattlePokemon>{Mon("mew", 50, {"sunnyday", "icebeam"})},
+                   std::vector<BattlePokemon>{Mon("snorlax", 50, {"splash"})}, rng2);
+        bt2.Start();
+        bt2.ChooseMove(0, 0); bt2.ChooseMove(1, 0); bt2.Step();
+        bt2.ChooseMove(0, 1); bt2.ChooseMove(1, 0); bt2.Step();
+        CHECK(bt2.Get(1).hp == 203 && bt2.Get(1).status == Status::None);
+        CHECK(rng2.Empty());
+    }
+    { // Solar Power: con paraguas no pierde PS en sol (T1 y T2 235); sin paraguas 206 y 177.
+        ScriptedRng rng({});
+        Battle bt(d, std::vector<BattlePokemon>{Mon("mew", 50, {"sunnyday", "splash"})},
+                  std::vector<BattlePokemon>{MonIt("snorlax", 50, "solarpower", "utilityumbrella", {"splash"})}, rng);
+        bt.Start();
+        bt.ChooseMove(0, 0); bt.ChooseMove(1, 0); bt.Step();
+        CHECK(bt.Get(1).hp == 235);
+        bt.ChooseMove(0, 1); bt.ChooseMove(1, 0); bt.Step();
+        CHECK(bt.Get(1).hp == 235);
+        CHECK(rng.Empty());
+        ScriptedRng rng2({});
+        Battle bt2(d, std::vector<BattlePokemon>{Mon("mew", 50, {"sunnyday", "splash"})},
+                   std::vector<BattlePokemon>{MonAb("snorlax", 50, "solarpower", {"splash"})}, rng2);
+        bt2.Start();
+        bt2.ChooseMove(0, 0); bt2.ChooseMove(1, 0); bt2.Step();
+        CHECK(bt2.Get(1).hp == 206);
+        bt2.ChooseMove(0, 1); bt2.ChooseMove(1, 0); bt2.Step();
+        CHECK(bt2.Get(1).hp == 177);
+        CHECK(rng2.Empty());
+    }
+    { // Dry Skin en lluvia: con paraguas no cura (213); sin paraguas cura hasta 235.
+        ScriptedRng rng({0, 1, 15});
+        Battle bt(d, std::vector<BattlePokemon>{Mon("mew", 50, {"tackle", "raindance"})},
+                  std::vector<BattlePokemon>{MonIt("snorlax", 50, "dryskin", "utilityumbrella", {"splash"})}, rng);
+        bt.Start();
+        bt.ChooseMove(0, 0); bt.ChooseMove(1, 0); bt.Step();
+        CHECK(bt.Get(1).hp == 213);
+        // T2 Rain Dance no consume RNG (la cola ya esta vacia)
+        bt.ChooseMove(0, 1); bt.ChooseMove(1, 0); bt.Step();
+        CHECK(bt.Get(1).hp == 213);
+        CHECK(rng.Empty());
+        ScriptedRng rng2({0, 1, 15});
+        Battle bt2(d, std::vector<BattlePokemon>{Mon("mew", 50, {"tackle", "raindance"})},
+                   std::vector<BattlePokemon>{MonAb("snorlax", 50, "dryskin", {"splash"})}, rng2);
+        bt2.Start();
+        bt2.ChooseMove(0, 0); bt2.ChooseMove(1, 0); bt2.Step();
+        bt2.ChooseMove(0, 1); bt2.ChooseMove(1, 0); bt2.Step();
+        CHECK(bt2.Get(1).hp == 235);
+        CHECK(rng2.Empty());
+    }
+    { // Swift Swim: en lluvia con paraguas Kingdra (105) no dobla y Mew (120) mueve primero; sin paraguas va antes.
+        for (int withUmbrella = 1; withUmbrella >= 0; --withUmbrella) {
+            ScriptedRng rng({0, 1, 15, 0, 1, 15});
+            const char* item = withUmbrella ? "utilityumbrella" : "";
+            Battle bt(d, std::vector<BattlePokemon>{MonIt("kingdra", 50, "swiftswim", item, {"splash", "tackle"})},
+                      std::vector<BattlePokemon>{Mon("mew", 50, {"raindance", "tackle"})}, rng);
+            bt.Start();
+            bt.ChooseMove(0, 0); bt.ChooseMove(1, 0); bt.Step();
+            bt.ChooseMove(0, 1); bt.ChooseMove(1, 1); bt.Step();
+            CHECK(bt.Get(0).hp == 133 && bt.Get(1).hp == 160);
+            std::vector<int> ms = MoveSides(bt);
+            CHECK(ms.size() == 2);
+            if (withUmbrella) CHECK(ms[0] == 1);
+            else CHECK(ms[0] == 0);
+            CHECK(rng.Empty());
+        }
+    }
+    // --- Punching Glove / Protective Pads ---
+    {
+        Battle bt = run(MonIt("perrserker", 50, "toughclaws", "punchingglove", {"icepunch"}), Mon("snorlax", 50, {"splash"}), {0, 1, 15, 99});
+        CHECK(bt.Get(1).hp == 187);
+        Battle bt2 = run(MonAb("perrserker", 50, "toughclaws", {"icepunch"}), Mon("snorlax", 50, {"splash"}), {0, 1, 15, 99});
+        CHECK(bt2.Get(1).hp == 179);
+        Battle bt3 = run(MonIt("perrserker", 50, "", "punchingglove", {"icepunch"}), Mon("snorlax", 50, {"splash"}), {0, 1, 15, 99});
+        CHECK(bt3.Get(1).hp == 187);
+        Battle bt4 = run(Mon("perrserker", 50, {"icepunch"}), Mon("snorlax", 50, {"splash"}), {0, 1, 15, 99});
+        CHECK(bt4.Get(1).hp == 191);
+        Battle bt5 = run(MonIt("mew", 50, "", "punchingglove", {"icepunch"}), MonIt("snorlax", 50, "", "rockyhelmet", {"splash"}), {0, 1, 15, 99});
+        CHECK(bt5.Get(0).hp == 175 && bt5.Get(1).hp == 190);
+        Battle bt6 = run(MonIt("mew", 50, "", "protectivepads", {"tackle"}), MonIt("snorlax", 50, "", "rockyhelmet", {"splash"}), {0, 1, 15});
+        CHECK(bt6.Get(0).hp == 175 && bt6.Get(1).hp == 213);
+        Battle bt7 = run(Mon("mew", 50, {"tackle"}), MonIt("snorlax", 50, "", "rockyhelmet", {"splash"}), {0, 1, 15});
+        CHECK(bt7.Get(0).hp == 146 && bt7.Get(1).hp == 213);
+    }
+    // --- Opcionales: Iron Ball, Macho Brace/Power items, Float Stone, Ring Target ---
+    {
+        ScriptedRng rng({0, 1, 15, 0, 1, 15});
+        Battle bt(d, std::vector<BattlePokemon>{MonIt("mew", 50, "", "ironball", {"tackle"})},
+                  std::vector<BattlePokemon>{Mon("marowak", 50, {"tackle"})}, rng);
+        bt.Start();
+        bt.ChooseMove(0, 0); bt.ChooseMove(1, 0); bt.Step();
+        CHECK(bt.Get(0).hp == 162 && bt.Get(1).hp == 120);
+        std::vector<int> ms = MoveSides(bt);
+        CHECK(ms.size() == 2 && ms[0] == 1);
+        CHECK(rng.Empty());
+        Battle bt2 = run(Mon("mew", 50, {"earthquake"}), MonIt("pidgeot", 50, "", "ironball", {"splash"}), {0, 1, 15});
+        CHECK(bt2.Get(1).hp == 110);
+        Battle bt3 = run(Mon("mew", 50, {"earthquake"}), MonIt("gengar", 50, "levitate", "ironball", {"splash"}), {0, 1, 15});
+        CHECK(bt3.Get(1).hp == 21);
+        for (const char* item : {"machobrace", "powerbracer", "poweranklet", "powerband", "powerbelt", "powerlens", "powerweight"}) {
+            ScriptedRng rngP({0, 1, 15, 0, 1, 15});
+            Battle btP(d, std::vector<BattlePokemon>{MonIt("mew", 50, "", item, {"tackle"})},
+                       std::vector<BattlePokemon>{Mon("marowak", 50, {"tackle"})}, rngP);
+            btP.Start();
+            btP.ChooseMove(0, 0); btP.ChooseMove(1, 0); btP.Step();
+            std::vector<int> msP = MoveSides(btP);
+            CHECK(msP.size() == 2 && msP[0] == 1);
+            CHECK(btP.Get(0).hp == 162 && btP.Get(1).hp == 120);
+            CHECK(rngP.Empty());
+        }
+        Battle bt4 = run(Mon("mew", 50, {"lowkick"}), MonIt("regirock", 50, "", "floatstone", {"splash"}), {0, 1, 15});
+        CHECK(bt4.Get(1).hp == 111);
+        Battle bt5 = run(Mon("mew", 50, {"lowkick"}), Mon("regirock", 50, {"splash"}), {0, 1, 15});
+        CHECK(bt5.Get(1).hp == 105);
+        Battle bt6 = run(Mon("mew", 50, {"tackle"}), MonIt("gengar", 50, "", "ringtarget", {"splash"}), {0, 1, 15});
+        CHECK(bt6.Get(1).hp == 112);
+        Battle bt7 = run(Mon("mew", 50, {"earthquake"}), MonIt("pidgeot", 50, "", "ringtarget", {"splash"}), {0, 1, 15});
+        CHECK(bt7.Get(1).hp == 110);
+        Battle bt8 = run(Mon("mew", 50, {"thunderbolt"}), MonIt("sandshrew", 50, "", "ringtarget", {"splash"}), {0, 1, 15, 0, 0});
+        CHECK(bt8.Get(1).hp == 43 && bt8.Get(1).status == Status::Paralysis);
+        // Ring Target NO anula Levitate (Tierra sigue siendo inmune) ni Air Balloon.
+        Battle bt9 = run(Mon("mew", 50, {"earthquake"}), MonIt("gengar", 50, "levitate", "ringtarget", {"splash"}), {});
+        CHECK(bt9.Get(1).hp == 135);
+    }
+}
+
+TEST(m1h5_species_items) {
+    CcData& d = D();
+    auto run = [&](BattlePokemon a, BattlePokemon b, std::vector<int> q) {
+        ScriptedRng rng(q);
+        Battle bt(d, std::vector<BattlePokemon>{a}, std::vector<BattlePokemon>{b}, rng);
+        bt.Start();
+        bt.ChooseMove(0, 0);
+        bt.ChooseMove(1, 0);
+        bt.Step();
+        CHECK(rng.Empty());
+        return bt;
+    };
+    // Light Ball (Pikachu y formas; no Raichu/Pichu): Atk y SpA x2.
+    {
+        CHECK(run(MonIt("pikachu", 50, "", "lightball", {"thunderbolt"}), Mon("blastoise", 50, {"splash"}), {0, 1, 15, 99}).Get(1).hp == 38);
+        CHECK(run(Mon("pikachu", 50, {"thunderbolt"}), Mon("blastoise", 50, {"splash"}), {0, 1, 15, 99}).Get(1).hp == 94);
+        CHECK(run(MonIt("pikachualola", 50, "", "lightball", {"thunderbolt"}), Mon("blastoise", 50, {"splash"}), {0, 1, 15, 99}).Get(1).hp == 38);
+        CHECK(run(MonIt("raichu", 50, "", "lightball", {"thunderbolt"}), Mon("blastoise", 50, {"splash"}), {0, 1, 15, 99}).Get(1).hp == 64);
+        CHECK(run(MonIt("pikachu", 50, "", "lightball", {"tackle"}), Mon("snorlax", 50, {"splash"}), {0, 1, 15}).Get(1).hp == 207);
+        CHECK(run(Mon("pikachu", 50, {"tackle"}), Mon("snorlax", 50, {"splash"}), {0, 1, 15}).Get(1).hp == 221);
+        CHECK(run(MonIt("pichu", 50, "", "lightball", {"tackle"}), Mon("snorlax", 50, {"splash"}), {0, 1, 15}).Get(1).hp ==
+              run(Mon("pichu", 50, {"tackle"}), Mon("snorlax", 50, {"splash"}), {0, 1, 15}).Get(1).hp);
+    }
+    // Thick Club (Cubone/Marowak y Marowak-Alola): Atk x2.
+    {
+        CHECK(run(MonIt("marowak", 50, "", "thickclub", {"earthquake"}), Mon("snorlax", 50, {"splash"}), {0, 1, 15}).Get(1).hp == 102);
+        CHECK(run(Mon("marowak", 50, {"earthquake"}), Mon("snorlax", 50, {"splash"}), {0, 1, 15}).Get(1).hp == 168);
+        CHECK(run(MonIt("marowakalola", 50, "", "thickclub", {"earthquake"}), Mon("snorlax", 50, {"splash"}), {0, 1, 15}).Get(1).hp == 146);
+        Battle c1 = run(MonIt("cubone", 50, "", "thickclub", {"earthquake"}), Mon("snorlax", 50, {"splash"}), {0, 1, 15});
+        Battle c2 = run(Mon("cubone", 50, {"earthquake"}), Mon("snorlax", 50, {"splash"}), {0, 1, 15});
+        CHECK(c1.Get(1).hp < c2.Get(1).hp);
+    }
+    // Deep Sea Tooth (SpA x2 de Clamperl) y Deep Sea Scale (SpD x2 de Clamperl).
+    {
+        CHECK(run(MonIt("clamperl", 50, "", "deepseatooth", {"watergun"}), Mon("snorlax", 50, {"splash"}), {0, 1, 15}).Get(1).hp == 202);
+        CHECK(run(Mon("clamperl", 50, {"watergun"}), Mon("snorlax", 50, {"splash"}), {0, 1, 15}).Get(1).hp == 219);
+        CHECK(run(Mon("mew", 50, {"psychic"}), MonIt("clamperl", 50, "", "deepseascale", {"splash"}), {0, 1, 15, 99}).Get(1).hp == 68);
+        CHECK(run(Mon("mew", 50, {"psychic"}), Mon("clamperl", 50, {"splash"}), {0, 1, 15, 99}).Get(1).hp == 28);
+    }
+    // Metal Powder (Def x2 de Ditto) y Quick Powder (Vel x2 de Ditto: mueve antes que Pikachu 110).
+    {
+        CHECK(run(Mon("mew", 50, {"tackle"}), MonIt("ditto", 50, "", "metalpowder", {"splash"}), {0, 1, 15}).Get(1).hp == 109);
+        CHECK(run(Mon("mew", 50, {"tackle"}), Mon("ditto", 50, {"splash"}), {0, 1, 15}).Get(1).hp == 95);
+        ScriptedRng rng({0, 1, 15, 0, 1, 15});
+        Battle bt(d, std::vector<BattlePokemon>{MonIt("ditto", 50, "", "quickpowder", {"tackle"})},
+                  std::vector<BattlePokemon>{Mon("pikachu", 50, {"tackle"})}, rng);
+        bt.Start();
+        bt.ChooseMove(0, 0); bt.ChooseMove(1, 0); bt.Step();
+        CHECK(bt.Get(0).hp == 106 && bt.Get(1).hp == 85);
+        std::vector<int> ms = MoveSides(bt);
+        CHECK(ms.size() == 2 && ms[0] == 0);
+        CHECK(rng.Empty());
+        ScriptedRng rng2({0, 1, 15, 0, 1, 15});
+        Battle bt2(d, std::vector<BattlePokemon>{Mon("ditto", 50, {"tackle"})},
+                   std::vector<BattlePokemon>{Mon("pikachu", 50, {"tackle"})}, rng2);
+        bt2.Start();
+        bt2.ChooseMove(0, 0); bt2.ChooseMove(1, 0); bt2.Step();
+        std::vector<int> ms2 = MoveSides(bt2);
+        CHECK(ms2.size() == 2 && ms2[0] == 1);
+        CHECK(rng2.Empty());
+    }
+    // Lucky Punch (Chansey; no Blissey): +2 critRatio (1/2 -> Random(2)); con raw 2 Chansey critica y Blissey no.
+    {
+        Battle bt = run(MonIt("chansey", 50, "", "luckypunch", {"tackle"}), Mon("snorlax", 50, {"splash"}), {0, 1, 15});
+        CHECK(bt.Get(1).hp == 228);
+        Battle bt2 = run(MonIt("blissey", 50, "", "luckypunch", {"tackle"}), Mon("snorlax", 50, {"splash"}), {0, 1, 15});
+        CHECK(bt2.Get(1).hp == 226);
+        Battle bt3 = run(MonIt("chansey", 50, "", "luckypunch", {"tackle"}), Mon("snorlax", 50, {"splash"}), {0, 2, 15});
+        Battle bt4 = run(Mon("chansey", 50, {"tackle"}), Mon("snorlax", 50, {"splash"}), {0, 2, 15});
+        Battle bt5 = run(MonIt("blissey", 50, "", "luckypunch", {"tackle"}), Mon("snorlax", 50, {"splash"}), {0, 2, 15});
+        CHECK(bt3.Get(1).hp < bt4.Get(1).hp); // Chansey con Lucky Punch critica con raw 2 (Random(2) -> 0)
+        CHECK(bt5.Get(1).hp == bt2.Get(1).hp); // Blissey con raw 2 no critica (Random(24) -> 2)
+    }
+    // Stick / Leek: +2 critRatio para Farfetch'd (Stick y Leek), Farfetch'd-Galar (Leek) y Sirfetch'd (Leek).
+    {
+        Battle base = run(Mon("mew", 50, {"tackle"}), Mon("snorlax", 50, {"splash"}), {0, 1, 15});
+        CHECK(base.Get(1).hp == 213);
+        Battle sir1 = run(MonIt("sirfetchd", 50, "", "leek", {"tackle"}), Mon("snorlax", 50, {"splash"}), {0, 2, 15});
+        Battle sir2 = run(Mon("sirfetchd", 50, {"tackle"}), Mon("snorlax", 50, {"splash"}), {0, 2, 15});
+        CHECK(sir1.Get(1).hp < sir2.Get(1).hp);
+        Battle fa1 = run(MonIt("farfetchd", 50, "", "stick", {"tackle"}), Mon("snorlax", 50, {"splash"}), {0, 2, 15});
+        Battle fa2 = run(Mon("farfetchd", 50, {"tackle"}), Mon("snorlax", 50, {"splash"}), {0, 2, 15});
+        CHECK(fa1.Get(1).hp < fa2.Get(1).hp);
+        Battle fg1 = run(MonIt("farfetchdgalar", 50, "", "leek", {"tackle"}), Mon("snorlax", 50, {"splash"}), {0, 2, 15});
+        Battle fg2 = run(Mon("farfetchdgalar", 50, {"tackle"}), Mon("snorlax", 50, {"splash"}), {0, 2, 15});
+        CHECK(fg1.Get(1).hp < fg2.Get(1).hp);
+        Battle mewLeek = run(MonIt("mew", 50, "", "leek", {"tackle"}), Mon("snorlax", 50, {"splash"}), {0, 2, 15});
+        Battle mewPlain = run(Mon("mew", 50, {"tackle"}), Mon("snorlax", 50, {"splash"}), {0, 2, 15});
+        CHECK(mewLeek.Get(1).hp == mewPlain.Get(1).hp);
+    }
+}
+
+
 // ================================================================ M1k
 // Mega/Primal/Ultra, Teracristalizacion (incl. Stellar), Z-movimientos y Dynamax/Gigantamax.
 
@@ -6990,10 +9801,12 @@ TEST(m1k_data_validation) {
     CHECK(d.items.at("normaliumz").hasZMove && d.items.at("normaliumz").zMoveGeneric && d.items.at("normaliumz").zMoveType == "normal");
     const ItemData& snorlium = d.items.at("snorliumz");
     CHECK(!snorlium.zMoveGeneric && snorlium.zMoveId == "pulverizingpancake" && snorlium.zMoveFromId == "gigaimpact");
-    CHECK(snorlium.itemUser.size() == 1 && snorlium.itemUser[0] == "snorlax");
+    CHECK(snorlium.itemUser.size() == 1 && snorlium.itemUser[0] == "Snorlax");
+    CHECK(snorlium.itemUserIds.size() == 1 && snorlium.itemUserIds[0] == "snorlax");
     const ItemData& ultranec = d.items.at("ultranecroziumz");
     CHECK(ultranec.zMoveId == "lightthatburnsthesky" && ultranec.zMoveFromId == "photongeyser");
-    CHECK(ultranec.itemUser.size() == 1 && ultranec.itemUser[0] == "necrozmaultra");
+    CHECK(ultranec.itemUser.size() == 1 && ultranec.itemUser[0] == "Necrozma-Ultra");
+    CHECK(ultranec.itemUserIds.size() == 1 && ultranec.itemUserIds[0] == "necrozmaultra");
 
     int maxMovePowerMoves = 0, zMoveMoves = 0, isZMoves = 0, isMaxMoves = 0;
     for (const auto& kv : d.moves) {

@@ -153,6 +153,18 @@ ok(M.sacredsword?.ignoreEvasion === true && M.tackle?.ignoreEvasion === undefine
 const ignoreDef = moves.filter((m) => m.ignoreDefensive === true).map((m) => m.id).sort();
 ok(JSON.stringify(ignoreDef) === JSON.stringify(["chipaway", "darkestlariat", "nihillight", "sacredsword"]), `ignoreDefensive = ${JSON.stringify(ignoreDef)}`);
 ok(M.sacredsword?.ignoreDefensive === true && M.tackle?.ignoreDefensive !== true, `sacredsword ignoreDefensive = ${JSON.stringify(M.sacredsword?.ignoreDefensive)}`);
+// M1g2: flags de movimiento usados por habilidades L1 (se exportan ya en moves.json desde flags de Showdown)
+const flagIds = (f) => moves.filter((m) => m.flags && m.flags[f]).map((m) => m.id).sort();
+ok(flagIds("bullet").length === 26, `moves flags.bullet = ${flagIds("bullet").length} (se esperaban 26)`);
+ok(flagIds("sound").length === 33, `moves flags.sound = ${flagIds("sound").length} (se esperaban 33)`);
+ok(flagIds("punch").length === 24, `moves flags.punch = ${flagIds("punch").length} (se esperaban 24)`);
+ok(flagIds("bite").length === 10, `moves flags.bite = ${flagIds("bite").length} (se esperaban 10)`);
+ok(flagIds("pulse").length === 7, `moves flags.pulse = ${flagIds("pulse").length} (se esperaban 7)`);
+ok(flagIds("slicing").length === 26, `moves flags.slicing = ${flagIds("slicing").length} (se esperaban 26)`);
+ok(flagIds("powder").length === 8, `moves flags.powder = ${flagIds("powder").length} (se esperaban 8)`);
+ok(JSON.stringify(flagIds("pulse")) === JSON.stringify(["aurasphere", "darkpulse", "dragonpulse", "healpulse", "originpulse", "terrainpulse", "waterpulse"]), `flags.pulse = ${JSON.stringify(flagIds("pulse"))}`);
+ok(M.bulletseed?.flags?.bullet === 1 && M.spore?.flags?.powder === 1 && M.drainpunch?.flags?.punch === 1 && M.crunch?.flags?.bite === 1 && M.xscissor?.flags?.slicing === 1 && M.hypervoice?.flags?.sound === 1, "flags L1 mal en movimientos de referencia");
+ok(M.tackle?.flags?.bullet === undefined && M.tackle?.flags?.sound === undefined && M.tackle?.flags?.powder === undefined, "tackle no deberia tener flags L1");
 // M1i: clima y trampas de entrada (sideCondition / weather)
 const sideConds = moves.filter((m) => m.sideCondition !== undefined).map((m) => `${m.id}:${m.sideCondition}`).sort();
 ok(JSON.stringify(sideConds) === JSON.stringify(["auroraveil:auroraveil", "craftyshield:craftyshield", "lightscreen:lightscreen", "luckychant:luckychant", "matblock:matblock", "mist:mist", "quickguard:quickguard", "reflect:reflect", "safeguard:safeguard", "spikes:spikes", "stealthrock:stealthrock", "stickyweb:stickyweb", "tailwind:tailwind", "toxicspikes:toxicspikes", "wideguard:wideguard"]), `sideCondition = ${JSON.stringify(sideConds)}`);
@@ -194,9 +206,28 @@ const I = Object.fromEntries(items.map((i) => [i.id, i]));
 ok(I.leftovers?.nameEs === "Restos", `leftovers nameEs = ${I.leftovers?.nameEs}`);
 ok(!!I.charizarditex, "falta charizarditex");
 ok(dupCount(items.map((i) => i.id)) === 0, `items: hay ${dupCount(items.map((i) => i.id))} ids duplicados`);
-ok(I.charizarditex?.megaStone?.charizard === "charizardmegax", `charizarditex megaStone = ${JSON.stringify(I.charizarditex?.megaStone)}`);
+const idOf = (s) => String(s).toLowerCase().replace(/[^a-z0-9]/g, "");
+ok(idOf(Object.keys(I.charizarditex?.megaStone || {})[0] || "") === "charizard" && idOf(I.charizarditex?.megaStone?.Charizard || "") === "charizardmegax", `charizarditex megaStone = ${JSON.stringify(I.charizarditex?.megaStone)}`);
 ok(I.normaliumz?.zMoveType === "Normal" && I.normaliumz?.zMove === true, `normaliumz = ${JSON.stringify({ z: I.normaliumz?.zMove, t: I.normaliumz?.zMoveType })}`);
 ok(I.snorliumz?.zMove === "Pulverizing Pancake" && I.snorliumz?.zMoveFrom === "Giga Impact", `snorliumz = ${JSON.stringify({ zMove: I.snorliumz?.zMove, zMoveFrom: I.snorliumz?.zMoveFrom })}`);
+// M1h2/M1h3/M1h4: flags y boosts de objeto
+ok(items.filter((i) => i.isBerry === true).length === 77, `items isBerry = ${items.filter((i) => i.isBerry === true).length} (se esperaban 77)`);
+const gems = items.filter((i) => i.isGem === true).map((i) => i.id).sort();
+ok(gems.length === 18 && gems[0] === "buggem" && gems[17] === "watergem", `items isGem = ${JSON.stringify(gems)}`);
+const itemBoosts = items.filter((i) => i.boosts).map((i) => `${i.id}:${JSON.stringify(i.boosts)}`).sort();
+ok(itemBoosts.length === 13, `items boosts = ${itemBoosts.length} (se esperaban 13)`);
+ok(I.weaknesspolicy?.boosts?.atk === 2 && I.weaknesspolicy?.boosts?.spa === 2, `weaknesspolicy boosts = ${JSON.stringify(I.weaknesspolicy?.boosts)}`);
+ok(I.electricseed?.boosts?.def === 1 && I.psychicseed?.boosts?.spd === 1 && I.roomservice?.boosts?.spe === -1, `seed/roomservice boosts = ${JSON.stringify({ e: I.electricseed?.boosts, p: I.psychicseed?.boosts, r: I.roomservice?.boosts })}`);
+ok(I.absorbbulb?.boosts?.spa === 1 && I.throatspray?.boosts?.spa === 1, `absorbbulb/throatspray boosts = ${JSON.stringify({ a: I.absorbbulb?.boosts, t: I.throatspray?.boosts })}`);
+ok(I.occaberry?.isBerry === true && I.occaberry?.isGem !== true, `occaberry isBerry = ${I.occaberry?.isBerry}/${I.occaberry?.isGem}`);
+ok(I.normalgem?.isGem === true && I.charcoal?.isGem !== true, `normalgem isGem = ${I.normalgem?.isGem}`);
+ok(I.lightball?.itemUser?.includes("Pikachu") && I.souldew?.itemUser?.length === 2, `itemUser lightball/souldew = ${JSON.stringify({ l: I.lightball?.itemUser?.length, s: I.souldew?.itemUser })}`);
+// flags de movimiento usados por objetos (M1h3/M1h4)
+const powderMoves = moves.filter((m) => m.flags?.powder).map((m) => m.id).sort();
+ok(JSON.stringify(powderMoves) === JSON.stringify(["cottonspore", "magicpowder", "poisonpowder", "powder", "ragepowder", "sleeppowder", "spore", "stunspore"]), `powder moves = ${JSON.stringify(powderMoves)}`);
+ok(moves.filter((m) => m.flags?.sound).length === 33, `sound moves = ${moves.filter((m) => m.flags?.sound).length} (se esperaban 33)`);
+ok(moves.filter((m) => m.flags?.punch).length === 24, `punch moves = ${moves.filter((m) => m.flags?.punch).length} (se esperaban 24)`);
+ok(M.icepunch?.flags?.punch === 1 && M.icepunch?.flags?.contact === 1 && M.hypervoice?.flags?.sound === 1 && M.spore?.flags?.powder === 1, "flags punch/sound/powder mal");
 
 // --- M1k: Mega/Primal/Ultra/G-Max/Tera-formas, Z-movimientos y Max moves ---
 const ID_RE = /^[a-z0-9]+$/;
@@ -229,20 +260,21 @@ for (const it of megaItems) {
   const entries = Object.entries(it.megaStone);
   ok(entries.length > 0, `${it.id}: megaStone vacio`);
   for (const [k, v] of entries) {
-    if (!ID_RE.test(k) || !ID_RE.test(v) || !S[k] || !S[v]?.isMega) { megaStoneBad++; break; }
+    const ki = idOf(k), vi = idOf(v);
+    if (!ID_RE.test(ki) || !ID_RE.test(vi) || !S[ki] || !S[vi]?.isMega) { megaStoneBad++; break; }
   }
 }
-ok(megaStoneBad === 0, `megaStone con claves/valores no normalizados o especies invalidas: ${megaStoneBad}`);
-ok(I.magearnite?.megaStone?.magearna === "magearnamega" && I.magearnite?.megaStone?.magearnaoriginal === "magearnaoriginalmega", `magearnite = ${JSON.stringify(I.magearnite?.megaStone)}`);
-ok(I.tatsugirinite?.megaStone?.tatsugiridroopy === "tatsugiridroopymega" && I.zygardite?.megaStone?.zygardecomplete === "zygardemega", "tatsugirinite/zygardite megaStone mal");
+ok(megaStoneBad === 0, `megaStone con claves/valores no normalizables o especies invalidas: ${megaStoneBad}`);
+ok(idOf(I.magearnite?.megaStone?.Magearna || "") === "magearnamega" && idOf(I.magearnite?.megaStone?.["Magearna-Original"] || "") === "magearnaoriginalmega", `magearnite = ${JSON.stringify(I.magearnite?.megaStone)}`);
+ok(idOf(I.tatsugirinite?.megaStone?.["Tatsugiri-Droopy"] || "") === "tatsugiridroopymega" && idOf(I.zygardite?.megaStone?.["Zygarde-Complete"] || "") === "zygardemega", "tatsugirinite/zygardite megaStone mal");
 ok(items.filter((i) => i.itemUser).length === 153, `items itemUser = ${items.filter((i) => i.itemUser).length} (se esperaban 153)`);
 const badItemUser = [];
 for (const it of items) {
   if (!it.itemUser) continue;
-  if (!Array.isArray(it.itemUser) || it.itemUser.some((x) => !ID_RE.test(x) || !S[x])) badItemUser.push(it.id);
+  if (!Array.isArray(it.itemUser) || it.itemUser.some((x) => !S[idOf(x)])) badItemUser.push(it.id);
 }
-ok(badItemUser.length === 0, `itemUser no normalizado o con especies invalidas: ${badItemUser.slice(0, 5).join(",")}`);
-ok(I.snorliumz?.itemUser?.includes("snorlax") && I.ultranecroziumz?.itemUser?.includes("necrozmaultra") && I.pikashuniumz?.itemUser?.includes("pikachualola"), "itemUser de cristales Z mal");
+ok(badItemUser.length === 0, `itemUser con especies invalidas: ${badItemUser.slice(0, 5).join(",")}`);
+ok(I.snorliumz?.itemUser?.map(idOf).includes("snorlax") && I.ultranecroziumz?.itemUser?.map(idOf).includes("necrozmaultra") && I.pikashuniumz?.itemUser?.map(idOf).includes("pikachualola"), "itemUser de cristales Z mal");
 ok(I.redorb?.isPrimalOrb === true && I.blueorb?.isPrimalOrb === true && items.filter((i) => i.isPrimalOrb).length === 2, `isPrimalOrb = ${items.filter((i) => i.isPrimalOrb).map((i) => i.id)}`);
 ok(I.redorb?.megaStone === undefined && I.blueorb?.megaStone === undefined, "orbes primigenios no deben tener megaStone");
 const zItems = items.filter((i) => i.zMove !== undefined);

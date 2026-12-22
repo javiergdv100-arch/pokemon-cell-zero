@@ -38,6 +38,7 @@
 - **Tests:** 100 tests, 6820 comprobaciones, 0 fallos (89 previos + 11 M1k: data, mega stats/ability/order/once, primal/rayquaza/ultra, tera stab/defense/grounded, tera blast/stellar/lowbp/persist, Z generic/status, Z specific/protect/priority/sheerforce, Dynamax HP/duration/rounding, Max effects/G-Max, Max Guard/Protect/Choice/AV/flinch/weight/OHKO/switch/Shedinja, Dynamax sleep + exclusiones Cell Zero + setters).
 - **Sondas:** 50 escenarios `m1k_*` añadidos a `probe.cjs` (total 366; ejecución completa OK; `queueLeft` vacío en todos los `m1k_*`), con formatos `gen9nationaldexag` y `gen8customgame` (tercer elemento opcional de escenario).
 - **Documentación:** README de `game/CellZero` actualizado (M1a–M1k, 100 tests/6820 comprobaciones, mecánicas, API, paridad, pendiente) y este plan.
+- **Fusión con main (2026-12-22):** merge de main (M1g2/M1h2–M1h5/M1n-c) en la rama M1k: `CalcDamageImpl` único con `DamageContext`/`ActiveMove`; `RunUpdate`/`ApplySwitchInItems` y hooks de objetos/habilidades L1 integrados en `SwitchIn`, `ResolveAction`, `Step` y `ApplyEndOfTurn`; datos con `megaStone`/`itemUser` en formato Showdown y `itemUserIds` normalizado para M1k; README fusionado. Estado final: 120 tests, 8010 comprobaciones, 0 fallos; `check_data` OK; 684 escenarios en `probe.cjs` con ejecución completa OK.
 
 ### Pendiente / limitaciones documentadas
 

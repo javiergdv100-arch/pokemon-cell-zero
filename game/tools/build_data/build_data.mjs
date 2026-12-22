@@ -386,12 +386,12 @@ async function main() {
       nameEs: (iid !== undefined && names.itemEs.get(iid)) || it.name,
       shortDescEn: it.shortDesc || "",
     };
-    if (it.megaStone) {
-      // M1k: claves y valores normalizados a ids (charizarditex: {charizard: "charizardmegax"})
-      o.megaStone = Object.fromEntries(Object.entries(it.megaStone).map(([k, v]) => [toId(k), toId(v)]));
-    }
+    if (it.megaStone) o.megaStone = cleanObj(it.megaStone);
     if (it.isPrimalOrb) o.isPrimalOrb = true;
-    if (Array.isArray(it.itemUser)) o.itemUser = it.itemUser.map(toId);
+    if (Array.isArray(it.itemUser)) o.itemUser = [...it.itemUser];
+    if (it.isBerry) o.isBerry = true;
+    if (it.isGem) o.isGem = true;
+    if (it.boosts) o.boosts = cleanObj(it.boosts);
     if (it.zMove !== undefined) {
       o.zMove = it.zMove;
       if (typeof it.zMove === "string") o.zMoveId = toId(it.zMove);
