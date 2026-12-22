@@ -310,9 +310,14 @@ async function main() {
       critRatio: m.critRatio,
       shortDescEn: m.shortDesc || "",
     };
-    for (const k of ["flags", "secondary", "secondaries", "boosts", "status", "volatileStatus", "drain", "recoil", "multihit", "multiaccuracy", "ignoreEvasion", "ignoreDefensive", "zMove", "self", "selfBoost", "heal", "damage", "sideCondition", "weather"]) {
+    for (const k of ["flags", "secondary", "secondaries", "boosts", "status", "volatileStatus", "drain", "recoil", "multihit", "multiaccuracy", "ignoreEvasion", "ignoreDefensive", "zMove", "self", "selfBoost", "heal", "damage", "sideCondition", "weather", "terrain", "selfSwitch"]) {
       const v = cleanObj(m[k]);
       if (v !== undefined) o[k] = v;
+    }
+    // No es un flag estándar de Showdown: Brick Break, Psychic Fangs y Raging Bull rompen pantallas con onTryHit.
+    if (typeof m.onTryHit === "function") {
+      const src = m.onTryHit.toString();
+      if (src.includes('removeSideCondition("reflect")') && src.includes('removeSideCondition("auroraveil")')) o.breaksScreens = true;
     }
     if (m.isZ) o.isZ = true;
     if (m.isMax) o.isMax = true;

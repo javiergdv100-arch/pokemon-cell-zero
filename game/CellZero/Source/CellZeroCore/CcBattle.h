@@ -1,13 +1,15 @@
 #pragma once
 
-// Motor de combate CellZeroCore (M1a-M1i): estadisticas Gen 9, tipos, dano, turnos
+// Motor de combate CellZeroCore (M1a-M1j): estadisticas Gen 9, tipos, dano, turnos
 // individuales con equipos, cambios, reemplazos, empates de velocidad, criticos con ratio,
 // estados (brn/par/psn/tox/slp/frz), confusion/flinch, multi-golpe, secondaries[],
 // potencia variable, etapas de precision/evasion, callbacks de estado de turno, efectos basicos,
 // primer lote de habilidades, primer lote de objetos, clima (sol/lluvia/arena/nieve/granizo),
-// habilidades y objetos de clima y trampas de entrada (Stealth Rock, Spikes, Toxic Spikes,
-// Sticky Web) con Defog y Rapid Spin.
-// Sin terreno/pantallas/Mega/Tera/Z/Dinamax/dobles (M1j+).
+// habilidades y objetos de clima, trampas de entrada (Stealth Rock, Spikes, Toxic Spikes,
+// Sticky Web) con Defog y Rapid Spin, terreno (electrico, herboso, psiquico, niebla) con
+// movimientos, habilidades Surge y semillas, pantallas (Reflect, Light Screen, Aurora Veil)
+// y Chilly Reception con pivote a mitad de turno.
+// Sin Mega/Tera/Z/Dinamax/dobles (M1k+).
 
 #include "CcData.h"
 
@@ -15,6 +17,7 @@
 #include <cstdint>
 #include <deque>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace cc {
@@ -28,6 +31,19 @@ Status StatusFromCode(const std::string& code); // desconocido -> None
 enum class Weather : uint8_t { None = 0, Sun, Rain, Sand, Snow, Hail };
 const char* WeatherCode(Weather w);
 Weather WeatherFromCode(const std::string& code); // acepta codigos y nombres Showdown ("SunnyDay","RainDance","Sandstorm","snowscape","hail")
+
+// Terreno de campo (singles). Codigos del motor: "", "electric", "grassy", "psychic", "misty".
+enum class Terrain : uint8_t { None = 0, Electric, Grassy, Psychic, Misty };
+const char* TerrainCode(Terrain t);
+Terrain TerrainFromCode(const std::string& code); // acepta codigos ("electric"...) e ids Showdown ("electricterrain"...)
+
+// Modificadores de campo para CalcDamage: terreno activo y pantallas del lado del defensor.
+struct FieldMods {
+    Terrain terrain = Terrain::None;
+    bool reflect = false;     // Reflect activo en el lado del defensor
+    bool lightScreen = false; // Light Screen activo en el lado del defensor
+    bool auroraVeil = false;  // Aurora Veil activa en el lado del defensor
+};
 
 // Indices de stat (mismo orden que stats[]/iv[]/ev[]). Las etapas (boosts[]) incluyen
 // tambien precision (StatAccuracy) y evasion (StatEvasion): BoostCount entradas.
@@ -116,15 +132,18 @@ int ModifyDamage(int value, int mod4096);
 // Dano de un golpe con critico y tirada (0..15) fijados; 0 si inmunidad de tipo.
 // basePower >= 0 sustituye a move.basePower (movimientos de potencia variable).
 // weather aplica los modificadores de clima (dano de Fuego/Agua, SpD de Roca en arena, Def de Hielo en nieve,
-// Solar Power, Sand Force).
+// Solar Power, Sand Force). field aplica terreno (x1.3 / x0.5 en potencia; x1.5 de Expanding Force/Misty
+// Explosion/Psyblade) y pantallas del defensor (x0.5 fisico/especial; el critico las ignora; AV no apila).
 int CalcDamage(const CcData& data, const BattlePokemon& attacker, const BattlePokemon& defender,
-               const MoveData& move, bool crit, int roll, int basePower = -1, Weather weather = Weather::None);
+               const MoveData& move, bool crit, int roll, int basePower = -1, Weather weather = Weather::None,
+               FieldMods field = {});
 
 enum class EventType {
     MoveUsed, Miss, Crit, Effectiveness, Damage, StatusApplied, StatusCured, Boost, BoostFailed,
     StatusDamage, Faint, Winner, TurnEnd, Failed, Switched, Heal, Drain, Recoil,
     Weather,       // clima puesto/cambiado (text = codigo del clima, value = turnos) o terminado (text = "none")
-    SideCondition, // trampa puesta/actualizada (value = capas) o eliminada (value = 0); text = id de la trampa
+    Terrain,       // terreno puesto/cambiado (text = "electric"/"grassy"/"psychic"/"misty", value = turnos) o terminado ("none")
+    SideCondition, // trampa puesta/actualizada (value = capas), pantalla puesta (value = turnos) o eliminada (value = 0)
 };
 
 struct Event {
@@ -147,6 +166,10 @@ struct Event {
 // - Si el activo de un bando se debilito y le queda banca: NeedsReplacement(side) = true. El
 //   siguiente Step() SOLO requiere ChooseSwitch de los bandos que deban reemplazar (el otro bando
 //   no elige); aplica el cambio, emite Switched y NO cuenta como turno ni gasta tiradas.
+// - Pivote a mitad de turno (Chilly Reception): el movimiento autoconmuta al usuario, el turno se pausa con
+//   NeedsPivotSwitch(side) = true y solo ese bando elige un cambio valido (ChooseSwitch + BothChosen + Step).
+//   Ese Step introduce al nuevo activo (trampas, habilidad, semilla, Update), resuelve los movimientos rivales
+//   pendientes y cierra el turno (residual incluido). No gasta tiradas de mas.
 // - Ganador cuando todos los miembros de un equipo estan debilitados.
 class Battle {
 public:
@@ -173,9 +196,16 @@ public:
     int Winner() const { return winner; } // -1 sin ganador
     Weather CurrentWeather() const { return weather; }
     int WeatherTurnsLeft() const { return weatherTurns; } // turnos que le quedan al clima (0 si no hay)
-    // Trampa de entrada en el lado `side` (0/1) y su id ("stealthrock","spikes","toxicspikes","stickyweb"):
-    // 0 = ausente; capas (1..3 en Spikes, 1..2 en Toxic Spikes, 1 en el resto).
+    Terrain CurrentTerrain() const { return terrain; }
+    int TerrainTurnsLeft() const { return terrainTurns; } // turnos que le quedan al terreno (0 si no hay)
+    // Trampa de entrada o pantalla en el lado `side` (0/1) por id:
+    // - trampas ("stealthrock","spikes","toxicspikes","stickyweb"): 0 ausente; capas (1..3 Spikes, 1..2 TSpikes, 1 resto).
+    // - pantallas ("reflect","lightscreen","auroraveil"): 1 activa, 0 ausente.
     int SideLayers(int side, const std::string& id) const;
+    // Turnos restantes de una pantalla (0 si no esta activa).
+    int SideConditionTurnsLeft(int side, const std::string& id) const;
+    // Pivote a mitad de turno: true si el bando `side` debe elegir cambio (Chilly Reception) y aun no se ha reanudado.
+    bool NeedsPivotSwitch(int side) const { return pivotPending && pivotSide == side; }
     const std::vector<Event>& Events() const { return events; }
     const Event* FindEvent(EventType type) const;
 
@@ -207,6 +237,14 @@ private:
     bool ApplySideCondition(int targetSide, const std::string& cond, int userSide, const std::string& moveId);
     bool RemoveSideCondition(int side, const std::string& cond, const std::string& moveId);
     bool RemoveAllHazards(int side, const std::string& moveId); // orden Spikes, TSpikes, Stealth Rock, Sticky Web
+    bool RemoveScreens(int side, const std::string& moveId);    // Reflect, Light Screen, Aurora Veil (orden Showdown)
+    bool SetTerrain(Terrain t, int duration, int sourceSide, const std::string& moveId = "");
+    bool ClearTerrain(const std::string& moveId = "");
+    void ApplyTerrainSeeds();      // onTerrainChange: semillas de los activos que coincidan con el terreno (por velocidad)
+    void ApplyEntrySeed(int side); // onStart (prioridad -1) al entrar
+    void TryUseSeed(int side);     // consume la semilla del activo si el terreno coincide y sube Def/SpD +1
+    bool AnyAliveBench(int side) const;
+    void FinishTurn(); // residual + limpieza + TurnEnd (se reutiliza al reanudar un pivote)
     void TrySitrus(int side);
     void CheckWinner();
     bool IsGrounded(const BattlePokemon& p) const; // sin Volador ni Levitate
@@ -216,6 +254,9 @@ private:
         int spikes = 0;
         int toxicspikes = 0;
         int stickyweb = 0;
+        int reflectTurns = 0;
+        int lightScreenTurns = 0;
+        int auroraVeilTurns = 0;
         std::vector<std::string> order; // orden de creacion (Showdown aplica las trampas al entrar en este orden)
     };
 
@@ -228,10 +269,16 @@ private:
     int winner = -1;
     Weather weather = Weather::None;
     int weatherTurns = 0;
+    Terrain terrain = Terrain::None;
+    int terrainTurns = 0;
     SideConds sides[2];
     // Estado de turno compartido:
     bool pendingMove[2] = {false, false}; // al bando aun le queda su movimiento por resolver este turno (queue.willMove)
     int turnMoveResult[2] = {0, 0};       // 0 = sin definir, 1 = exito, 2 = fallo (moveThisTurnResult)
+    bool actionSelfSwitch = false;        // el ultimo ResolveAction pidio autoconmutacion (Chilly Reception)
+    bool pivotPending = false;            // turno pausado esperando ChooseSwitch del bando que pivota
+    int pivotSide = -1;
+    std::vector<std::pair<int, int>> pivotRemaining; // (bando, ranura) de movimientos pendientes tras el pivote
     std::vector<Event> events;
 };
 

@@ -1,4 +1,4 @@
-// Tests de CellZeroCore v0 (M1a). Los numeros *parity* salen de Showdown real (game/tools/parity/probe.cjs).
+﻿// Tests de CellZeroCore v0 (M1a). Los numeros *parity* salen de Showdown real (game/tools/parity/probe.cjs).
 #include "CcBattle.h"
 #include "CcData.h"
 #include "CcJson.h"
@@ -310,7 +310,7 @@ TEST(turn_dance_two_turns) {
     CHECK(b.Get(0).hp == 66);
     CHECK(b.Get(1).hp == 235);
     CHECK(b.FindEvent(EventType::Boost) != nullptr);
-    // Turno 2: Arañazo con +2 + Placaje
+    // Turno 2: AraÃ±azo con +2 + Placaje
     b.ChooseMove(0, 1);
     b.ChooseMove(1, 0);
     b.Step();
@@ -538,7 +538,7 @@ TEST(status_immunities) {
 
 TEST(paralysis_speed_and_fullpara) {
     CcData& d = D();
-    // T1: Charmander (85) Arañazo a Snorlax (222); Snorlax (50) Onda Trueno paraliza a Charmander (velocidad 42).
+    // T1: Charmander (85) AraÃ±azo a Snorlax (222); Snorlax (50) Onda Trueno paraliza a Charmander (velocidad 42).
     // T2: Snorlax (50 > 42) va primero y Placaje deja a Charmander a 66; Charmander se queda totalmente paralizado.
     ScriptedRng rng({0, 23, 15, 0, 0, 23, 15, 0});
     Battle b(d, Mon("charmander", 50, {"scratch"}), Mon("snorlax", 50, {"thunderwave", "tackle"}), rng);
@@ -758,7 +758,7 @@ TEST(speed_tie) {
 
 TEST(stoneedge_critratio_and_willcrit) {
     CcData& d = D();
-    // Sonda stoneedge_crit: precisión 80 (roll 0), crit 1/8 (raw 0), daño 15 -> Snorlax 154/235
+    // Sonda stoneedge_crit: precisiÃ³n 80 (roll 0), crit 1/8 (raw 0), daÃ±o 15 -> Snorlax 154/235
     {
         ScriptedRng rng({0, 0, 15});
         Battle b(d, std::vector<BattlePokemon>{Mon("mew", 50, {"stoneedge"})},
@@ -784,7 +784,7 @@ TEST(stoneedge_critratio_and_willcrit) {
         CHECK(b.FindEvent(EventType::Crit) == nullptr);
         CHECK(rng.Empty());
     }
-    // Frost Breath: willCrit -> critico sin tirada de critico; cola [acc 90, daño 15] = 2 tiradas
+    // Frost Breath: willCrit -> critico sin tirada de critico; cola [acc 90, daÃ±o 15] = 2 tiradas
     {
         BattlePokemon mew = Mon("mew", 50, {"frostbreath"});
         BattlePokemon snor = Mon("snorlax", 50, {"splash"});
@@ -1504,7 +1504,7 @@ TEST(variable_bp_hp_and_boosts) {
         CHECK(b.Get(1).hp == 190);
         CHECK(rng.Empty());
     }
-    // Sonda dragon_energy: mismo callback que Eruption (150×PS/maxPS): T2 150/175 -> 128 BP -> Snorlax 190
+    // Sonda dragon_energy: mismo callback que Eruption (150Ã—PS/maxPS): T2 150/175 -> 128 BP -> Snorlax 190
     {
         ScriptedRng rng({0, 23, 15, 0, 23, 15});
         Battle b(d, std::vector<BattlePokemon>{Mon("mew", 50, {"splash", "dragonenergy"})},
@@ -3868,7 +3868,7 @@ TEST(item_choice_and_vest_restrictions) {
         b.ChooseMove(0, 0); // Tackle valido
         CHECK(b.BothChosen());
     }
-    // Sonda choice_scarf_order: Snorlax (Vel 50) con Pañuelo Elegido (75) va antes que Rhydon (60):
+    // Sonda choice_scarf_order: Snorlax (Vel 50) con PaÃ±uelo Elegido (75) va antes que Rhydon (60):
     // Snorlax Tackle acierta con raw 75 (<100) y luego Rhydon usa Double Team (evasion +1) -> Rhydon 169.
     {
         ScriptedRng rng({75, 23, 15});
@@ -3969,7 +3969,7 @@ TEST(item_review_regressions) {
         CHECK(b.Get(0).itemId.empty());
         CHECK(rng.Empty());
     }
-    // Sonda odd_speed_scarf_para: Snorlax Vel 49 (IV 29) + Pañuelo = 73; paralizado 73*50/100 = 36 (no 37).
+    // Sonda odd_speed_scarf_para: Snorlax Vel 49 (IV 29) + PaÃ±uelo = 73; paralizado 73*50/100 = 36 (no 37).
     // El otro Snorlax (IV 4) tiene 37 y va primero: T2 solo gasta la tirada de paralisis total (Random(4)), sin empate Random(2).
     {
         BattlePokemon p1 = MonIt("snorlax", 50, "", "choicescarf", {"splash"});
@@ -5133,7 +5133,7 @@ TEST(hazards_defog_and_rapidspin) {
     }
 }
 
-// Regresiones de la revisión fresca M1i
+// Regresiones de la revisiÃ³n fresca M1i
 TEST(m1i_review_regressions) {
     CcData& d = D();
     // 1) Clima + objeto en SpD: el clima hace modify inmediato y el objeto (Eviolite/Chaleco) se aplica despues.
@@ -5647,6 +5647,1251 @@ TEST(progress_learnsets) {
     CHECK(withZero.size() == 7);
     CHECK(!withZero.empty() && withZero.front() == std::make_pair(0, std::string("airslash")));
     CHECK((t.MovesLearnedBetween("bulbasaur", 0, 0).empty()));
+}
+
+// ---------------------------------------------------------------- M1j: terreno, pantallas y Chilly Reception
+
+TEST(m1j_terrain_durations_and_setters) {
+    CcData& d = D();
+    // Datos M1j: terrain, selfSwitch y breaksScreens
+    CHECK(d.Move("electricterrain").terrain == "electricterrain" && d.Move("grassyterrain").terrain == "grassyterrain");
+    CHECK(d.Move("psychicterrain").terrain == "psychicterrain" && d.Move("mistyterrain").terrain == "mistyterrain");
+    CHECK(d.Move("chillyreception").selfSwitch && d.Move("chillyreception").weather == "snowscape");
+    CHECK(d.Move("brickbreak").breaksScreens && d.Move("psychicfangs").breaksScreens && d.Move("ragingbull").breaksScreens);
+    CHECK(!d.Move("tackle").breaksScreens && !d.Move("uturn").breaksScreens);
+    CHECK(d.Move("uturn").selfSwitch && d.Move("voltswitch").selfSwitch && !d.Move("tackle").selfSwitch);
+
+    // Sonda m1j_terrain_same_fail_tantrum: EV dura 5 (termina en T5); repetir falla; Stomping Tantrum siguiente dobla -> 155
+    {
+        ScriptedRng rng({0, 23, 15});
+        Battle b(d, std::vector<BattlePokemon>{MonAb("mew", 50, "", {"electricterrain", "stompingtantrum", "splash"})},
+                 std::vector<BattlePokemon>{MonAb("snorlax", 50, "", {"splash"})}, rng);
+        b.Start();
+        CHECK(b.CurrentTerrain() == Terrain::None && b.TerrainTurnsLeft() == 0);
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.CurrentTerrain() == Terrain::Electric && b.TerrainTurnsLeft() == 4);
+        const Event* te = b.FindEvent(EventType::Terrain);
+        CHECK(te && te->text == "electric" && te->value == 5 && te->side == 0 && te->moveId == "electricterrain");
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.CurrentTerrain() == Terrain::Electric && b.TerrainTurnsLeft() == 3);
+        CHECK(b.FindEvent(EventType::Failed) != nullptr);
+        CHECK(b.Get(1).hp == 235);
+        b.ChooseMove(0, 1);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).hp == 155);
+        CHECK(rng.Empty());
+    }
+    // Sonda m1j_terrain_overwrite_expire: EV T1, Grassy T3 lo sustituye y reinicia (termina en T7)
+    {
+        ScriptedRng rng({});
+        Battle b(d, std::vector<BattlePokemon>{MonAb("mew", 50, "", {"electricterrain", "grassyterrain", "splash"})},
+                 std::vector<BattlePokemon>{MonAb("snorlax", 50, "", {"splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step(); // T1
+        CHECK(b.CurrentTerrain() == Terrain::Electric && b.TerrainTurnsLeft() == 4);
+        b.ChooseMove(0, 2);
+        b.ChooseMove(1, 0);
+        b.Step(); // T2
+        CHECK(b.CurrentTerrain() == Terrain::Electric && b.TerrainTurnsLeft() == 3);
+        b.ChooseMove(0, 1);
+        b.ChooseMove(1, 0);
+        b.Step(); // T3
+        CHECK(b.CurrentTerrain() == Terrain::Grassy && b.TerrainTurnsLeft() == 4);
+        const int expectTurns[5] = {3, 2, 1, 0, 0};
+        for (int t = 0; t < 5; ++t) { // T4..T8
+            b.ChooseMove(0, 2);
+            b.ChooseMove(1, 0);
+            b.Step();
+            if (t < 3) {
+                CHECK(b.CurrentTerrain() == Terrain::Grassy && b.TerrainTurnsLeft() == expectTurns[t]);
+            } else if (t == 3) { // T7: termina el residual
+                CHECK(b.CurrentTerrain() == Terrain::None && b.TerrainTurnsLeft() == 0);
+                const Event* te = b.FindEvent(EventType::Terrain);
+                CHECK(te && te->text == "none" && te->value == 0);
+            } else {
+                CHECK(b.CurrentTerrain() == Terrain::None);
+            }
+        }
+        CHECK(rng.Empty());
+    }
+    // Sonda m1j_terrain_surge_leads_extender: lÃ­deres por velocidad (Blastoise 98 EV, Snorlax 50 Grassy+Extender):
+    // gana Grassy y dura 8 turnos (termina en T8)
+    {
+        ScriptedRng rng({});
+        Battle b(d, std::vector<BattlePokemon>{MonIt("snorlax", 50, "grassysurge", "terrainextender", {"splash"})},
+                 std::vector<BattlePokemon>{MonAb("blastoise", 50, "electricsurge", {"splash"})}, rng);
+        b.Start();
+        CHECK(b.CurrentTerrain() == Terrain::Grassy && b.TerrainTurnsLeft() == 8);
+        for (int t = 0; t < 8; ++t) { // T1..T8
+            b.ChooseMove(0, 0);
+            b.ChooseMove(1, 0);
+            b.Step();
+            if (t < 7) CHECK(b.CurrentTerrain() == Terrain::Grassy && b.TerrainTurnsLeft() == 7 - t);
+            else CHECK(b.CurrentTerrain() == Terrain::None && b.TerrainTurnsLeft() == 0);
+        }
+        CHECK(rng.Empty());
+    }
+    // Sonda m1j_terrain_surge_same_no_reset: Electric Surge con EV ya activo no reinicia (termina en T5)
+    {
+        ScriptedRng rng({});
+        Battle b(d, std::vector<BattlePokemon>{MonAb("mew", 50, "", {"electricterrain", "splash"}), MonAb("raichu", 50, "electricsurge", {"splash"})},
+                 std::vector<BattlePokemon>{MonAb("snorlax", 50, "", {"splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.CurrentTerrain() == Terrain::Electric && b.TerrainTurnsLeft() == 4);
+        b.ChooseSwitch(0, 1);
+        b.ChooseMove(1, 0);
+        b.Step(); // T2: entrada de Raichu
+        CHECK(b.Get(0).speciesId == "raichu");
+        CHECK(b.CurrentTerrain() == Terrain::Electric && b.TerrainTurnsLeft() == 3);
+        const int expectTurns[3] = {2, 1, 0};
+        for (int t = 0; t < 3; ++t) { // T3..T5
+            b.ChooseMove(0, 0); // Raichu solo tiene splash en la ranura 0
+            b.ChooseMove(1, 0);
+            b.Step();
+            if (t < 2) CHECK(b.CurrentTerrain() == Terrain::Electric && b.TerrainTurnsLeft() == expectTurns[t]);
+            else CHECK(b.CurrentTerrain() == Terrain::None && b.TerrainTurnsLeft() == 0);
+        }
+        CHECK(rng.Empty());
+    }
+    // Sonda m1j_terrain_extender_move: Terrain Extender en el movimiento -> 8 turnos (termina en T8)
+    {
+        ScriptedRng rng({});
+        Battle b(d, std::vector<BattlePokemon>{MonIt("mew", 50, "", "terrainextender", {"electricterrain", "splash"})},
+                 std::vector<BattlePokemon>{MonAb("snorlax", 50, "", {"splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        const Event* te = b.FindEvent(EventType::Terrain);
+        CHECK(te && te->value == 8);
+        CHECK(b.CurrentTerrain() == Terrain::Electric && b.TerrainTurnsLeft() == 7);
+        for (int t = 0; t < 6; ++t) { // T2..T7
+            b.ChooseMove(0, 1);
+            b.ChooseMove(1, 0);
+            b.Step();
+            CHECK(b.CurrentTerrain() == Terrain::Electric && b.TerrainTurnsLeft() == 6 - t);
+        }
+        b.ChooseMove(0, 1);
+        b.ChooseMove(1, 0);
+        b.Step(); // T8
+        CHECK(b.CurrentTerrain() == Terrain::None && b.TerrainTurnsLeft() == 0);
+        CHECK(b.Get(0).itemId == "terrainextender");
+        CHECK(rng.Empty());
+    }
+}
+
+TEST(m1j_terrain_field_effects) {
+    CcData& d = D();
+    // Sonda m1j_electric_terrain_sleep: Spore bloqueado a grounded sin tirada de duracion; Thunderbolt x1.3 (41 -> 194);
+    // Pidgeot volador si duerme (Spore con duracion Random(2,5))
+    {
+        ScriptedRng rng({0, 0, 23, 15, 99, 0, 0});
+        Battle b(d, std::vector<BattlePokemon>{MonAb("mew", 50, "", {"electricterrain", "spore", "thunderbolt", "splash"})},
+                 std::vector<BattlePokemon>{MonAb("snorlax", 50, "", {"splash"}), MonAb("pidgeot", 50, "", {"splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step(); // T1
+        CHECK(b.CurrentTerrain() == Terrain::Electric && b.TerrainTurnsLeft() == 4);
+        b.ChooseMove(0, 1);
+        b.ChooseMove(1, 0);
+        b.Step(); // T2 Spore bloqueado
+        CHECK(b.Get(1).status == Status::None && b.FindEvent(EventType::Failed) != nullptr);
+        CHECK(b.TerrainTurnsLeft() == 3);
+        b.ChooseMove(0, 2);
+        b.ChooseMove(1, 0);
+        b.Step(); // T3 Thunderbolt
+        CHECK(b.Get(1).hp == 194 && b.Get(1).status == Status::None);
+        CHECK(b.TerrainTurnsLeft() == 2);
+        b.ChooseMove(0, 3);
+        b.ChooseSwitch(1, 1);
+        b.Step(); // T4 entra Pidgeot
+        CHECK(b.Get(1).speciesId == "pidgeot" && b.Get(1).hp == 158 && b.TerrainTurnsLeft() == 1);
+        b.ChooseMove(0, 1);
+        b.ChooseMove(1, 0);
+        b.Step(); // T5 Spore a Pidgeot
+        CHECK(b.Get(1).status == Status::Sleep && b.Get(1).statusCounter == 2);
+        CHECK(b.CurrentTerrain() == Terrain::None);
+        CHECK(rng.Empty());
+    }
+    // Sonda m1j_misty_terrain: Toxic/Confusion bloqueados a grounded sin RNG de duracion; Dragon Pulse x0.5 (16 -> 219);
+    // Pidgeot volador recibe toxico (149) y Dragon Pulse normal (106 -> 88 tras toxico)
+    {
+        ScriptedRng rng({0, 0, 0, 23, 15, 0, 0, 23, 15});
+        Battle b(d, std::vector<BattlePokemon>{MonAb("mew", 50, "", {"mistyterrain", "toxic", "confuseray", "dragonpulse"})},
+                 std::vector<BattlePokemon>{MonAb("snorlax", 50, "", {"splash"}), MonAb("pidgeot", 50, "", {"splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step(); // T1
+        CHECK(b.CurrentTerrain() == Terrain::Misty && b.TerrainTurnsLeft() == 4);
+        b.ChooseMove(0, 1);
+        b.ChooseMove(1, 0);
+        b.Step(); // T2 Toxic bloqueado
+        CHECK(b.Get(1).status == Status::None && b.FindEvent(EventType::Failed) != nullptr);
+        b.ChooseMove(0, 2);
+        b.ChooseMove(1, 0);
+        b.Step(); // T3 Confusion bloqueada
+        CHECK(!b.Get(1).confused && b.FindEvent(EventType::Failed) != nullptr);
+        b.ChooseMove(0, 3);
+        b.ChooseMove(1, 0);
+        b.Step(); // T4 Dragon Pulse
+        CHECK(b.Get(1).hp == 219);
+        b.ChooseMove(0, 1);
+        b.ChooseSwitch(1, 1);
+        b.Step(); // T5 Pidgeot entra y recibe Toxic
+        CHECK(b.Get(1).speciesId == "pidgeot" && b.Get(1).status == Status::BadlyPoisoned && b.Get(1).hp == 149);
+        CHECK(b.CurrentTerrain() == Terrain::None);
+        b.ChooseMove(0, 3);
+        b.ChooseMove(1, 0);
+        b.Step(); // T6 Dragon Pulse a Pidgeot (sin halvar)
+        CHECK(b.Get(1).hp == 88);
+        CHECK(rng.Empty());
+    }
+    // Sonda m1j_psychic_terrain_priority: Fake Out/Quick Attack bloqueados sin tiradas; cuentan como fallo (Stomping 150 BP -> 62)
+    {
+        ScriptedRng rng({0, 23, 15});
+        Battle b(d, std::vector<BattlePokemon>{MonAb("mew", 50, "psychicsurge", {"splash"})},
+                 std::vector<BattlePokemon>{MonAb("snorlax", 50, "", {"fakeout", "quickattack", "stompingtantrum", "splash"})}, rng);
+        b.Start();
+        CHECK(b.CurrentTerrain() == Terrain::Psychic && b.TerrainTurnsLeft() == 5);
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step(); // T1 Fake Out bloqueado
+        CHECK(b.Get(0).hp == 175 && b.FindEvent(EventType::Failed) != nullptr && b.TerrainTurnsLeft() == 4);
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 1);
+        b.Step(); // T2 Quick Attack bloqueado
+        CHECK(b.Get(0).hp == 175 && b.FindEvent(EventType::Failed) != nullptr && b.TerrainTurnsLeft() == 3);
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 2);
+        b.Step(); // T3 Stomping Tantrum dobla
+        CHECK(b.Get(0).hp == 113);
+        CHECK(rng.Empty());
+    }
+    // Sonda m1j_psychic_terrain_airborne: Pidgeot (121, volador) bloqueado contra Mew grounded; Mew grounded si golpea a Pidgeot
+    {
+        ScriptedRng rng({0, 23, 15});
+        Battle b(d, std::vector<BattlePokemon>{MonAb("mew", 50, "psychicsurge", {"quickattack", "splash"})},
+                 std::vector<BattlePokemon>{MonAb("pidgeot", 50, "", {"quickattack", "splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(0).hp == 175 && b.Get(1).hp == 138);
+        CHECK(b.FindEvent(EventType::Failed) != nullptr);
+        CHECK(rng.Empty());
+    }
+    // Sonda m1j_psychic_terrain_boost: Psychic x1.3 BP con STAB (235 -> 174) y el terreno de Psychic Surge termina en T5
+    {
+        ScriptedRng rng({0, 23, 15, 99});
+        Battle b(d, std::vector<BattlePokemon>{MonAb("mew", 50, "psychicsurge", {"psychic", "splash"})},
+                 std::vector<BattlePokemon>{MonAb("snorlax", 50, "", {"splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).hp == 174 && b.Get(1).boosts[StatSpd] == 0);
+        CHECK(b.TerrainTurnsLeft() == 4);
+        for (int t = 0; t < 3; ++t) {
+            b.ChooseMove(0, 1);
+            b.ChooseMove(1, 0);
+            b.Step();
+            CHECK(b.TerrainTurnsLeft() == 3 - t);
+        }
+        b.ChooseMove(0, 1);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.CurrentTerrain() == Terrain::None && b.TerrainTurnsLeft() == 0);
+        CHECK(rng.Empty());
+    }
+    // Sonda m1j_grassy_heal_and_moves: EQ x0.5, Energy Ball x1.3, cura Grassy 1/16 antes de Restos (14+14) y en el ultimo turno (T5)
+    {
+        ScriptedRng rng({0, 23, 15, 0, 23, 15, 99, 0, 23, 15, 99, 0, 23, 15, 99});
+        Battle b(d, std::vector<BattlePokemon>{MonAb("mew", 50, "", {"grassyterrain", "swordsdance", "earthquake", "energyball"})},
+                 std::vector<BattlePokemon>{MonIt("snorlax", 50, "", "leftovers", {"splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step(); // T1
+        CHECK(b.CurrentTerrain() == Terrain::Grassy && b.TerrainTurnsLeft() == 4);
+        b.ChooseMove(0, 1);
+        b.ChooseMove(1, 0);
+        b.Step(); // T2
+        CHECK(b.Get(0).boosts[StatAtk] == 2);
+        b.ChooseMove(0, 2);
+        b.ChooseMove(1, 0);
+        b.Step(); // T3 Earthquake
+        CHECK(b.Get(1).hp == 209);
+        {
+            std::vector<std::pair<std::string, int>> heals;
+            for (const Event& e : b.Events()) {
+                if (e.type == EventType::Heal) heals.push_back({e.text, e.value});
+            }
+            CHECK(heals.size() == 2 && heals[0].first == "grassyterrain" && heals[0].second == 14);
+            CHECK(heals.size() == 2 && heals[1].first == "leftovers" && heals[1].second == 14);
+        }
+        b.ChooseMove(0, 3);
+        b.ChooseMove(1, 0);
+        b.Step(); // T4 Energy Ball
+        CHECK(b.Get(1).hp == 196);
+        CHECK(b.Get(1).boosts[StatSpd] == 0);
+        b.ChooseMove(0, 3);
+        b.ChooseMove(1, 0);
+        b.Step(); // T5 ultimo turno del terreno: aun cura
+        CHECK(b.Get(1).hp == 183);
+        CHECK(b.CurrentTerrain() == Terrain::None && b.TerrainTurnsLeft() == 0);
+        {
+            bool grassyHeal = false;
+            for (const Event& e : b.Events()) {
+                if (e.type == EventType::Heal && e.text == "grassyterrain" && e.value == 14) grassyHeal = true;
+            }
+            CHECK(grassyHeal);
+            const Event* te = b.FindEvent(EventType::Terrain);
+            CHECK(te && te->text == "none");
+        }
+        b.ChooseMove(0, 3);
+        b.ChooseMove(1, 0);
+        b.Step(); // T6 sin terreno: solo Restos
+        CHECK(b.Get(1).hp == 165);
+        CHECK(rng.Empty());
+    }
+    // Sonda m1j_grassy_lowhp_min1: maxPS 14, Tackle 14->12 y curacion minima 1 -> 13
+    {
+        ScriptedRng rng({0, 23, 15});
+        Battle b(d, std::vector<BattlePokemon>{MonAb("mew", 1, "", {"grassyterrain", "tackle"})},
+                 std::vector<BattlePokemon>{MonAb("snorlax", 1, "", {"splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        b.ChooseMove(0, 1);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).hp == 13);
+        bool healedOne = false;
+        for (const Event& e : b.Events()) {
+            if (e.type == EventType::Heal && e.text == "grassyterrain" && e.value == 1) healedOne = true;
+        }
+        CHECK(healedOne);
+        CHECK(rng.Empty());
+    }
+    // Sonda m1j_grassy_grounded_only: Pidgeot (volador) no recibe la curacion de Grassy Terrain
+    {
+        ScriptedRng rng({0, 23, 15});
+        Battle b(d, std::vector<BattlePokemon>{MonAb("mew", 50, "", {"grassyterrain", "tackle"})},
+                 std::vector<BattlePokemon>{MonAb("pidgeot", 50, "", {"splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.CurrentTerrain() == Terrain::Grassy);
+        b.ChooseMove(0, 1);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).hp == 138);
+        bool anyGrassyHeal = false;
+        for (const Event& e : b.Events()) {
+            if (e.type == EventType::Heal && e.text == "grassyterrain") anyGrassyHeal = true;
+        }
+        CHECK(!anyGrassyHeal);
+        CHECK(rng.Empty());
+    }
+}
+
+TEST(m1j_seeds_and_terrain_items) {
+    CcData& d = D();
+    // Sonda m1j_seeds_terrain_change: semillas al cambiar el terreno (TerrainChange) para ambos activos (def +1, consumidas);
+    // Pidgeot volador con Electric Seed no la gasta en Grassy y si al poner Electric Terrain (sin requisito grounded)
+    {
+        ScriptedRng rng({});
+        Battle b(d, std::vector<BattlePokemon>{MonIt("mew", 50, "", "electricseed", {"electricterrain", "splash"})},
+                 std::vector<BattlePokemon>{MonIt("snorlax", 50, "", "grassyseed", {"grassyterrain", "splash"}),
+                                            MonIt("pidgeot", 50, "", "electricseed", {"splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step(); // T1
+        CHECK(b.CurrentTerrain() == Terrain::Grassy);
+        CHECK(b.Get(0).boosts[StatDef] == 1 && b.Get(0).itemId.empty());
+        CHECK(b.Get(1).boosts[StatDef] == 1 && b.Get(1).itemId.empty());
+        b.ChooseMove(0, 1);
+        b.ChooseMove(1, 0);
+        b.Step(); // T2 Grassy repetido falla
+        CHECK(b.FindEvent(EventType::Failed) != nullptr);
+        CHECK(b.TerrainTurnsLeft() == 3);
+        b.ChooseMove(0, 0);
+        b.ChooseSwitch(1, 1);
+        b.Step(); // T3 entra Pidgeot; Mew pone Electric Terrain y Pidgeot consume Electric Seed
+        CHECK(b.Get(1).speciesId == "pidgeot");
+        CHECK(b.CurrentTerrain() == Terrain::Electric && b.TerrainTurnsLeft() == 4);
+        CHECK(b.Get(1).boosts[StatDef] == 1 && b.Get(1).itemId.empty());
+        CHECK(rng.Empty());
+    }
+    // Sonda m1j_seed_entry_and_surge: Raichu (Surge) y Pidgeot @Electric Seed cambian; Electric Surge activa el terreno,
+    // Pidgeot pisa Stealth Rock (158->119) y despues consume la semilla (def +1)
+    {
+        ScriptedRng rng({});
+        Battle b(d, std::vector<BattlePokemon>{MonAb("mew", 50, "", {"stealthrock", "splash"}), MonAb("raichu", 50, "electricsurge", {"splash"})},
+                 std::vector<BattlePokemon>{MonAb("snorlax", 50, "", {"splash"}), MonIt("pidgeot", 50, "", "electricseed", {"splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.SideLayers(1, "stealthrock") == 1);
+        b.ChooseSwitch(0, 1);
+        b.ChooseSwitch(1, 1);
+        b.Step();
+        CHECK(b.Get(0).speciesId == "raichu" && b.Get(1).speciesId == "pidgeot");
+        CHECK(b.CurrentTerrain() == Terrain::Electric);
+        CHECK(b.Get(1).hp == 119 && b.Get(1).boosts[StatDef] == 1 && b.Get(1).itemId.empty());
+        CHECK(rng.Empty());
+    }
+    // Sonda m1j_seed_max_boost: Def +6, la semilla se consume igualmente y la etapa no cambia
+    {
+        ScriptedRng rng({});
+        Battle b(d, std::vector<BattlePokemon>{MonAb("mew", 50, "", {"electricterrain", "splash"})},
+                 std::vector<BattlePokemon>{MonIt("snorlax", 50, "", "electricseed", {"irondefense", "splash"})}, rng);
+        b.Start();
+        for (int t = 0; t < 3; ++t) {
+            b.ChooseMove(0, 1);
+            b.ChooseMove(1, 0);
+            b.Step();
+        }
+        CHECK(b.Get(1).boosts[StatDef] == 6 && b.Get(1).itemId == "electricseed");
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 1);
+        b.Step();
+        CHECK(b.Get(1).boosts[StatDef] == 6 && b.Get(1).itemId.empty());
+        CHECK(b.FindEvent(EventType::BoostFailed) != nullptr);
+        CHECK(rng.Empty());
+    }
+}
+
+TEST(m1j_terrain_dependent_moves) {
+    CcData& d = D();
+    auto ones = [](int n) { // n tiradas de ataque que aciertan sin critico con roll 15
+        std::vector<int> v;
+        for (int i = 0; i < n; ++i) { v.push_back(0); v.push_back(23); v.push_back(15); }
+        return v;
+    };
+    // Sonda m1j_rising_voltage: 25 de dano sin terreno (210); x2 BP + x1.3 vs grounded (147); vs Pidgeot volador (66)
+    {
+        ScriptedRng rng(ones(3));
+        Battle b(d, std::vector<BattlePokemon>{MonAb("mew", 50, "", {"electricterrain", "risingvoltage", "splash"})},
+                 std::vector<BattlePokemon>{MonAb("snorlax", 50, "", {"splash"}), MonAb("pidgeot", 50, "", {"splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 1);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).hp == 210);
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        b.ChooseMove(0, 1);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).hp == 147);
+        b.ChooseMove(0, 1);
+        b.ChooseSwitch(1, 1);
+        b.Step();
+        CHECK(b.Get(1).speciesId == "pidgeot" && b.Get(1).hp == 66);
+        CHECK(rng.Empty());
+    }
+    // Sonda m1j_expanding_force: 42 en T1 (193); con Psychic Terrain x1.3 x1.5 (111)
+    {
+        ScriptedRng rng(ones(2));
+        Battle b(d, std::vector<BattlePokemon>{MonAb("mew", 50, "", {"psychicterrain", "expandingforce", "splash"})},
+                 std::vector<BattlePokemon>{MonAb("snorlax", 50, "", {"splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 1);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).hp == 193);
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        b.ChooseMove(0, 1);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).hp == 111);
+        CHECK(rng.Empty());
+    }
+    // Sonda m1j_terrain_pulse: Normal 50 (217); Electrico 100 x1.3 (172); Herboso 100 x1.3 (155)
+    {
+        ScriptedRng rng(ones(3));
+        Battle b(d, std::vector<BattlePokemon>{MonAb("mew", 50, "", {"terrainpulse", "electricterrain", "grassyterrain", "splash"})},
+                 std::vector<BattlePokemon>{MonAb("snorlax", 50, "", {"splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).hp == 217);
+        b.ChooseMove(0, 1);
+        b.ChooseMove(1, 0);
+        b.Step();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).hp == 172);
+        b.ChooseMove(0, 2);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).hp == 186); // curacion de Grassy Terrain
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).hp == 155);
+        CHECK(rng.Empty());
+    }
+    // Sonda m1j_terrain_pulse_psymist: Psiquico 100 x1.3 + STAB (168); Hada 100 sin boost (133)
+    {
+        ScriptedRng rng(ones(2));
+        Battle b(d, std::vector<BattlePokemon>{MonAb("mew", 50, "", {"terrainpulse", "psychicterrain", "mistyterrain", "splash"})},
+                 std::vector<BattlePokemon>{MonAb("snorlax", 50, "", {"splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 1);
+        b.ChooseMove(1, 0);
+        b.Step();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).hp == 168);
+        b.ChooseMove(0, 2);
+        b.ChooseMove(1, 0);
+        b.Step();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).hp == 133);
+        CHECK(rng.Empty());
+    }
+    // Sonda m1j_terrain_pulse_flying: Pidgeot volador no dobla BP ni cambia tipo (Mew 153)
+    {
+        ScriptedRng rng(ones(1));
+        Battle b(d, std::vector<BattlePokemon>{MonAb("mew", 50, "", {"electricterrain", "splash"})},
+                 std::vector<BattlePokemon>{MonAb("pidgeot", 50, "", {"terrainpulse", "splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 1);
+        b.Step();
+        b.ChooseMove(0, 1);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(0).hp == 153);
+        CHECK(rng.Empty());
+    }
+    // Sonda m1j_terrain_flying_attacker: Pidgeot volador con Thunderbolt no recibe x1.3 (Mew 149)
+    {
+        ScriptedRng rng({0, 23, 15, 99});
+        Battle b(d, std::vector<BattlePokemon>{MonAb("mew", 50, "", {"electricterrain", "splash"})},
+                 std::vector<BattlePokemon>{MonAb("pidgeot", 50, "", {"thunderbolt", "splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 1);
+        b.Step();
+        b.ChooseMove(0, 1);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(0).hp == 149);
+        CHECK(rng.Empty());
+    }
+    // Sondas m1j_misty_explosion / _no_terrain: x1.5 en Misty Terrain (Snorlax 183) y 100 BP sin terreno (200).
+    // Nota: Showdown ademas debilita al usuario (selfdestruct: always); el motor aun no modela selfdestruct.
+    {
+        ScriptedRng rng(ones(1));
+        Battle b(d, std::vector<BattlePokemon>{MonAb("mew", 50, "", {"mistyterrain", "mistyexplosion"})},
+                 std::vector<BattlePokemon>{MonAb("snorlax", 50, "", {"splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        b.ChooseMove(0, 1);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).hp == 183);
+        CHECK(rng.Empty());
+    }
+    {
+        ScriptedRng rng(ones(1));
+        Battle b(d, std::vector<BattlePokemon>{MonAb("mew", 50, "", {"mistyexplosion"})},
+                 std::vector<BattlePokemon>{MonAb("snorlax", 50, "", {"splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).hp == 200);
+        CHECK(rng.Empty());
+    }
+    // Sonda m1j_grassy_glide_priority: sin terreno Blastoise (98) antes que Snorlax (50); con Grassy, Grassy Glide (+1) primero
+    {
+        ScriptedRng rng({0, 23, 15, 0, 23, 15, 0, 23, 15, 0, 23, 15});
+        Battle b(d, std::vector<BattlePokemon>{MonAb("blastoise", 50, "", {"grassyterrain", "tackle", "splash"})},
+                 std::vector<BattlePokemon>{MonAb("snorlax", 50, "", {"grassyglide", "splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 1);
+        b.ChooseMove(1, 0);
+        b.Step(); // T1
+        CHECK(b.Get(1).hp == 216 && b.Get(0).hp == 108);
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 1);
+        b.Step(); // T2 Grassy Terrain: cura 9 y 14
+        CHECK(b.CurrentTerrain() == Terrain::Grassy);
+        CHECK(b.Get(0).hp == 117 && b.Get(1).hp == 230);
+        b.ChooseMove(0, 1);
+        b.ChooseMove(1, 0);
+        b.Step(); // T3
+        CHECK(b.Get(0).hp == 66 && b.Get(1).hp == 225);
+        {
+            std::vector<std::string> moves;
+            for (const Event& e : b.Events()) {
+                if (e.type == EventType::MoveUsed) moves.push_back(e.moveId);
+            }
+            CHECK(moves.size() == 2 && moves[0] == "grassyglide" && moves[1] == "tackle");
+        }
+        CHECK(rng.Empty());
+    }
+    // Sonda m1j_grassy_glide_flying: Pidgey volador (81) no gana prioridad: Mew Tackle va antes; Mew cura 10 (173)
+    {
+        ScriptedRng rng({0, 23, 15, 0, 23, 15});
+        Battle b(d, std::vector<BattlePokemon>{MonAb("mew", 50, "", {"grassyterrain", "tackle", "splash"})},
+                 std::vector<BattlePokemon>{MonAb("pidgey", 50, "", {"grassyglide", "splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 1);
+        b.Step();
+        b.ChooseMove(0, 1);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).hp == 84 && b.Get(0).hp == 173);
+        {
+            std::vector<std::string> moves;
+            for (const Event& e : b.Events()) {
+                if (e.type == EventType::MoveUsed) moves.push_back(e.moveId);
+            }
+            CHECK(moves.size() == 2 && moves[0] == "tackle" && moves[1] == "grassyglide");
+        }
+        CHECK(rng.Empty());
+    }
+    // Sonda m1j_steel_roller: falla sin terreno (sin RNG; Stomping dobla 155); con terreno 130 BP (69 -> 100) y lo limpia
+    // antes del residual; Grassy en T5 cura a 114; contra Shedinja (Wonder Guard) inmune y no limpia
+    {
+        ScriptedRng rng({0, 23, 15, 0, 23, 15});
+        Battle b(d, std::vector<BattlePokemon>{MonAb("mew", 50, "", {"steelroller", "grassyterrain", "stompingtantrum", "splash"})},
+                 std::vector<BattlePokemon>{MonAb("snorlax", 50, "", {"splash"}), MonAb("shedinja", 50, "wonderguard", {"splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step(); // T1 falla sin terreno
+        CHECK(b.FindEvent(EventType::Failed) != nullptr && b.Get(1).hp == 235);
+        b.ChooseMove(0, 2);
+        b.ChooseMove(1, 0);
+        b.Step(); // T2 Stomping dobla
+        CHECK(b.Get(1).hp == 155);
+        b.ChooseMove(0, 1);
+        b.ChooseMove(1, 0);
+        b.Step(); // T3 Grassy Terrain: 155+14=169
+        CHECK(b.CurrentTerrain() == Terrain::Grassy && b.Get(1).hp == 169);
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step(); // T4 Steel Roller: 169-69=100 y limpia el terreno (sin curacion)
+        CHECK(b.Get(1).hp == 100);
+        CHECK(b.CurrentTerrain() == Terrain::None && b.TerrainTurnsLeft() == 0);
+        const Event* te = b.FindEvent(EventType::Terrain);
+        CHECK(te && te->text == "none" && te->moveId == "steelroller");
+        b.ChooseMove(0, 1);
+        b.ChooseMove(1, 0);
+        b.Step(); // T5 Grassy: 100+14=114
+        CHECK(b.CurrentTerrain() == Terrain::Grassy && b.Get(1).hp == 114);
+        b.ChooseMove(0, 0);
+        b.ChooseSwitch(1, 1);
+        b.Step(); // T6 Shedinja inmune por Wonder Guard; el terreno sigue
+        CHECK(b.Get(1).speciesId == "shedinja" && b.Get(1).hp == b.Get(1).stats[StatHp]);
+        CHECK(b.FindEvent(EventType::Failed) != nullptr);
+        CHECK(b.CurrentTerrain() == Terrain::Grassy);
+        CHECK(rng.Empty());
+    }
+    // Sonda m1j_steel_roller_ko: debilita a Blastoise L5 y aun asi limpia el terreno (gana p1)
+    {
+        ScriptedRng rng(ones(1));
+        Battle b(d, std::vector<BattlePokemon>{MonAb("mew", 50, "", {"grassyterrain", "steelroller"})},
+                 std::vector<BattlePokemon>{MonAb("blastoise", 5, "", {"splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        b.ChooseMove(0, 1);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).hp == 0 && b.Get(1).fainted && b.Winner() == 0);
+        CHECK(b.CurrentTerrain() == Terrain::None && b.TerrainTurnsLeft() == 0);
+        const Event* te = b.FindEvent(EventType::Terrain);
+        CHECK(te && te->text == "none" && te->moveId == "steelroller");
+        CHECK(rng.Empty());
+    }
+    // Sonda m1j_psyblade: 17 sin terreno (158); x1.5 en EV (25 -> 133); Pidgeot volador tambien recibe x1.5 (19 -> 114)
+    {
+        ScriptedRng rng(ones(3));
+        Battle b(d, std::vector<BattlePokemon>{MonAb("mew", 50, "", {"electricterrain", "splash"})},
+                 std::vector<BattlePokemon>{MonAb("snorlax", 50, "", {"psyblade", "splash"}), MonAb("pidgeot", 50, "", {"psyblade"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 1);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(0).hp == 158);
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 1);
+        b.Step();
+        b.ChooseMove(0, 1);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(0).hp == 133);
+        b.ChooseMove(0, 1);
+        b.ChooseSwitch(1, 1);
+        b.Step();
+        b.ChooseMove(0, 1);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).speciesId == "pidgeot" && b.Get(0).hp == 114);
+        CHECK(rng.Empty());
+    }
+    // Sonda m1j_magnitude_bulldoze: Magnitude Random(100) antes de precision (10 BP -> 229); en Grassy 150 BP x0.5 (195 +14 = 209);
+    // Bulldoze 60 x0.5 y Vel -1 (192 +14 = 206)
+    {
+        ScriptedRng rng({0, 0, 23, 15, 99, 0, 23, 15, 0, 23, 15, 0});
+        Battle b(d, std::vector<BattlePokemon>{MonAb("mew", 50, "", {"grassyterrain", "magnitude", "bulldoze"})},
+                 std::vector<BattlePokemon>{MonAb("snorlax", 50, "", {"splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 1);
+        b.ChooseMove(1, 0);
+        b.Step(); // T1
+        CHECK(b.Get(1).hp == 229);
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step(); // T2 Grassy: 229+14 -> 235
+        CHECK(b.CurrentTerrain() == Terrain::Grassy && b.Get(1).hp == 235);
+        b.ChooseMove(0, 1);
+        b.ChooseMove(1, 0);
+        b.Step(); // T3 Magnitude 150 BP a la mitad: 235-40=195, cura +14 -> 209
+        CHECK(b.Get(1).hp == 209);
+        b.ChooseMove(0, 2);
+        b.ChooseMove(1, 0);
+        b.Step(); // T4 Bulldoze: 209-17=192, Vel -1, cura +14 -> 206
+        CHECK(b.Get(1).hp == 206 && b.Get(1).boosts[StatSpe] == -1);
+        CHECK(rng.Empty());
+    }
+}
+
+TEST(m1j_screens_and_defog) {
+    CcData& d = D();
+    auto ones = [](int n) {
+        std::vector<int> v;
+        for (int i = 0; i < n; ++i) { v.push_back(0); v.push_back(23); v.push_back(15); }
+        return v;
+    };
+    // CalcDamage directo: Reflect fisico x0.5 (Tackle 25 -> 12), crit lo ignora (39), reflex+AV no apilan (12), AV especial (37 -> 18)
+    {
+        BattlePokemon snorlax = Mon("snorlax", 50, {"tackle", "hypervoice"});
+        BattlePokemon mew = Mon("mew", 50, {"splash"});
+        InitBattlePokemon(d, snorlax);
+        InitBattlePokemon(d, mew);
+        FieldMods refl; refl.reflect = true;
+        FieldMods av; av.auroraVeil = true;
+        FieldMods reflAv; reflAv.reflect = true; reflAv.auroraVeil = true;
+        FieldMods ls; ls.lightScreen = true;
+        FieldMods lsAv; lsAv.lightScreen = true; lsAv.auroraVeil = true;
+        const MoveData& tackle = d.Move("tackle");
+        const MoveData& hyper = d.Move("hypervoice");
+        CHECK(CalcDamage(d, snorlax, mew, tackle, false, 15) == 25);
+        CHECK(CalcDamage(d, snorlax, mew, tackle, false, 15, -1, Weather::None, refl) == 12);
+        CHECK(CalcDamage(d, snorlax, mew, tackle, true, 15, -1, Weather::None, refl) == 39);
+        CHECK(CalcDamage(d, snorlax, mew, tackle, false, 15, -1, Weather::None, reflAv) == 12);
+        CHECK(CalcDamage(d, snorlax, mew, tackle, true, 15, -1, Weather::None, reflAv) == 39);
+        CHECK(CalcDamage(d, snorlax, mew, tackle, false, 15, -1, Weather::None, av) == 12);
+        CHECK(CalcDamage(d, snorlax, mew, tackle, false, 15, -1, Weather::None, ls) == 25); // Light Screen no afecta fisico
+        CHECK(CalcDamage(d, snorlax, mew, hyper, false, 15) == 37);
+        CHECK(CalcDamage(d, snorlax, mew, hyper, false, 15, -1, Weather::None, ls) == 18);
+        CHECK(CalcDamage(d, snorlax, mew, hyper, false, 15, -1, Weather::None, lsAv) == 18);
+        CHECK(CalcDamage(d, snorlax, mew, hyper, false, 15, -1, Weather::None, refl) == 37); // Reflect no afecta especial
+        CHECK(CalcDamage(d, snorlax, mew, hyper, true, 15, -1, Weather::None, ls) == 57); // crit ignora Light Screen
+    }
+    // Sonda m1j_screens_reflect_lightscreen: Reflect x0.5 (12), repetir falla, LS x0.5 (18); Reflect termina en T5 y LS en T7
+    {
+        ScriptedRng rng(ones(8));
+        Battle b(d, std::vector<BattlePokemon>{MonAb("mew", 50, "", {"reflect", "lightscreen", "splash"})},
+                 std::vector<BattlePokemon>{MonAb("snorlax", 50, "", {"tackle", "hypervoice", "splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step(); // T1
+        CHECK(b.Get(0).hp == 163 && b.SideLayers(0, "reflect") == 1 && b.SideLayers(0, "lightscreen") == 0);
+        CHECK(b.SideConditionTurnsLeft(0, "reflect") == 4);
+        CHECK(b.SideLayers(1, "reflect") == 0);
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step(); // T2 repetir falla
+        CHECK(b.Get(0).hp == 151 && b.FindEvent(EventType::Failed) != nullptr);
+        b.ChooseMove(0, 1);
+        b.ChooseMove(1, 1);
+        b.Step(); // T3 Light Screen
+        CHECK(b.Get(0).hp == 133 && b.SideLayers(0, "lightscreen") == 1 && b.SideLayers(0, "reflect") == 1);
+        b.ChooseMove(0, 2);
+        b.ChooseMove(1, 1);
+        b.Step(); // T4
+        CHECK(b.Get(0).hp == 115 && b.SideConditionTurnsLeft(0, "lightscreen") == 3);
+        b.ChooseMove(0, 2);
+        b.ChooseMove(1, 0);
+        b.Step(); // T5: Reflect aun reduce y termina al final
+        CHECK(b.Get(0).hp == 103 && b.SideLayers(0, "reflect") == 0 && b.SideLayers(0, "lightscreen") == 1);
+        b.ChooseMove(0, 2);
+        b.ChooseMove(1, 0);
+        b.Step(); // T6
+        CHECK(b.Get(0).hp == 78);
+        b.ChooseMove(0, 2);
+        b.ChooseMove(1, 0);
+        b.Step(); // T7: Light Screen termina al final
+        CHECK(b.Get(0).hp == 53 && b.SideLayers(0, "lightscreen") == 0);
+        b.ChooseMove(0, 2);
+        b.ChooseMove(1, 0);
+        b.Step(); // T8 sin pantallas
+        CHECK(b.Get(0).hp == 28);
+        CHECK(rng.Empty());
+    }
+    // Sonda m1j_screen_crit: critico ignora Reflect (12 -> 39 de dano: 163 -> 124)
+    {
+        ScriptedRng rng({0, 23, 15, 0, 0, 15});
+        Battle b(d, std::vector<BattlePokemon>{MonAb("mew", 50, "", {"reflect", "splash"})},
+                 std::vector<BattlePokemon>{MonAb("snorlax", 50, "", {"tackle", "splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(0).hp == 163);
+        b.ChooseMove(0, 1);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(0).hp == 124 && b.FindEvent(EventType::Crit) != nullptr && b.SideLayers(0, "reflect") == 1);
+        CHECK(rng.Empty());
+    }
+    // Sonda m1j_aurora_veil: falla sin nieve; en nieve reduce fisico y especial; repetir falla; Brick Break la rompe antes del dano
+    {
+        ScriptedRng rng(ones(4));
+        Battle b(d, std::vector<BattlePokemon>{MonAb("mew", 50, "", {"snowscape", "auroraveil", "splash"})},
+                 std::vector<BattlePokemon>{MonAb("snorlax", 50, "", {"tackle", "hypervoice", "brickbreak", "splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 1);
+        b.ChooseMove(1, 3);
+        b.Step(); // T1 falla sin clima
+        CHECK(b.FindEvent(EventType::Failed) != nullptr && b.SideLayers(0, "auroraveil") == 0 && b.Get(0).hp == 175);
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step(); // T2 nieve + Tackle sin AV (150)
+        CHECK(b.CurrentWeather() == Weather::Snow && b.Get(0).hp == 150);
+        b.ChooseMove(0, 1);
+        b.ChooseMove(1, 1);
+        b.Step(); // T3 AV + Hyper Voice (18 -> 132)
+        CHECK(b.SideLayers(0, "auroraveil") == 1 && b.Get(0).hp == 132);
+        b.ChooseMove(0, 1);
+        b.ChooseMove(1, 0);
+        b.Step(); // T4 repetir falla; Tackle x0.5 (12 -> 120)
+        CHECK(b.FindEvent(EventType::Failed) != nullptr && b.Get(0).hp == 120 && b.SideLayers(0, "auroraveil") == 1);
+        b.ChooseMove(0, 2);
+        b.ChooseMove(1, 2);
+        b.Step(); // T5 Brick Break rompe AV antes del dano (15 -> 105)
+        CHECK(b.Get(0).hp == 105 && b.SideLayers(0, "auroraveil") == 0);
+        CHECK(rng.Empty());
+    }
+    // Sonda m1j_aurora_veil_hail: Aurora Veil funciona con granizo
+    {
+        ScriptedRng rng({});
+        Battle b(d, std::vector<BattlePokemon>{MonAb("mew", 50, "", {"auroraveil", "splash"})},
+                 std::vector<BattlePokemon>{MonAb("snorlax", 50, "", {"hail", "splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.CurrentWeather() == Weather::Hail && b.SideLayers(0, "auroraveil") == 0);
+        CHECK(b.Get(0).hp == 165 && b.Get(1).hp == 221);
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 1);
+        b.Step();
+        CHECK(b.SideLayers(0, "auroraveil") == 1 && b.Get(0).hp == 155 && b.Get(1).hp == 207);
+        CHECK(rng.Empty());
+    }
+    // Sonda m1j_screens_reflect_av: Reflect + Aurora Veil coexisten sin apilar (fisico 12, especial 18); Brick Break rompe ambas
+    {
+        ScriptedRng rng(ones(3));
+        Battle b(d, std::vector<BattlePokemon>{MonAb("mew", 50, "", {"snowscape", "reflect", "auroraveil", "splash"})},
+                 std::vector<BattlePokemon>{MonAb("snorlax", 50, "", {"tackle", "hypervoice", "brickbreak", "splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 3);
+        b.Step();
+        b.ChooseMove(0, 1);
+        b.ChooseMove(1, 3);
+        b.Step();
+        b.ChooseMove(0, 2);
+        b.ChooseMove(1, 3);
+        b.Step();
+        CHECK(b.SideLayers(0, "reflect") == 1 && b.SideLayers(0, "auroraveil") == 1);
+        b.ChooseMove(0, 3);
+        b.ChooseMove(1, 0);
+        b.Step(); // T4 Tackle: 12 (no 6)
+        CHECK(b.Get(0).hp == 163 && b.SideLayers(0, "reflect") == 1 && b.SideLayers(0, "auroraveil") == 1);
+        b.ChooseMove(0, 3);
+        b.ChooseMove(1, 1);
+        b.Step(); // T5 Hyper Voice: 18 (AV)
+        CHECK(b.Get(0).hp == 145);
+        b.ChooseMove(0, 3);
+        b.ChooseMove(1, 2);
+        b.Step(); // T6 Brick Break: rompe ambas antes del dano (15 -> 130)
+        CHECK(b.Get(0).hp == 130 && b.SideLayers(0, "reflect") == 0 && b.SideLayers(0, "auroraveil") == 0);
+        CHECK(rng.Empty());
+    }
+    // Sonda m1j_screens_lightclay: con Light Clay Reflect (T2), Light Screen (T3) y Aurora Veil (T4) duran 8 turnos
+    {
+        ScriptedRng rng({});
+        Battle b(d, std::vector<BattlePokemon>{MonIt("mew", 50, "", "lightclay", {"snowscape", "reflect", "lightscreen", "auroraveil"}),
+                                                MonAb("pikachu", 50, "", {"splash"})},
+                 std::vector<BattlePokemon>{MonAb("snorlax", 50, "", {"splash"})}, rng);
+        b.Start();
+        const int mv[4] = {0, 1, 2, 3};
+        for (int t = 0; t < 4; ++t) {
+            b.ChooseMove(0, mv[t]);
+            b.ChooseMove(1, 0);
+            b.Step();
+        }
+        CHECK(b.SideLayers(0, "reflect") == 1 && b.SideLayers(0, "lightscreen") == 1 && b.SideLayers(0, "auroraveil") == 1);
+        CHECK(b.SideConditionTurnsLeft(0, "reflect") == 5); // puesto en T2: 8-3 (T2,T3,T4)
+        b.ChooseSwitch(0, 1);
+        b.ChooseMove(1, 0);
+        b.Step(); // T5
+        CHECK(b.SideLayers(0, "reflect") == 1 && b.SideLayers(0, "lightscreen") == 1 && b.SideLayers(0, "auroraveil") == 1);
+        for (int t = 6; t <= 11; ++t) { // T6..T11
+            b.ChooseMove(0, 0);
+            b.ChooseMove(1, 0);
+            b.Step();
+            if (t < 9) CHECK(b.SideLayers(0, "reflect") == 1);
+            else if (t == 9) CHECK(b.SideLayers(0, "reflect") == 0);
+            if (t < 10) CHECK(b.SideLayers(0, "lightscreen") == 1);
+            else if (t == 10) CHECK(b.SideLayers(0, "lightscreen") == 0);
+            if (t < 11) CHECK(b.SideLayers(0, "auroraveil") == 1);
+            else CHECK(b.SideLayers(0, "auroraveil") == 0);
+        }
+        CHECK(rng.Empty());
+    }
+    // Sonda m1j_screens_break: Brick Break (15) y Psychic Fangs (17) rompen Reflect + Light Screen antes del dano
+    {
+        ScriptedRng rng(ones(2));
+        Battle b(d, std::vector<BattlePokemon>{MonAb("mew", 50, "", {"reflect", "lightscreen", "splash"})},
+                 std::vector<BattlePokemon>{MonAb("snorlax", 50, "", {"brickbreak", "psychicfangs", "splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 2);
+        b.Step();
+        b.ChooseMove(0, 1);
+        b.ChooseMove(1, 2);
+        b.Step();
+        CHECK(b.SideLayers(0, "reflect") == 1 && b.SideLayers(0, "lightscreen") == 1);
+        b.ChooseMove(0, 2);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(0).hp == 160 && b.SideLayers(0, "reflect") == 0 && b.SideLayers(0, "lightscreen") == 0);
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 2);
+        b.Step();
+        b.ChooseMove(0, 1);
+        b.ChooseMove(1, 2);
+        b.Step();
+        CHECK(b.SideLayers(0, "reflect") == 1 && b.SideLayers(0, "lightscreen") == 1);
+        b.ChooseMove(0, 2);
+        b.ChooseMove(1, 1);
+        b.Step();
+        CHECK(b.Get(0).hp == 143 && b.SideLayers(0, "reflect") == 0 && b.SideLayers(0, "lightscreen") == 0);
+        CHECK(rng.Empty());
+    }
+    // Sonda m1j_brickbreak_miss_immune: Brick Break que falla por precision no rompe Reflect; Gengar (Fantasma) es inmune
+    {
+        ScriptedRng rng({99});
+        Battle b(d, std::vector<BattlePokemon>{MonAb("mew", 50, "", {"reflect", "doubleteam", "splash"}), MonAb("gengar", 50, "", {"splash"})},
+                 std::vector<BattlePokemon>{MonAb("snorlax", 50, "", {"brickbreak", "splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 1);
+        b.Step();
+        b.ChooseMove(0, 1);
+        b.ChooseMove(1, 1);
+        b.Step();
+        b.ChooseMove(0, 2);
+        b.ChooseMove(1, 0);
+        b.Step(); // T3 fallo por precision (raw 99)
+        CHECK(b.Get(0).hp == 175 && b.FindEvent(EventType::Miss) != nullptr && b.SideLayers(0, "reflect") == 1);
+        b.ChooseSwitch(0, 1);
+        b.ChooseMove(1, 0);
+        b.Step(); // T4 Gengar inmune a Lucha
+        CHECK(b.Get(0).speciesId == "gengar" && b.Get(0).hp == 135);
+        CHECK(b.FindEvent(EventType::Failed) != nullptr && b.SideLayers(0, "reflect") == 1);
+        CHECK(rng.Empty());
+    }
+    // Sonda m1j_raging_bull: Raging Bull de Tauros-Paldea-Combat (Lucha, STAB) rompe Reflex/Light Screen y hace 55 (154 -> 99)
+    {
+        ScriptedRng rng(ones(1));
+        Battle b(d, std::vector<BattlePokemon>{MonAb("blastoise", 50, "", {"reflect", "lightscreen", "splash"})},
+                 std::vector<BattlePokemon>{MonAb("taurospaldeacombat", 50, "", {"ragingbull", "splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 1);
+        b.Step();
+        b.ChooseMove(0, 1);
+        b.ChooseMove(1, 1);
+        b.Step();
+        b.ChooseMove(0, 2);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(0).hp == 99 && b.SideLayers(0, "reflect") == 0 && b.SideLayers(0, "lightscreen") == 0);
+        CHECK(rng.Empty());
+    }
+    // Sonda m1j_defog_removes_screens_and_terrain: Defog quita Reflect/Light Screen y trampas del rival, y limpia el terreno
+    {
+        ScriptedRng rng({});
+        Battle b(d, std::vector<BattlePokemon>{MonAb("mew", 50, "", {"stealthrock", "defog", "electricterrain", "splash"})},
+                 std::vector<BattlePokemon>{MonAb("snorlax", 50, "", {"reflect", "lightscreen", "splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step(); // T1
+        b.ChooseMove(0, 3);
+        b.ChooseMove(1, 1);
+        b.Step(); // T2
+        CHECK(b.SideLayers(1, "stealthrock") == 1 && b.SideLayers(1, "reflect") == 1 && b.SideLayers(1, "lightscreen") == 1);
+        b.ChooseMove(0, 1);
+        b.ChooseMove(1, 2);
+        b.Step(); // T3 Defog
+        CHECK(b.SideLayers(1, "stealthrock") == 0 && b.SideLayers(1, "reflect") == 0 && b.SideLayers(1, "lightscreen") == 0);
+        CHECK(b.Get(1).boosts[StatEvasion] == -1);
+        b.ChooseMove(0, 2);
+        b.ChooseMove(1, 2);
+        b.Step(); // T4 Electric Terrain
+        CHECK(b.CurrentTerrain() == Terrain::Electric);
+        b.ChooseMove(0, 1);
+        b.ChooseMove(1, 2);
+        b.Step(); // T5 Defog limpia el terreno y sube evasion a -2
+        CHECK(b.CurrentTerrain() == Terrain::None && b.Get(1).boosts[StatEvasion] == -2);
+        CHECK(b.FindEvent(EventType::Failed) == nullptr);
+        CHECK(rng.Empty());
+    }
+    // Sonda m1j_defog_fail_cases: quitar solo Reflect o solo terreno no da exito (Stomping Tantrum dobla: 155 y 75)
+    {
+        ScriptedRng rng({0, 23, 15, 0, 23, 15});
+        Battle b(d, std::vector<BattlePokemon>{MonAb("mew", 50, "", {"defog", "stompingtantrum", "electricterrain", "splash"})},
+                 std::vector<BattlePokemon>{MonAb("snorlax", 50, "", {"reflect", "splash"})}, rng);
+        b.Start();
+        for (int t = 0; t < 6; ++t) {
+            b.ChooseMove(0, 0);
+            b.ChooseMove(1, 1);
+            b.Step();
+        }
+        CHECK(b.Get(1).boosts[StatEvasion] == -6);
+        b.ChooseMove(0, 3);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.SideLayers(1, "reflect") == 1);
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 1);
+        b.Step(); // quita Reflect pero falla
+        CHECK(b.SideLayers(1, "reflect") == 0 && b.FindEvent(EventType::Failed) != nullptr);
+        b.ChooseMove(0, 1);
+        b.ChooseMove(1, 1);
+        b.Step();
+        CHECK(b.Get(1).hp == 155);
+        b.ChooseMove(0, 2);
+        b.ChooseMove(1, 1);
+        b.Step();
+        CHECK(b.CurrentTerrain() == Terrain::Electric);
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 1);
+        b.Step(); // limpia terreno pero falla
+        CHECK(b.CurrentTerrain() == Terrain::None && b.FindEvent(EventType::Failed) != nullptr);
+        b.ChooseMove(0, 1);
+        b.ChooseMove(1, 1);
+        b.Step();
+        CHECK(b.Get(1).hp == 75);
+        CHECK(rng.Empty());
+    }
+    // Sonda m1j_defog_own_screens: Defog no quita las pantallas propias y si las del rival y trampas de ambos lados
+    {
+        ScriptedRng rng({});
+        Battle b(d, std::vector<BattlePokemon>{MonAb("mew", 50, "", {"reflect", "stealthrock", "defog", "splash"})},
+                 std::vector<BattlePokemon>{MonAb("snorlax", 50, "", {"stealthrock", "reflect", "splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        b.ChooseMove(0, 1);
+        b.ChooseMove(1, 1);
+        b.Step();
+        CHECK(b.SideLayers(0, "reflect") == 1 && b.SideLayers(1, "reflect") == 1);
+        CHECK(b.SideLayers(0, "stealthrock") == 1 && b.SideLayers(1, "stealthrock") == 1);
+        b.ChooseMove(0, 2);
+        b.ChooseMove(1, 2);
+        b.Step();
+        CHECK(b.SideLayers(0, "reflect") == 1); // pantalla propia intacta
+        CHECK(b.SideLayers(1, "reflect") == 0);
+        CHECK(b.SideLayers(0, "stealthrock") == 0 && b.SideLayers(1, "stealthrock") == 0);
+        CHECK(b.Get(1).boosts[StatEvasion] == -1);
+        CHECK(rng.Empty());
+    }
+}
+
+TEST(m1j_chilly_reception) {
+    CcData& d = D();
+    // Sonda m1j_chilly_faster_pivot: Blastoise (98) > Snorlax (50): Chilly pone nieve y pausa; Pikachu entra y recibe Tackle (59)
+    {
+        ScriptedRng rng({0, 23, 15});
+        Battle b(d, std::vector<BattlePokemon>{MonAb("blastoise", 50, "", {"chillyreception", "splash"}), MonAb("pikachu", 50, "", {"splash"}),
+                                                MonAb("snorlax", 50, "", {"splash"})},
+                 std::vector<BattlePokemon>{MonAb("snorlax", 50, "", {"tackle", "splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step(); // T1: Chilly Reception, turno pausado
+        CHECK(b.CurrentWeather() == Weather::Snow && b.WeatherTurnsLeft() == 5);
+        CHECK(b.Get(0).speciesId == "blastoise" && b.Get(0).hp == 154);
+        CHECK(b.Get(1).hp == 235); // Snorlax aun no ha movido
+        CHECK(b.NeedsPivotSwitch(0) && !b.NeedsPivotSwitch(1));
+        CHECK(!b.BothChosen() && b.TurnCount() == 0);
+        b.ChooseSwitch(0, 0); // no se puede elegir al activo
+        CHECK(!b.BothChosen());
+        b.ChooseSwitch(0, 1); // Pikachu (indice fijo de equipo)
+        CHECK(b.BothChosen());
+        b.Step(); // reanuda: entra Pikachu, Tackle pendiente de Snorlax, residual y fin de turno
+        CHECK(b.Get(0).speciesId == "pikachu" && b.Get(0).hp == 59);
+        CHECK(b.Get(1).hp == 235);
+        CHECK(b.CurrentWeather() == Weather::Snow && b.WeatherTurnsLeft() == 4);
+        CHECK(b.TurnCount() == 1 && !b.NeedsPivotSwitch(0) && !b.NeedsPivotSwitch(1));
+        CHECK(b.FindEvent(EventType::Switched) != nullptr);
+        CHECK(rng.Empty());
+    }
+    // Sonda m1j_chilly_slower_pivot: Rhydon (60) golpea primero (Slowbro 152), luego Chilly pausa; Pikachu entra sin movimientos rivales
+    {
+        ScriptedRng rng({0, 23, 15});
+        Battle b(d, std::vector<BattlePokemon>{MonAb("slowbro", 50, "", {"chillyreception", "splash"}), MonAb("pikachu", 50, "", {"splash"})},
+                 std::vector<BattlePokemon>{MonAb("rhydon", 50, "", {"tackle", "splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(0).speciesId == "slowbro" && b.Get(0).hp == 152);
+        CHECK(b.CurrentWeather() == Weather::Snow && b.WeatherTurnsLeft() == 5);
+        CHECK(b.NeedsPivotSwitch(0) && b.TurnCount() == 0);
+        b.ChooseSwitch(0, 1);
+        b.Step();
+        CHECK(b.Get(0).speciesId == "pikachu" && b.Get(0).hp == 110);
+        CHECK(b.CurrentWeather() == Weather::Snow && b.WeatherTurnsLeft() == 4);
+        CHECK(b.TurnCount() == 1);
+        CHECK(rng.Empty());
+    }
+    // Sonda m1j_chilly_hazards: pivote contra Stealth Rock (Pikachu 110 -> 97) y Tackle pendiente (97 -> 46)
+    {
+        ScriptedRng rng({0, 23, 15});
+        Battle b(d, std::vector<BattlePokemon>{MonAb("blastoise", 50, "", {"chillyreception", "splash"}), MonAb("pikachu", 50, "", {"splash"})},
+                 std::vector<BattlePokemon>{MonAb("snorlax", 50, "", {"stealthrock", "tackle", "splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 1);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.SideLayers(0, "stealthrock") == 1);
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 1);
+        b.Step(); // Chilly Reception pausa
+        CHECK(b.NeedsPivotSwitch(0) && b.Get(0).hp == 154 && b.TurnCount() == 1);
+        b.ChooseSwitch(0, 1);
+        b.Step();
+        CHECK(b.Get(0).speciesId == "pikachu" && b.Get(0).hp == 46);
+        CHECK(b.CurrentWeather() == Weather::Snow && b.TurnCount() == 2);
+        CHECK(rng.Empty());
+    }
+    // Sonda m1j_chilly_icyrock_snowwarning: Icy Rock (8 turnos) + Pikachu Snow Warning al entrar con nieve activa no reinicia (termina T8)
+    {
+        ScriptedRng rng({});
+        Battle b(d, std::vector<BattlePokemon>{MonIt("blastoise", 50, "", "icyrock", {"chillyreception", "splash"}), MonAb("pikachu", 50, "snowwarning", {"splash"})},
+                 std::vector<BattlePokemon>{MonAb("snorlax", 50, "", {"splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.CurrentWeather() == Weather::Snow && b.WeatherTurnsLeft() == 8 && b.NeedsPivotSwitch(0));
+        b.ChooseSwitch(0, 1);
+        b.Step(); // T1 termina; Snow Warning no reinicia
+        CHECK(b.Get(0).speciesId == "pikachu");
+        CHECK(b.CurrentWeather() == Weather::Snow && b.WeatherTurnsLeft() == 7 && b.TurnCount() == 1);
+        for (int t = 2; t <= 8; ++t) {
+            b.ChooseMove(0, 0);
+            b.ChooseMove(1, 0);
+            b.Step();
+            if (t < 8) CHECK(b.CurrentWeather() == Weather::Snow && b.WeatherTurnsLeft() == 8 - t);
+            else CHECK(b.CurrentWeather() == Weather::None && b.WeatherTurnsLeft() == 0);
+        }
+        CHECK(rng.Empty());
+    }
+    // Sonda m1j_chilly_snow_already: con nieve ya activa y banca, el clima falla pero Chilly Reception autoconmuta igual
+    {
+        ScriptedRng rng({});
+        Battle b(d, std::vector<BattlePokemon>{MonAb("blastoise", 50, "", {"chillyreception", "snowscape", "splash"}), MonAb("pikachu", 50, "", {"splash"})},
+                 std::vector<BattlePokemon>{MonAb("snorlax", 50, "", {"splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 1);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.CurrentWeather() == Weather::Snow && b.WeatherTurnsLeft() == 4);
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.NeedsPivotSwitch(0) && b.TurnCount() == 1);
+        CHECK(b.CurrentWeather() == Weather::Snow && b.WeatherTurnsLeft() == 4);
+        CHECK(b.FindEvent(EventType::Failed) == nullptr);
+        b.ChooseSwitch(0, 1);
+        b.Step();
+        CHECK(b.Get(0).speciesId == "pikachu" && b.TurnCount() == 2);
+        CHECK(b.CurrentWeather() == Weather::Snow && b.WeatherTurnsLeft() == 3);
+        CHECK(rng.Empty());
+    }
+    // Sonda m1j_chilly_nobench: sin banca y sin nieve pone nieve y no pide cambio (exito); Stomping normal (201);
+    // con nieve activa y sin banca falla; Stomping dobla (133)
+    {
+        ScriptedRng rng({0, 23, 15, 0, 23, 15});
+        Battle b(d, std::vector<BattlePokemon>{MonAb("blastoise", 50, "", {"chillyreception", "stompingtantrum"})},
+                 std::vector<BattlePokemon>{MonAb("snorlax", 50, "", {"splash"})}, rng);
+        b.Start();
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.CurrentWeather() == Weather::Snow && b.WeatherTurnsLeft() == 4);
+        CHECK(!b.NeedsPivotSwitch(0) && b.TurnCount() == 1 && b.FindEvent(EventType::Failed) == nullptr);
+        b.ChooseMove(0, 1);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).hp == 201);
+        b.ChooseMove(0, 0);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.FindEvent(EventType::Failed) != nullptr && !b.NeedsPivotSwitch(0));
+        b.ChooseMove(0, 1);
+        b.ChooseMove(1, 0);
+        b.Step();
+        CHECK(b.Get(1).hp == 133);
+        CHECK(rng.Empty());
+    }
 }
 
 int main(int argc, char** argv) {

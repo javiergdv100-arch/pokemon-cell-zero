@@ -50,6 +50,30 @@ Weather WeatherFromCode(const std::string& code) {
     return Weather::None;
 }
 
+const char* TerrainCode(Terrain t) {
+    switch (t) {
+        case Terrain::Electric: return "electric";
+        case Terrain::Grassy: return "grassy";
+        case Terrain::Psychic: return "psychic";
+        case Terrain::Misty: return "misty";
+        default: return "";
+    }
+}
+
+Terrain TerrainFromCode(const std::string& code) {
+    std::string c;
+    c.reserve(code.size());
+    for (char ch : code) {
+        if (ch == ' ' || ch == '_' || ch == '-') continue;
+        c.push_back((ch >= 'A' && ch <= 'Z') ? static_cast<char>(ch - 'A' + 'a') : ch);
+    }
+    if (c == "electric" || c == "electricterrain") return Terrain::Electric;
+    if (c == "grassy" || c == "grassyterrain") return Terrain::Grassy;
+    if (c == "psychic" || c == "psychicterrain") return Terrain::Psychic;
+    if (c == "misty" || c == "mistyterrain") return Terrain::Misty;
+    return Terrain::None;
+}
+
 const char* StatName(int statIdx) {
     static const char* names[BoostCount] = {"hp", "atk", "def", "spa", "spd", "spe", "accuracy", "evasion"};
     return (statIdx >= 0 && statIdx < BoostCount) ? names[statIdx] : "";
@@ -219,12 +243,29 @@ bool SpeciesHasType(const CcData& data, const BattlePokemon& p, const char* type
     return std::find(sp.types.begin(), sp.types.end(), type) != sp.types.end();
 }
 
+// Regla de Showdown isGrounded: sin tipo Volador ni Levitate (el resto de fuentes no se modelan).
+bool IsGroundedMon(const CcData& data, const BattlePokemon& p) {
+    const SpeciesData& sp = data.Species(p.speciesId);
+    if (std::find(sp.types.begin(), sp.types.end(), "flying") != sp.types.end()) return false;
+    if (p.abilityId == "levitate") return false;
+    return true;
+}
+
+// Prioridad efectiva del movimiento (Grassy Glide +1 en Grassy Terrain con usuario grounded).
+int MovePriority(const CcData& data, const MoveData& mv, const BattlePokemon& user, Terrain terrain) {
+    int p = mv.priority;
+    if (mv.id == "grassyglide" && terrain == Terrain::Grassy && IsGroundedMon(data, user)) p += 1;
+    return p;
+}
+
 } // namespace
 
 int CalcDamage(const CcData& data, const BattlePokemon& attacker, const BattlePokemon& defender,
-               const MoveData& move, bool crit, int roll, int basePower, Weather weather) {
+               const MoveData& move, bool crit, int roll, int basePower, Weather weather, FieldMods field) {
     if (!move.IsDamaging()) return 0;
     const bool physical = (move.category == "Physical");
+    const bool attGrounded = IsGroundedMon(data, attacker);
+    const bool defGrounded = IsGroundedMon(data, defender);
     int A = BoostedStat(data, attacker, physical ? StatAtk : StatSpa);
     const int defStatIdx = physical ? StatDef : StatSpd;
     // ignoreDefensive (Sacred Sword, Chip Away, Darkest Lariat, NiHiLight): Def/SpD del defensor sin etapas.
@@ -253,12 +294,30 @@ int CalcDamage(const CcData& data, const BattlePokemon& attacker, const BattlePo
 
     const long long level = attacker.level;
     int bp = basePower >= 0 ? basePower : move.basePower;
-    // Potencia: primero el atacante (Technician mira la potencia base; Tough Claws; Sand Force en arena) y luego Dry Skin del defensor.
+    // Potencia en orden de Showdown (BasePower: orden, prioridad desc, velocidad desc):
+    // Technician (30) -> Tough Claws/Sand Force (21) -> terreno (6) -> onBasePower del movimiento (0) -> Dry Skin (0).
     int bpMod = 4096;
     if (attacker.abilityId == "technician" && bp <= 60) bpMod = ChainMod(bpMod, 6144);
     if (attacker.abilityId == "toughclaws" && move.contact) bpMod = ChainMod(bpMod, 5325);
     if (attacker.abilityId == "sandforce" && weather == Weather::Sand &&
         (move.type == "rock" || move.type == "ground" || move.type == "steel")) bpMod = ChainMod(bpMod, 5325);
+    // Terreno (onBasePowerPriority 6).
+    if (field.terrain == Terrain::Electric) {
+        if (move.type == "electric" && attGrounded) bpMod = ChainMod(bpMod, 5325);
+    } else if (field.terrain == Terrain::Grassy) {
+        if ((move.id == "earthquake" || move.id == "bulldoze" || move.id == "magnitude") && defGrounded) bpMod = ChainMod(bpMod, 2048);
+        else if (move.type == "grass" && attGrounded) bpMod = ChainMod(bpMod, 5325);
+    } else if (field.terrain == Terrain::Psychic) {
+        if (move.type == "psychic" && attGrounded) bpMod = ChainMod(bpMod, 5325);
+    } else if (field.terrain == Terrain::Misty) {
+        if (move.type == "dragon" && defGrounded) bpMod = ChainMod(bpMod, 2048);
+    }
+    // onBasePower propio del movimiento (prioridad 0, velocidad del atacante).
+    if ((move.id == "expandingforce" && field.terrain == Terrain::Psychic && attGrounded) ||
+        (move.id == "mistyexplosion" && field.terrain == Terrain::Misty && attGrounded) ||
+        (move.id == "psyblade" && field.terrain == Terrain::Electric)) {
+        bpMod = ChainMod(bpMod, 6144);
+    }
     if (defender.abilityId == "dryskin" && move.type == "fire") bpMod = ChainMod(bpMod, 5120);
     if (bpMod != 4096) bp = ModifyDamage(bp, bpMod);
     long long base = ((2 * level / 5 + 2) * bp * A) / D;
@@ -321,6 +380,17 @@ int CalcDamage(const CcData& data, const BattlePokemon& attacker, const BattlePo
     }
     if (attacker.itemId == "lifeorb") finalMod = ChainMod(finalMod, 5324);
     else if (attacker.itemId == "expertbelt" && typeEff > 1.0) finalMod = ChainMod(finalMod, 4915);
+    // Pantallas (onAnyModifyDamage): subOrder 4 y velocidad 0 en Showdown -> se encadenan despues de habilidad/objeto.
+    // El critico las ignora; Aurora Veil no apila con Reflect/Light Screen (en x0.5 por lado; dobles no modelados).
+    if (!crit) {
+        if (physical) {
+            if (field.reflect) finalMod = ChainMod(finalMod, 2048);
+            else if (field.auroraVeil) finalMod = ChainMod(finalMod, 2048);
+        } else {
+            if (field.lightScreen) finalMod = ChainMod(finalMod, 2048);
+            else if (field.auroraVeil) finalMod = ChainMod(finalMod, 2048);
+        }
+    }
     if (finalMod != 4096) dmg = ModifyDamage(dmg, finalMod);
     return dmg < 1 ? 1 : dmg;
 }
@@ -331,7 +401,8 @@ namespace {
 
 // Objetivo del movimiento en individuales: bando objetivo (usuario o rival) o -1 si no tiene objetivo.
 int ResolveTargetSide(const std::string& target, int userSide) {
-    if (target == "self" || target == "allies" || target == "allyTeam" || target == "adjacentAllyOrSelf") {
+    if (target == "self" || target == "allies" || target == "allyTeam" || target == "adjacentAllyOrSelf" ||
+        target == "allySide") {
         return userSide;
     }
     if (target == "adjacentAlly") return -1;
@@ -441,11 +512,12 @@ struct MoveContext {
     int movePp = 0;                  // PP restante del movimiento tras descontar este uso (Trump Card)
     bool targetNewlySwitched = false; // objetivo recien cambiado este turno (Bolt Beak, Fishious Rend, Payback)
     bool targetWillMove = false;      // al objetivo le queda movimiento por resolver (willMove)
+    int magnitudeBp = 0;              // potencia de Magnitude ya tirada en onModifyMove (10..150)
 };
 
-// Potencia efectiva de los movimientos de potencia variable implementados (M1d/M1e/M1f); el resto usa move.basePower.
+// Potencia efectiva de los movimientos de potencia variable implementados (M1d/M1e/M1f/M1j); el resto usa move.basePower.
 int EffectiveBasePower(const CcData& data, const BattlePokemon& att, const BattlePokemon& def, const MoveData& mv,
-                       const MoveContext& ctx, Weather weather) {
+                       const MoveContext& ctx, Weather weather, Terrain terrain) {
     if (mv.id == "lowkick" || mv.id == "grassknot") {
         const int w = SpeciesWeightHg(data, def);
         if (w >= 2000) return 120;
@@ -564,6 +636,16 @@ int EffectiveBasePower(const CcData& data, const BattlePokemon& att, const Battl
             default: return 40;
         }
     }
+    // --- M1j: terreno ---
+    if (mv.id == "magnitude") return ctx.magnitudeBp > 0 ? ctx.magnitudeBp : mv.basePower;
+    if (mv.id == "risingvoltage") {
+        // basePowerCallback: x2 si el terreno es electrico y el objetivo esta grounded.
+        return (terrain == Terrain::Electric && IsGroundedMon(data, def)) ? mv.basePower * 2 : mv.basePower;
+    }
+    if (mv.id == "terrainpulse") {
+        // onModifyMove: move.basePower *= 2 si hay terreno y el usuario esta grounded (el tipo ya se cambio en ResolveAction).
+        return (terrain != Terrain::None && IsGroundedMon(data, att)) ? mv.basePower * 2 : mv.basePower;
+    }
     return mv.basePower;
 }
 
@@ -597,13 +679,22 @@ void Battle::Start() {
     events.clear();
     weather = Weather::None;
     weatherTurns = 0;
+    terrain = Terrain::None;
+    terrainTurns = 0;
     sides[0] = SideConds{};
     sides[1] = SideConds{};
-    // Habilidades de entrada (clima e Intimidate) en los iniciales, en orden de velocidad (como runSwitch de Showdown):
-    // con dos climas de lider el mas lento sustituye al mas rapido.
+    actionSelfSwitch = false;
+    pivotPending = false;
+    pivotSide = -1;
+    pivotRemaining.clear();
+    // Habilidades de entrada (clima, terreno e Intimidate) en los iniciales, en orden de velocidad (como runSwitch de
+    // Showdown): con dos climas/terrenos de lider el mas lento sustituye al mas rapido. SetTerrain dispara
+    // TerrainChange y consume las semillas de los activos que coincidan.
     int order[2] = {0, 1};
     if (EffectiveSpeed(data, Get(1), weather) > EffectiveSpeed(data, Get(0), weather)) std::swap(order[0], order[1]);
     for (int s : order) ApplyEntryAbility(s);
+    // onStart de semillas (prioridad -1) de los iniciales; TerrainChange ya las consume si un lider puso su terreno.
+    for (int s : order) ApplyEntrySeed(s);
 }
 
 bool Battle::AnyAlive(int side) const {
@@ -665,6 +756,7 @@ bool Battle::HasChosen(int side) const {
 
 bool Battle::BothChosen() const {
     if (winner >= 0) return false;
+    if (pivotPending) return IsValidChoice(pivotSide, chosen[pivotSide]);
     const bool anyNeed = NeedsReplacement(0) || NeedsReplacement(1);
     if (anyNeed) {
         // En un paso de reemplazo solo eligen los bandos que deben reemplazar.
@@ -743,7 +835,11 @@ void Battle::SwitchIn(int side, int teamIndex, bool runEntryAbility, bool runHaz
     Emit(e);
     // Trampas de entrada del lado (antes que la habilidad de entrada; si debilitan no hay habilidad).
     if (runHazards) ApplyEntryHazards(side);
-    if (runEntryAbility) ApplyEntryAbility(side);
+    if (runEntryAbility) {
+        ApplyEntryAbility(side);
+        // Semilla (onStart prioridad -1): tras trampas y habilidad de este switcher.
+        ApplyEntrySeed(side);
+    }
     // Update de Showdown tras el lote de cambios: come bayas (Baya Zidra) despues de trampas + habilidad.
     if (runUpdate && winner < 0) {
         TrySitrus(0);
@@ -769,6 +865,16 @@ void Battle::ApplyEntryAbility(int side) {
             turns = 8;
         }
         SetWeather(w, turns, side, "");
+    }
+    Terrain t = Terrain::None;
+    if (p.abilityId == "electricsurge") t = Terrain::Electric;
+    else if (p.abilityId == "grassysurge") t = Terrain::Grassy;
+    else if (p.abilityId == "psychicsurge") t = Terrain::Psychic;
+    else if (p.abilityId == "mistysurge") t = Terrain::Misty;
+    if (t != Terrain::None) {
+        // durationCallback de Showdown: Terrain Extender del setter alarga a 8 tambien si lo pone la habilidad.
+        const int turns = (p.itemId == "terrainextender") ? 8 : 5;
+        SetTerrain(t, turns, side, "");
     }
     ApplyIntimidate(side);
 }
@@ -796,14 +902,93 @@ int Battle::SideLayers(int side, const std::string& id) const {
     if (id == "spikes") return sc.spikes;
     if (id == "toxicspikes") return sc.toxicspikes;
     if (id == "stickyweb") return sc.stickyweb;
+    if (id == "reflect") return sc.reflectTurns > 0 ? 1 : 0;
+    if (id == "lightscreen") return sc.lightScreenTurns > 0 ? 1 : 0;
+    if (id == "auroraveil") return sc.auroraVeilTurns > 0 ? 1 : 0;
+    return 0;
+}
+
+int Battle::SideConditionTurnsLeft(int side, const std::string& id) const {
+    if (side < 0 || side > 1) return 0;
+    const SideConds& sc = sides[side];
+    if (id == "reflect") return sc.reflectTurns;
+    if (id == "lightscreen") return sc.lightScreenTurns;
+    if (id == "auroraveil") return sc.auroraVeilTurns;
     return 0;
 }
 
 bool Battle::IsGrounded(const BattlePokemon& p) const {
-    const SpeciesData& sp = data.Species(p.speciesId);
-    if (std::find(sp.types.begin(), sp.types.end(), "flying") != sp.types.end()) return false;
-    if (p.abilityId == "levitate") return false;
+    return IsGroundedMon(data, p);
+}
+
+bool Battle::AnyAliveBench(int side) const {
+    for (int i = 0; i < static_cast<int>(team[side].size()); ++i) {
+        if (i != active[side] && !team[side][i].fainted) return true;
+    }
+    return false;
+}
+
+bool Battle::SetTerrain(Terrain t, int duration, int sourceSide, const std::string& moveId) {
+    if (t == Terrain::None || t == terrain) return false; // mismo terreno: falla y no reinicia
+    terrain = t;
+    terrainTurns = duration;
+    Event e;
+    e.type = EventType::Terrain;
+    e.side = sourceSide;
+    e.moveId = moveId;
+    e.text = TerrainCode(t);
+    e.value = duration;
+    Emit(e);
+    // eachEvent("TerrainChange") de Showdown: semillas de los activos por velocidad (sin requisito grounded).
+    ApplyTerrainSeeds();
     return true;
+}
+
+bool Battle::ClearTerrain(const std::string& moveId) {
+    if (terrain == Terrain::None) return false;
+    terrain = Terrain::None;
+    terrainTurns = 0;
+    Event e;
+    e.type = EventType::Terrain;
+    e.moveId = moveId;
+    e.text = "none";
+    e.value = 0;
+    Emit(e);
+    return true;
+}
+
+void Battle::TryUseSeed(int side) {
+    BattlePokemon& p = team[side][active[side]];
+    if (p.fainted || p.hp <= 0) return;
+    const std::string& item = p.itemId;
+    Terrain match = Terrain::None;
+    const char* stat = "";
+    if (item == "electricseed") { match = Terrain::Electric; stat = "def"; }
+    else if (item == "grassyseed") { match = Terrain::Grassy; stat = "def"; }
+    else if (item == "psychicseed") { match = Terrain::Psychic; stat = "spd"; }
+    else if (item == "mistyseed") { match = Terrain::Misty; stat = "spd"; }
+    else return;
+    if (terrain != match) return;
+    // useItem de Showdown: se consume siempre (tambien con la etapa ya a +6) y sube la stat +1.
+    const std::string itemId = p.itemId;
+    p.itemId.clear();
+    std::map<std::string, int> boosts;
+    boosts[stat] = 1;
+    ApplyBoosts(side, boosts, itemId, side);
+}
+
+void Battle::ApplyTerrainSeeds() {
+    if (terrain == Terrain::None) return;
+    int ord[2] = {0, 1};
+    const int sp0 = team[0][active[0]].fainted ? -1 : EffectiveSpeed(data, team[0][active[0]], weather);
+    const int sp1 = team[1][active[1]].fainted ? -1 : EffectiveSpeed(data, team[1][active[1]], weather);
+    if (sp1 > sp0) std::swap(ord[0], ord[1]);
+    for (int s : ord) TryUseSeed(s);
+}
+
+void Battle::ApplyEntrySeed(int side) {
+    if (winner >= 0) return;
+    TryUseSeed(side);
 }
 
 bool Battle::SetWeather(Weather w, int duration, int sourceSide, const std::string& moveId) {
@@ -904,13 +1089,29 @@ void Battle::WeatherAbilityTick(int side) {
 bool Battle::ApplySideCondition(int targetSide, const std::string& cond, int userSide, const std::string& moveId) {
     if (targetSide < 0 || targetSide > 1) return false;
     SideConds& sc = sides[targetSide];
+    // Pantallas: duracion 5 (8 con Light Clay del usuario); repetir la misma falla (no hay onSideRestart).
+    if (cond == "reflect" || cond == "lightscreen" || cond == "auroraveil") {
+        int* turns = cond == "reflect" ? &sc.reflectTurns : (cond == "lightscreen" ? &sc.lightScreenTurns : &sc.auroraVeilTurns);
+        if (*turns > 0) return false;
+        const bool lightClay = userSide >= 0 && userSide <= 1 && team[userSide][active[userSide]].itemId == "lightclay";
+        *turns = lightClay ? 8 : 5;
+        Event e;
+        e.type = EventType::SideCondition;
+        e.side = targetSide;
+        e.otherSide = userSide;
+        e.moveId = moveId;
+        e.text = cond;
+        e.value = *turns;
+        Emit(e);
+        return true;
+    }
     int* slot = nullptr;
     int maxLayers = 1;
     if (cond == "stealthrock") { slot = &sc.stealthrock; maxLayers = 1; }
     else if (cond == "spikes") { slot = &sc.spikes; maxLayers = 3; }
     else if (cond == "toxicspikes") { slot = &sc.toxicspikes; maxLayers = 2; }
     else if (cond == "stickyweb") { slot = &sc.stickyweb; maxLayers = 1; }
-    else return false; // pantallas, Tailwind, etc. no modeladas
+    else return false; // Tailwind, Safeguard, etc. no modeladas
     if (*slot >= maxLayers) return false; // ya al maximo: el movimiento falla
     if (*slot == 0) sc.order.push_back(cond);
     (*slot)++;
@@ -933,6 +1134,9 @@ bool Battle::RemoveSideCondition(int side, const std::string& cond, const std::s
     else if (cond == "spikes") slot = &sc.spikes;
     else if (cond == "toxicspikes") slot = &sc.toxicspikes;
     else if (cond == "stickyweb") slot = &sc.stickyweb;
+    else if (cond == "reflect") slot = &sc.reflectTurns;
+    else if (cond == "lightscreen") slot = &sc.lightScreenTurns;
+    else if (cond == "auroraveil") slot = &sc.auroraVeilTurns;
     else return false;
     if (*slot == 0) return false;
     *slot = 0;
@@ -954,6 +1158,15 @@ bool Battle::RemoveAllHazards(int side, const std::string& moveId) {
     for (const char* c : order) {
         if (RemoveSideCondition(side, c, moveId)) removed = true;
     }
+    return removed;
+}
+
+bool Battle::RemoveScreens(int side, const std::string& moveId) {
+    // Orden de removeTarget de Defog / onTryHit de Brick Break y compañía: Reflect, Light Screen, Aurora Veil.
+    bool removed = false;
+    if (RemoveSideCondition(side, "reflect", moveId)) removed = true;
+    if (RemoveSideCondition(side, "lightscreen", moveId)) removed = true;
+    if (RemoveSideCondition(side, "auroraveil", moveId)) removed = true;
     return removed;
 }
 
@@ -1048,6 +1261,9 @@ bool Battle::ApplyStatus(int targetSide, Status st) {
     }
     // El sol impide congelar (SunnyDay.onImmunity de Showdown).
     if (st == Status::Freeze && weather == Weather::Sun) immune = true;
+    // Terreno: Electric Terrain impide dormir a grounded; Misty Terrain impide cualquier estado primario a grounded.
+    if (terrain == Terrain::Electric && st == Status::Sleep && IsGroundedMon(data, p)) immune = true;
+    if (terrain == Terrain::Misty && IsGroundedMon(data, p)) immune = true;
     if (immune) {
         Event e;
         e.type = EventType::Failed;
@@ -1119,6 +1335,7 @@ bool Battle::ApplyVolatileConfusion(int targetSide) {
     BattlePokemon& p = team[targetSide][active[targetSide]];
     if (p.fainted || p.confused) return false;
     if (p.abilityId == "owntempo") return false; // Own Tempo: inmune a confusion (sin gastar Random(2,6))
+    if (terrain == Terrain::Misty && IsGroundedMon(data, p)) return false; // Misty Terrain: sin confusion (sin RNG)
     p.confused = true;
     p.confusionTime = rng.Random(2, 6); // 2..5 turnos (Showdown random(2,6))
     Event e;
@@ -1164,10 +1381,11 @@ void Battle::ResolveAction(int side, int idx) {
     BattlePokemon& att = team[side][active[side]];
     if (att.fainted) return;
     if (idx < 0 || idx >= 4 || att.moveIds[idx].empty()) return;
-    const MoveData& mv = data.Move(att.moveIds[idx]);
+    MoveData mv = data.Move(att.moveIds[idx]); // copia: Terrain Pulse / Raging Bull pueden cambiar el tipo
     const int foe = 1 - side;
     BattlePokemon& def = team[foe][active[foe]];
     if (def.fainted) return;
+    actionSelfSwitch = false;
     // Se intenta un movimiento: hasta que acierte/obre efecto cuenta como fallo (moveThisTurnResult = false).
     turnMoveResult[side] = 2;
     auto emitCured = [&](int who, Status st, const std::string& moveId) {
@@ -1274,6 +1492,32 @@ void Battle::ResolveAction(int side, int idx) {
     if (att.itemId == "choiceband" || att.itemId == "choicespecs" || att.itemId == "choicescarf") {
         att.choiceLockSlot = idx;
     }
+    // onModifyMove de Magnitude: Random(100) antes de precision (tambien si luego falla o es inmune).
+    int magnitudeBp = 0;
+    if (mv.id == "magnitude") {
+        const int i = rng.Random(100);
+        if (i < 5) magnitudeBp = 10;
+        else if (i < 15) magnitudeBp = 30;
+        else if (i < 35) magnitudeBp = 50;
+        else if (i < 65) magnitudeBp = 70;
+        else if (i < 85) magnitudeBp = 90;
+        else if (i < 95) magnitudeBp = 110;
+        else magnitudeBp = 150;
+    }
+    // ModifyType de Terrain Pulse (tipo segun terreno si el usuario esta grounded) y Raging Bull (formas de Paldea).
+    if (mv.id == "terrainpulse" && terrain != Terrain::None && IsGroundedMon(data, att)) {
+        switch (terrain) {
+            case Terrain::Electric: mv.type = "electric"; break;
+            case Terrain::Grassy: mv.type = "grass"; break;
+            case Terrain::Psychic: mv.type = "psychic"; break;
+            case Terrain::Misty: mv.type = "fairy"; break;
+            default: break;
+        }
+    } else if (mv.id == "ragingbull") {
+        if (att.speciesId == "taurospaldeacombat") mv.type = "fighting";
+        else if (att.speciesId == "taurospaldeablaze") mv.type = "fire";
+        else if (att.speciesId == "taurospaldeaaqua") mv.type = "water";
+    }
 
     Event used;
     used.type = EventType::MoveUsed;
@@ -1283,6 +1527,44 @@ void Battle::ResolveAction(int side, int idx) {
     Emit(used);
 
     const SpeciesData& defSp = data.Species(def.speciesId);
+
+    // onTry de Showdown (antes de TryHit/inmunidades/precision, sin tiradas):
+    // - Steel Roller falla si no hay ningun terreno activo.
+    // - Aurora Veil falla si no hay nieve ni granizo.
+    if (mv.id == "steelroller" && terrain == Terrain::None) {
+        Event e;
+        e.type = EventType::Failed;
+        e.side = side;
+        e.otherSide = foe;
+        e.moveId = mv.id;
+        e.text = "noterrain";
+        Emit(e);
+        return;
+    }
+    if (mv.id == "auroraveil" && weather != Weather::Snow && weather != Weather::Hail) {
+        Event e;
+        e.type = EventType::Failed;
+        e.side = side;
+        e.otherSide = foe;
+        e.moveId = mv.id;
+        e.text = "weather";
+        Emit(e);
+        return;
+    }
+
+    // Psychic Terrain (onTryHitPriority 4, ANTES de habilidades onTryHit, inmunidad de tipo y precision):
+    // bloquea movimientos de prioridad > 0 contra objetivos grounded; sin tiradas; cuenta como fallo.
+    if (terrain == Terrain::Psychic && OnTryHitTargetsFoe(mv.target) && IsGrounded(def) &&
+        MovePriority(data, mv, att, terrain) > 0) {
+        Event e;
+        e.type = EventType::Failed;
+        e.side = side;
+        e.otherSide = foe;
+        e.moveId = mv.id;
+        e.text = "psychicterrain";
+        Emit(e);
+        return;
+    }
 
     // Habilidades con onTryHit (Showdown hitStepTryHitEvent, ANTES de inmunidad de tipo y precision: sin tirada).
     {
@@ -1390,6 +1672,12 @@ void Battle::ResolveAction(int side, int idx) {
         }
     }
 
+    // Brick Break / Psychic Fangs / Raging Bull (onTryHit tras precision e inmunidades, antes del dano): rompen
+    // Reflect, Light Screen y Aurora Veil del lado objetivo (no rompen si el movimiento falla o el objetivo es inmune).
+    if (mv.IsDamaging() && mv.breaksScreens) {
+        RemoveScreens(foe, mv.id);
+    }
+
     if (mv.IsDamaging()) {
         if (def.fainted) return;
         // Dano fijo (Seismic Toss = nivel, Dragon Rage = 40): sin critico, randomizer, STAB, tipos ni quemadura.
@@ -1481,7 +1769,8 @@ void Battle::ResolveAction(int side, int idx) {
         mctx.movePp = att.pp[idx];
         mctx.targetNewlySwitched = def.newlySwitched;
         mctx.targetWillMove = pendingMove[foe] && !def.fainted;
-        if (EffectiveBasePower(data, att, def, mv, mctx, weather) <= 0) {
+        mctx.magnitudeBp = magnitudeBp;
+        if (EffectiveBasePower(data, att, def, mv, mctx, weather, terrain) <= 0) {
             // Potencia variable aun no soportada (Beat Up, Spit Up, Fling...): falla sin critico ni tirada de dano
             // (la tirada de precision ya se hizo, como en Showdown antes del calculo de potencia).
             Event e;
@@ -1560,7 +1849,7 @@ void Battle::ResolveAction(int side, int idx) {
                 }
             }
             mctx.hitNumber = h + 1;
-            const int bp = EffectiveBasePower(data, att, def, mv, mctx, weather);
+            const int bp = EffectiveBasePower(data, att, def, mv, mctx, weather, terrain);
             // Critico como Showdown getDamage: willCrit definido -> ese valor sin tirada;
             // si no, critRatio > 0 -> randomChance(1, critMult[critRatio]) con critMult gen 7+.
             bool crit = false;
@@ -1572,7 +1861,12 @@ void Battle::ResolveAction(int side, int idx) {
                 crit = (rng.Random(critMult[r]) < 1);
             }
             const int roll = rng.Random(16);
-            int dmg = CalcDamage(data, att, def, mv, crit, roll, bp, weather);
+            FieldMods field;
+            field.terrain = terrain;
+            field.reflect = sides[foe].reflectTurns > 0;
+            field.lightScreen = sides[foe].lightScreenTurns > 0;
+            field.auroraVeil = sides[foe].auroraVeilTurns > 0;
+            int dmg = CalcDamage(data, att, def, mv, crit, roll, bp, weather, field);
 
             if (crit) {
                 Event e;
@@ -1661,6 +1955,10 @@ void Battle::ResolveAction(int side, int idx) {
         // (tambien si el golpe debilita al objetivo; el atacante debe seguir vivo).
         if (mv.id == "rapidspin" && hitsDone > 0 && !att.fainted) {
             RemoveAllHazards(side, mv.id);
+        }
+        // Steel Roller (onHit de Showdown): tras golpear con dano limpia el terreno (tambien si debilita; no si fallo/immune).
+        if (mv.id == "steelroller" && hitsDone > 0) {
+            ClearTerrain(mv.id);
         }
         // Descongelar al objetivo DESPUES del secundario (Showdown onDamagingHit): tipo Fuego o thawsTarget (Scald...).
         if (def.hp > 0 && (mv.type == "fire" || mv.thawsTarget) && def.status == Status::Freeze) {
@@ -1810,10 +2108,12 @@ void Battle::ResolveAction(int side, int idx) {
             else statusMoveFailed = true;
         }
     }
-    // Trampas de entrada modeladas (Stealth Rock, Spikes, Toxic Spikes, Sticky Web) al lado objetivo (foeSide -> rival).
-    // Las demas sideCondition (Reflect, Light Screen, Tailwind, Safeguard...) no se modelan: siguen siendo no-op con exito.
+    // Trampas de entrada (Stealth Rock, Spikes, Toxic Spikes, Sticky Web) y pantallas (Reflect, Light Screen,
+    // Aurora Veil). Otras sideCondition (Tailwind, Safeguard, Mist...) siguen siendo no-op con exito.
     const bool modeledSide = mv.sideCondition == "stealthrock" || mv.sideCondition == "spikes" ||
-                             mv.sideCondition == "toxicspikes" || mv.sideCondition == "stickyweb";
+                             mv.sideCondition == "toxicspikes" || mv.sideCondition == "stickyweb" ||
+                             mv.sideCondition == "reflect" || mv.sideCondition == "lightscreen" ||
+                             mv.sideCondition == "auroraveil";
     if (modeledSide) {
         if (ApplySideCondition(tgt, mv.sideCondition, side, mv.id)) didSomething = true;
         else statusMoveFailed = true;
@@ -1830,24 +2130,44 @@ void Battle::ResolveAction(int side, int idx) {
         if (SetWeather(w, turns, side, mv.id)) didSomething = true;
         else statusMoveFailed = true;
     }
-    // Defog (onHit de Showdown): evasion -1 al objetivo y limpia las trampas de ambos lados (antes el rival, luego el
-    // propio; orden Spikes, TSpikes, Stealth Rock, Sticky Web). Falla si no baja la evasion ni limpia nada.
+    // Terrenos (Electric/Grassy/Psychic/Misty Terrain): duran 5 turnos (8 con Terrain Extender del usuario).
+    if (!mv.terrain.empty()) {
+        const Terrain t = TerrainFromCode(mv.terrain);
+        const int turns = (att.itemId == "terrainextender") ? 8 : 5;
+        if (SetTerrain(t, turns, side, mv.id)) didSomething = true;
+        else statusMoveFailed = true;
+    }
+    // Chilly Reception (selfSwitch): con banca el movimiento tiene exito aunque el clima falle (didSomething = true
+    // sobrescribe el fallo de SetWeather, como Showdown); sin banca solo tiene exito si puso la nieve.
+    const bool chilly = mv.id == "chillyreception";
+    bool chillySelfSwitch = false;
+    if (chilly && AnyAliveBench(side) && !att.fainted) {
+        didSomething = true;
+        statusMoveFailed = false;
+        chillySelfSwitch = true;
+    }
+    // Defog (onHit de Showdown): evasion -1 al objetivo; quita pantallas del lado rival y trampas de ambos lados
+    // (antes el rival, luego el propio; orden Spikes, TSpikes, Stealth Rock, Sticky Web); limpia el terreno.
+    // Quitar pantallas o limpiar terreno no da exito por si solo (solo la evasion o las trampas); el terreno se
+    // limpia aunque el movimiento acabe fallando.
     if (mv.id == "defog") {
         bool ok = false;
         std::map<std::string, int> evaDrop;
         evaDrop["evasion"] = -1;
         if (ApplyBoosts(tgt, evaDrop, mv.id, side)) ok = true;
+        RemoveScreens(tgt, mv.id);
         if (RemoveAllHazards(tgt, mv.id)) ok = true;
         if (RemoveAllHazards(side, mv.id)) ok = true;
+        ClearTerrain(mv.id);
         if (ok) didSomething = true;
         else statusMoveFailed = true;
     }
     // Movimientos de estado con efectos que el motor modela (etapas, curación, confusión/flinch, estado primario,
-    // trampas, clima y Defog).
+    // trampas, pantallas, clima, terreno, Chilly Reception y Defog).
     const bool hasModeledEffect = !mv.boosts.empty() || mv.healNum > 0 ||
                                   mv.volatileStatus == "confusion" || mv.volatileStatus == "flinch" ||
                                   !mv.status.empty() || modeledSide || !mv.weather.empty() ||
-                                  mv.id == "defog";
+                                  !mv.terrain.empty() || chilly || mv.id == "defog";
     if (!hasModeledEffect) {
         // Sin efectos modelados (Splash, Celebrate, Protect, Sustituto...): en Showdown no cuentan como
         // movimiento fallido para Stomping Tantrum/Temper Flare (sondas con Splash y Protect).
@@ -1864,6 +2184,7 @@ void Battle::ResolveAction(int side, int idx) {
         Emit(e);
     } else {
         turnMoveResult[side] = 1;
+        if (chillySelfSwitch && !att.fainted && AnyAliveBench(side)) actionSelfSwitch = true;
     }
 }
 
@@ -1914,6 +2235,24 @@ void Battle::ApplyEndOfTurn() {
                 TrySitrus(0);
                 TrySitrus(1);
             }
+        }
+    }
+    if (winner >= 0) return;
+    // Grassy Terrain (onResidualOrder 5, suborder 2): cura floor(maxPS/16), minimo 1, a los activos grounded,
+    // mas rapido primero. Va antes de Shed Skin/Hydration (5,3) y Restos (5,4); tambien cura el ultimo turno
+    // porque el terreno caduca en el orden 27.
+    if (terrain == Terrain::Grassy) {
+        int ordG[2] = {0, 1};
+        const int sp0 = team[0][active[0]].fainted ? -1 : EffectiveSpeed(data, team[0][active[0]], weather);
+        const int sp1 = team[1][active[1]].fainted ? -1 : EffectiveSpeed(data, team[1][active[1]], weather);
+        if (sp1 > sp0) std::swap(ordG[0], ordG[1]);
+        for (int k = 0; k < 2 && winner < 0; ++k) {
+            const int s = ordG[k];
+            const BattlePokemon& p = team[s][active[s]];
+            if (p.fainted || !IsGroundedMon(data, p)) continue;
+            int amount = p.stats[StatHp] / 16;
+            if (amount < 1) amount = 1;
+            HealMon(s, amount, "grassyterrain");
         }
     }
     if (winner >= 0) return;
@@ -2038,6 +2377,38 @@ void Battle::ApplyEndOfTurn() {
             CheckWinner();
         }
     }
+    if (winner >= 0) return;
+    // Pantallas (onSideResidualOrder 26): Reflect (1), Light Screen (2), Aurora Veil (10). Se descuentan al final
+    // del turno (el turno en que se ponen ya cuenta) y al llegar a 0 terminan con SideCondition value 0.
+    auto tickScreen = [&](int side, int& turns, const char* id) {
+        if (turns <= 0) return;
+        turns--;
+        if (turns <= 0) {
+            turns = 0;
+            Event e;
+            e.type = EventType::SideCondition;
+            e.side = side;
+            e.text = id;
+            e.value = 0;
+            Emit(e);
+        }
+    };
+    for (int s = 0; s < 2; ++s) tickScreen(s, sides[s].reflectTurns, "reflect");
+    for (int s = 0; s < 2; ++s) tickScreen(s, sides[s].lightScreenTurns, "lightscreen");
+    for (int s = 0; s < 2; ++s) tickScreen(s, sides[s].auroraVeilTurns, "auroraveil");
+    // Terreno (onFieldResidualOrder 27, suborden 7): se descuenta la duracion y termina sin tick extra.
+    if (terrain != Terrain::None) {
+        terrainTurns--;
+        if (terrainTurns <= 0) {
+            terrain = Terrain::None;
+            terrainTurns = 0;
+            Event e;
+            e.type = EventType::Terrain;
+            e.text = "none";
+            e.value = 0;
+            Emit(e);
+        }
+    }
     // Update de Showdown al terminar el residual (capa de eventos): la Baya Zidra se comprueba al final del lote,
     // no entre cada dano residual (si un Pokemon cae durante el residual, no come baya).
     if (winner < 0) {
@@ -2049,6 +2420,41 @@ void Battle::ApplyEndOfTurn() {
 void Battle::Step() {
     if (winner >= 0 || !BothChosen()) return;
     events.clear();
+
+    // --- Reanudacion de un pivote a mitad de turno (Chilly Reception): el bando que pivota ya eligio cambio con
+    // ChooseSwitch. Se introduce al nuevo activo (trampas, habilidad, semilla, Update), se resuelven los
+    // movimientos rivales pendientes y se cierra el turno. No gasta tiradas de mas ni cuenta un turno extra. ---
+    if (pivotPending) {
+        const int ps = pivotSide;
+        const int to = chosen[pivotSide].index;
+        chosen[0] = Choice{};
+        chosen[1] = Choice{};
+        pivotPending = false;
+        pivotSide = -1;
+        std::vector<std::pair<int, int>> remaining = pivotRemaining;
+        pivotRemaining.clear();
+        SwitchIn(ps, to, true, true, true);
+        for (size_t i = 0; i < remaining.size(); ++i) {
+            if (winner >= 0) break;
+            const int s = remaining[i].first;
+            const int idx = remaining[i].second;
+            if (team[s][active[s]].fainted) {
+                pendingMove[s] = false;
+                continue;
+            }
+            actionSelfSwitch = false;
+            ResolveAction(s, idx);
+            pendingMove[s] = false;
+            if (winner < 0 && actionSelfSwitch && !team[s][active[s]].fainted && AnyAliveBench(s)) {
+                pivotPending = true;
+                pivotSide = s;
+                pivotRemaining.assign(remaining.begin() + static_cast<long>(i) + 1, remaining.end());
+                return;
+            }
+        }
+        FinishTurn();
+        return;
+    }
 
     // --- Paso de reemplazo: solo cambian los bandos con el activo debilitado; no es turno ni gasta tiradas.
     // Se consumen las elecciones de AMBOS bandos: la del bando que no reemplaza no debe sobrevivir al paso. ---
@@ -2084,6 +2490,11 @@ void Battle::Step() {
             ApplyEntryHazards(s);
             if (winner >= 0) break;
             ApplyEntryAbility(s); // si cayo por trampas no dispara habilidad (fainted)
+        }
+        // Semillas (onStart prioridad -1) tras TODAS las trampas y habilidades de los switchers, por su orden.
+        for (int s : entered) {
+            if (winner >= 0) break;
+            ApplyEntrySeed(s);
         }
         // eachEvent("Update") tras runSwitch: Baya Zidra despues del lote de trampas + habilidades.
         if (winner < 0) {
@@ -2136,7 +2547,7 @@ void Battle::Step() {
         acts[s] = true;
         pendingMove[s] = true; // aun tiene su movimiento por resolver (queue.willMove)
         const BattlePokemon& p = team[s][active[s]];
-        prio[s] = data.Move(p.moveIds[c[s].index]).priority;
+        prio[s] = MovePriority(data, data.Move(p.moveIds[c[s].index]), p, terrain);
         speed[s] = EffectiveSpeed(data, p, weather);
     }
     int order[2] = {0, 1};
@@ -2157,10 +2568,24 @@ void Battle::Step() {
     for (int k = 0; k < n; ++k) {
         if (winner >= 0) break;
         const int s = order[k];
+        actionSelfSwitch = false;
         ResolveAction(s, c[s].index);
         pendingMove[s] = false;
+        if (winner < 0 && actionSelfSwitch && !team[s][active[s]].fainted && AnyAliveBench(s)) {
+            // Autoconmutacion (Chilly Reception): se pausa el turno y se pide cambio solo al bando que pivota.
+            pivotPending = true;
+            pivotSide = s;
+            pivotRemaining.clear();
+            for (int j = k + 1; j < n; ++j) pivotRemaining.push_back({order[j], c[order[j]].index});
+            return;
+        }
     }
 
+    FinishTurn();
+}
+
+// Residual + limpieza de fin de turno + TurnEnd (compartido por el turno normal y la reanudacion de un pivote).
+void Battle::FinishTurn() {
     if (winner < 0) ApplyEndOfTurn();
     // Limpieza de fin de turno (como endTurn de Showdown): el flinch solo dura el turno en que se aplica;
     // moveLastTurnResult recibe el resultado de este turno; se limpian los estados "de este turno".

@@ -147,6 +147,9 @@ CcData LoadCcData(const std::string& dataDir) {
         m.volatileStatus = ToLower(OptString(o, "volatileStatus"));
         m.sideCondition = ToLower(OptString(o, "sideCondition"));
         m.weather = ToLower(OptString(o, "weather"));
+        m.terrain = ToLower(OptString(o, "terrain"));
+        if (const Json* ss = o.Find("selfSwitch")) m.selfSwitch = ss->AsBool() || ss->AsInt() != 0;
+        if (const Json* bs = o.Find("breaksScreens")) m.breaksScreens = bs->AsBool() || bs->AsInt() != 0;
         if (const Json* b = o.Find("boosts")) {
             for (const auto& kv : b->obj) m.boosts[ToLower(kv.first)] = static_cast<int>(kv.second.AsNumber());
         }
