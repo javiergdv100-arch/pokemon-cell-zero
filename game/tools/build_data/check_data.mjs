@@ -200,6 +200,18 @@ ok(M.chillyreception?.weather === "snowscape" && M.chillyreception?.selfSwitch =
 ok(M.defog?.target === "normal" && M.defog?.accuracy === true, `defog = ${JSON.stringify({ t: M.defog?.target, a: M.defog?.accuracy })}`);
 ok(M.rapidspin?.basePower === 50 && M.rapidspin?.secondaries?.[0]?.self?.boosts?.spe === 1, `rapidspin = ${JSON.stringify({ b: M.rapidspin?.basePower, s: M.rapidspin?.secondaries })}`);
 ok(M.thunder?.accuracy === 70 && M.hurricane?.accuracy === 70 && M.blizzard?.accuracy === 70, `thunder/hurricane/blizzard acc = ${JSON.stringify({ t: M.thunder?.accuracy, h: M.hurricane?.accuracy, b: M.blizzard?.accuracy })}`);
+// M1l-c: dormir/curacion (sleepUsable, slotCondition, selfdestruct, flags nosleeptalk/charge)
+const sleepUsableMoves = moves.filter((m) => m.sleepUsable).map((m) => m.id).sort();
+ok(JSON.stringify(sleepUsableMoves) === JSON.stringify(["sleeptalk", "snore"]), `sleepUsable = ${JSON.stringify(sleepUsableMoves)}`);
+const slotConds = moves.filter((m) => m.slotCondition !== undefined).map((m) => `${m.id}:${m.slotCondition}`).sort();
+ok(JSON.stringify(slotConds) === JSON.stringify(["healingwish:healingwish", "lunardance:lunardance", "revivalblessing:revivalblessing", "wish:Wish"]), `slotCondition = ${JSON.stringify(slotConds)}`);
+const selfdestructMoves = moves.filter((m) => m.selfdestruct !== undefined).map((m) => `${m.id}:${m.selfdestruct}`).sort();
+ok(JSON.stringify(selfdestructMoves) === JSON.stringify(["explosion:always", "finalgambit:ifHit", "healingwish:ifHit", "lunardance:ifHit", "memento:ifHit", "mistyexplosion:always", "selfdestruct:always"]), `selfdestruct = ${JSON.stringify(selfdestructMoves)}`);
+ok(M.sleeptalk?.flags?.nosleeptalk === 1 && M.metronome?.flags?.nosleeptalk === 1 && M.focuspunch?.flags?.nosleeptalk === 1, "flags.nosleeptalk mal en sleeptalk/metronome/focuspunch");
+ok(M.solarbeam?.flags?.charge === 1 && M.fly?.flags?.charge === 1 && M.dig?.flags?.charge === 1 && M.tackle?.flags?.charge === undefined, "flags.charge mal en solarbeam/fly/dig/tackle");
+ok(M.snore?.flags?.sound === 1 && M.snore?.flags?.bypasssub === 1 && M.healbell?.flags?.sound === 1 && M.aromatherapy?.flags?.sound === undefined, "flags sound/bypasssub de snore/healbell/aromatherapy");
+ok(M.rest?.accuracy === true && M.painsplit?.accuracy === true && M.bellydrum?.accuracy === true && M.haze?.accuracy === true && M.clearsmog?.accuracy === true && M.healbell?.accuracy === true && M.aromatherapy?.accuracy === true && M.wish?.accuracy === true && M.healingwish?.accuracy === true && M.lunardance?.accuracy === true, "accuracy true mal en movimientos M1l-c");
+ok(M.rest?.target === "self" && M.painsplit?.target === "normal" && M.haze?.target === "all" && M.healbell?.target === "allyTeam" && M.aromatherapy?.target === "allyTeam" && M.dreameater?.drain?.[0] === 1 && M.dreameater?.drain?.[1] === 2, "target/drain mal en movimientos M1l-c");
 // M1l: familia Protect (stallingMove), rotura de Protect (breaksProtect) y Curse (nonGhostTarget)
 const stallMoves = moves.filter((m) => m.stallingMove === true).map((m) => m.id).sort();
 ok(JSON.stringify(stallMoves) === JSON.stringify(["banefulbunker", "burningbulwark", "detect", "endure", "kingsshield", "matblock", "maxguard", "obstruct", "protect", "silktrap", "spikyshield"]), `stallingMove = ${JSON.stringify(stallMoves)}`);

@@ -189,6 +189,8 @@ CcData LoadCcData(const std::string& dataDir) {
         if (const Json* bm = o.Find("beforeMove")) m.beforeMove = bm->AsBool() || bm->AsInt() != 0;
         if (const Json* cm = o.Find("callsMove")) m.callsMove = cm->AsBool() || cm->AsInt() != 0;
         if (const Json* bs = o.Find("breaksScreens")) m.breaksScreens = bs->AsBool() || bs->AsInt() != 0;
+        if (const Json* su = o.Find("sleepUsable")) m.sleepUsable = su->AsBool() || su->AsInt() != 0;
+        m.selfdestruct = OptString(o, "selfdestruct");
         if (const Json* b = o.Find("boosts")) {
             for (const auto& kv : b->obj) m.boosts[ToLower(kv.first)] = static_cast<int>(kv.second.AsNumber());
         }
@@ -247,6 +249,8 @@ CcData LoadCcData(const std::string& dataDir) {
             m.pulse = flag("pulse");
             m.slicing = flag("slicing");
             m.powder = flag("powder");
+            m.noSleepTalk = flag("nosleeptalk");
+            m.charge = flag("charge");
             m.protectFlag = flag("protect");
             m.bypassSub = flag("bypasssub");
         }

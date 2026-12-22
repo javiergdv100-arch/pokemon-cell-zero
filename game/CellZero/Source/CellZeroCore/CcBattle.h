@@ -15,7 +15,9 @@
 // Snap Trap/Clamp con Grip Claw/Binding Band y trapping, Curse Fantasma y no Fantasma, Taunt,
 // Encore, Disable, Torment, Imprison, Perish Song, Yawn y Destiny Bond), Mega/Primal/Ultra
 // Burst, Teracristalizacion (incl. Stellar), Z-movimientos, Dynamax/Gigantamax/Max Guard,
-// Tailwind y climas extremos (Desolate Land/Primordial Sea/Delta Stream), y M1l-e (phazing con
+// Tailwind y climas extremos (Desolate Land/Primordial Sea/Delta Stream), M1l-c: dormir
+// (Rest, Sleep Talk, Snore, Dream Eater), curacion y soporte (Pain Split, Belly Drum, Haze,
+// Clear Smog, Heal Bell/Aromatherapy, Wish, Healing Wish/Lunar Dance), y M1l-e (phazing con
 // forceSwitch: Roar/Whirlwind/Dragon Tail/Circle Throw; pivotes selfSwitch: U-turn/Volt Switch/Flip Turn/
 // Parting Shot/Teleport/Chilly Reception/Baton Pass/Shed Tail/Revival Blessing; Sucker Punch/Upper Hand/
 // Thunderclap; Focus Punch; Fake Out/First Impression; Mat Block).
@@ -365,6 +367,11 @@ enum class EventType {
     // afectado, otherSide = otro (si aplica), moveId = causa, text = itemId, value = 0 perdido / 1 ganado.
     Item,
     ClearPositiveBoost, // M1l-f: side = objetivo, otherSide = usuario, moveId (Spectral Thief): etapas positivas robadas
+    // M1l-c (anadidos al final para conservar los valores de main)
+    SetHp,            // Pain Split: fija PS (side = afectado, value = PS resultante, moveId = "painsplit")
+    ClearBoosts,      // Clear Smog: limpia etapas del objetivo (side = objetivo, text = "target")
+    SetBoost,         // Belly Drum: lleva una etapa a un valor fijo (side, stat = "atk", value = 6)
+    SlotCondition,    // Wish/Healing Wish/Lunar Dance: text = id, value = 1 al crear / 0 al consumirse
 };
 
 struct Event {
@@ -531,7 +538,9 @@ private:
         int index = -1;
         ActiveMove am;
     };
-    void ResolveAction(int side, int moveIndex, const ActiveMove& am);
+    void ApplyEntrySlotCondition(int side); // slotCondition Healing Wish/Lunar Dance al entrar (antes de trampas)
+    // called = movimiento llamado por Sleep Talk (sin BeforeMove, sin PP, sin choice/Metronome; MoveUsed text = calledFrom).
+    void ResolveAction(int side, int moveIndex, const ActiveMove& am, bool called = false, const std::string& calledFrom = "");
     void ResolveForceSwitches(); // dragIn de los activos con forceSwitchFlag (phazing) al final de una accion
     void DragIn(int side);       // arrastra un Pokemon vivo aleatorio de la banca (Random(n)) y lo cambia
     bool ApplyStatus(int targetSide, Status st, bool quiet = false);
@@ -646,6 +655,19 @@ private:
     std::string pivotKind;                // M1l-e: modo del pivote pendiente ("true", "copyvolatile", "shedtail", "revival")
     std::string pivotMoveId;              // M1l-e: movimiento causa del pivote pendiente
     std::vector<PendingMove> pivotRemaining; // movimientos pendientes tras el pivote (con su ActiveMove)
+    // Condiciones de ranura (slotCondition) en individuales: la ranura activa es la posicion 0 de cada lado.
+    struct WishSlot {
+        bool active = false;
+        int heal = 0;          // floor(maxPS del usuario / 2) (Showdown guarda maxhp/2 y heal trunca)
+        int startingTurn = 0;  // turnCount % 256 del turno de uso (getOverflowedTurnCount de Showdown)
+        std::string wisher;    // speciesId del usuario que lo lanzo (informativo)
+    };
+    WishSlot wishSlot[2];
+    bool healingWishSlot[2] = {false, false};
+    bool lunarDanceSlot[2] = {false, false};
+    // Orden de insercion de slotConditions onSwitchIn de Showdown por bando: "healingwish", "lunardance",
+    // "healreplacement" (Z-Parting Shot/Z-Memento). Determina cual se ejecuta primero al entrar.
+    std::vector<std::string> slotConditionOrder[2];
     bool queueWillAct = true;             // M1l-e: hay acciones de movimiento restantes tras la actual (Mat Block)
     // M1l-f: pseudo-clima Fairy Lock (duracion 2, sin onEnd) y faints por turno para Retaliate
     int fairyLockTurns = 0;

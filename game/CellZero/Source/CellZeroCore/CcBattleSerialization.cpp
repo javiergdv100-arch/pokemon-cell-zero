@@ -4,7 +4,8 @@
 //   format, version, engine{showdown[,dataHash]}, turn, winner, weather, weatherTurns,
 //   terrain, terrainTurns, active[2], chosen[2]{kind,index}, pendingMove[2], turnMoveResult[2],
 //   pivot{pending,side,remaining[[side,slot]...]}, actionSelfSwitch,
-//   sides[2]{hazards{...}, screens{...}, order[...]}, team[2][n]{...}, rng{kind,...}
+//   sides[2]{hazards{...}, screens{...}, order[...], slotConditions{wish{...}, healingWish, lunarDance}},
+//   team[2][n]{...}, rng{kind,...}
 //
 // El inventario de campos esta centralizado en tres sitios:
 //   - CollectBattleState / ApplyBattleState: campos de Battle y SideConds.
@@ -845,7 +846,9 @@ MoveData ApplyMoveData(const Json& o, const std::string& path) {
     }
     m.selfdestruct = OptString(o, "selfdestruct", path, "");
     // CcData normaliza selfdestruct/ohko a minusculas ("always"/"ifhit", "true"/"ice"): Collect emite el valor
-    // interno de MoveData y aqui se valida con esa misma convencion (round-trip exacto de ActiveMove).
+    // interno de MoveData y aqui se valida con esa misma convencion (round-trip exacto de ActiveMove). Se acepta
+    // tambien el "ifHit" historico de instantaneas/ActiveMove y se canonicaliza a "ifhit".
+    if (m.selfdestruct == "ifHit") m.selfdestruct = "ifhit";
     if (!m.selfdestruct.empty() && m.selfdestruct != "always" && m.selfdestruct != "ifhit") {
         Fail(path + ".selfdestruct", "valor desconocido '" + m.selfdestruct + "'");
     }
@@ -1037,6 +1040,20 @@ Json Battle::CollectBattleState() const {
         sj.obj["gmaxsteelsurge"] = MakeBool(sc.gmaxsteelsurge);
         sj.obj["healreplacement"] = MakeBool(sc.healreplacement);
         sj.obj["tailwindTurns"] = MakeNum(sc.tailwindTurns);
+        // M1l-c: condiciones de ranura por bando (Wish y slotCondition Healing Wish/Lunar Dance).
+        Json slotJ = MakeObj();
+        Json wishJ = MakeObj();
+        wishJ.obj["active"] = MakeBool(wishSlot[s].active);
+        wishJ.obj["heal"] = MakeNum(wishSlot[s].heal);
+        wishJ.obj["startingTurn"] = MakeNum(wishSlot[s].startingTurn);
+        wishJ.obj["wisher"] = MakeStr(wishSlot[s].wisher);
+        slotJ.obj["wish"] = wishJ;
+        slotJ.obj["healingWish"] = MakeBool(healingWishSlot[s]);
+        slotJ.obj["lunarDance"] = MakeBool(lunarDanceSlot[s]);
+        Json ordSlotJ = MakeArr();
+        for (const std::string& id : slotConditionOrder[s]) ordSlotJ.arr.push_back(MakeStr(id));
+        slotJ.obj["order"] = ordSlotJ;
+        sj.obj["slotConditions"] = slotJ;
         sj.obj["matBlock"] = MakeBool(sc.matBlock); // M1l-e
         sidesJ.arr.push_back(sj);
     }
@@ -1353,6 +1370,12 @@ void Battle::ApplyBattleState(const Json& root, bool allowDataMismatch) {
         bool gmaxsteelsurge = false;
         bool healreplacement = false;
         int tailwindTurns = 0;
+        // M1l-c: condiciones de ranura del bando (opcionales en v1; default vacias).
+        bool wishActive = false;
+        int wishHeal = 0, wishStartingTurn = 0;
+        std::string wishWisher;
+        bool healingWish = false, lunarDance = false;
+        std::vector<std::string> slotConditionOrder; // M1l-c/M1k: orden de slotConditions onSwitchIn
         bool matBlock = false; // M1l-e
         std::vector<std::string> order;
     };
@@ -1386,6 +1409,54 @@ void Battle::ApplyBattleState(const Json& root, bool allowDataMismatch) {
         ns.gmaxsteelsurge = OptBool(sj, "gmaxsteelsurge", sp, false);
         ns.healreplacement = OptBool(sj, "healreplacement", sp, false);
         ns.tailwindTurns = OptInt(sj, "tailwindTurns", sp, 0, 0, 4);
+        bool slotOrderExplicit = false;
+        if (const Json* slotJ = sj.Find("slotConditions")) {
+            const std::string slp = sp + ".slotConditions";
+            ExpectObject(*slotJ, slp);
+            if (const Json* wishJ = slotJ->Find("wish")) {
+                const std::string wp = slp + ".wish";
+                ExpectObject(*wishJ, wp);
+                ns.wishActive = OptBool(*wishJ, "active", wp, false);
+                ns.wishHeal = OptInt(*wishJ, "heal", wp, 0, 0, 100000);
+                ns.wishStartingTurn = OptInt(*wishJ, "startingTurn", wp, 0, 0, 255);
+                ns.wishWisher = OptString(*wishJ, "wisher", wp, "");
+                if (ns.wishActive) {
+                    if (ns.wishWisher.empty()) Fail(wp + ".wisher", "no puede estar vacio con Wish activo");
+                } else if (ns.wishHeal != 0 || ns.wishStartingTurn != 0 || !ns.wishWisher.empty()) {
+                    Fail(wp, "Wish inactivo exige heal 0, startingTurn 0 y wisher vacio");
+                }
+            }
+            ns.healingWish = OptBool(*slotJ, "healingWish", slp, false);
+            ns.lunarDance = OptBool(*slotJ, "lunarDance", slp, false);
+            if (const Json* ordJ = slotJ->Find("order")) {
+                const std::string op = slp + ".order";
+                slotOrderExplicit = true;
+                ExpectArray(*ordJ, op);
+                for (size_t i = 0; i < ordJ->arr.size(); ++i) {
+                    const std::string pth = op + "[" + std::to_string(i) + "]";
+                    const std::string id = ExpectString(ordJ->arr[i], pth);
+                    if (id != "healingwish" && id != "lunardance" && id != "healreplacement") {
+                        Fail(pth, "slotCondition desconocido '" + id + "'");
+                    }
+                    if (std::find(ns.slotConditionOrder.begin(), ns.slotConditionOrder.end(), id) != ns.slotConditionOrder.end()) {
+                        Fail(pth, "slotCondition duplicado '" + id + "'");
+                    }
+                    ns.slotConditionOrder.push_back(id);
+                }
+                auto hasId = [&](const std::string& id) {
+                    return std::find(ns.slotConditionOrder.begin(), ns.slotConditionOrder.end(), id) != ns.slotConditionOrder.end();
+                };
+                if (hasId("healingwish") != ns.healingWish) Fail(op, "healingwish no coincide con healingWish");
+                if (hasId("lunardance") != ns.lunarDance) Fail(op, "lunardance no coincide con lunarDance");
+                if (hasId("healreplacement") != ns.healreplacement) Fail(op, "healreplacement no coincide con healreplacement");
+            }
+        }
+        if (!slotOrderExplicit) {
+            // Compatibilidad con instantaneas v1 sin "order": orden canonico por defecto.
+            if (ns.healingWish) ns.slotConditionOrder.push_back("healingwish");
+            if (ns.lunarDance) ns.slotConditionOrder.push_back("lunardance");
+            if (ns.healreplacement) ns.slotConditionOrder.push_back("healreplacement");
+        }
         ns.matBlock = OptBool(sj, "matBlock", sp, false); // M1l-e (opcional en v1)
         const Json& ord = Require(sj, "order", sp);
         const std::string op = sp + ".order";
@@ -1564,6 +1635,14 @@ void Battle::ApplyBattleState(const Json& root, bool allowDataMismatch) {
         sides[s].gmaxsteelsurge = newSides[s].gmaxsteelsurge;
         sides[s].healreplacement = newSides[s].healreplacement;
         sides[s].tailwindTurns = newSides[s].tailwindTurns;
+        wishSlot[s] = WishSlot{};
+        wishSlot[s].active = newSides[s].wishActive;
+        wishSlot[s].heal = newSides[s].wishHeal;
+        wishSlot[s].startingTurn = newSides[s].wishStartingTurn;
+        wishSlot[s].wisher = newSides[s].wishWisher;
+        healingWishSlot[s] = newSides[s].healingWish;
+        lunarDanceSlot[s] = newSides[s].lunarDance;
+        slotConditionOrder[s] = newSides[s].slotConditionOrder;
         sides[s].matBlock = newSides[s].matBlock;
         sides[s].order = std::move(newSides[s].order);
     }

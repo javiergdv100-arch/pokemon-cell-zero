@@ -22,12 +22,58 @@ function loadShowdown() {
 const { Battle, Teams } = loadShowdown();
 const pack = (team) => Teams.pack(team);
 
-function snapshot(p) {
+function snapshot(p, withPp = false) {
   if (!p) return null;
-  return { hp: p.hp, maxhp: p.maxhp, status: p.status || "", boosts: { ...p.boosts } };
+  const s = { hp: p.hp, maxhp: p.maxhp, status: p.status || "", boosts: { ...p.boosts } };
+  if (withPp) s.pp = p.moveSlots.map((m) => m.pp);
+  return s;
+}
+
+// Prepara estado de un Pokemon en Showdown (equivalente a Battle::Mutable del motor; bench usa indices 0-based de side.pokemon).
+function applyMonState(p, st) {
+  if (!p || !st) return;
+  if (st.hp !== undefined) p.hp = st.hp;
+  if (st.status !== undefined) {
+    p.status = st.status;
+    if (st.status === "slp") {
+      p.statusState = { id: "slp", target: p, time: st.time ?? 2, startTime: st.startTime ?? st.time ?? 2 };
+    } else if (st.status === "tox") {
+      p.statusState = { id: "tox", target: p, stage: st.stage ?? 1 };
+    } else if (st.status) {
+      p.statusState = { id: st.status, target: p };
+    } else {
+      p.statusState = { id: "", target: p };
+    }
+  }
+  if (st.time !== undefined && p.statusState) {
+    p.statusState.time = st.time;
+    p.statusState.startTime = st.startTime ?? st.time;
+  }
+  if (st.boosts) Object.assign(p.boosts, st.boosts);
+  if (st.pp) {
+    for (const [id, n] of Object.entries(st.pp)) {
+      const ms = p.moveSlots.find((m) => m.id === id);
+      if (ms) ms.pp = n;
+    }
+  }
+  if (st.item !== undefined) p.item = st.item;
+}
+function applyPrep(b, prep) {
+  if (!prep) return;
+  for (const side of ["p1", "p2"]) {
+    if (prep[side]) applyMonState(b[side].active[0], prep[side]);
+  }
+  if (prep.bench) {
+    for (const side of ["p1", "p2"]) {
+      const list = prep.bench[side];
+      if (!list) continue;
+      for (const [idx, st] of Object.entries(list)) applyMonState(b[side].pokemon[Number(idx)], st);
+    }
+  }
 }
 
 // teams: {p1:[...], p2:[...]}; turns: [{choices:[["p1","move 1"],["p2","move 1"]], queue:[...]}]
+// Opcional por turno: hp:{p1,p2} (PS del activo), prep:{p1,p2,bench:{p1:{idx:{...}},p2:{...}}}, showpp:true.
 // format opcional (por defecto gen9customgame; M1k usa gen9nationaldexag y gen8customgame)
 function runScenario(teams, turns, format = "gen9customgame") {
   const b = new Battle({ formatid: format });
@@ -36,6 +82,7 @@ function runScenario(teams, turns, format = "gen9customgame") {
   if (b.requestState === "teampreview") { b.choose("p1", "team 1"); b.choose("p2", "team 1"); }
   const out = [];
   for (const turn of turns) {
+    if (turn.prep) applyPrep(b, turn.prep);
     const queue = [...turn.queue];
     const calls = [];
     b.prng.random = (from, to) => {
@@ -47,14 +94,18 @@ function runScenario(teams, turns, format = "gen9customgame") {
       calls.push([from === undefined ? "f" : from, to, raw, v]);
       return v;
     };
-    if (turn.hp) { for (const side of ["p1", "p2"]) if (turn.hp[side] !== undefined) b[side].active[0].hp = turn.hp[side]; }
+    if (turn.hp) {
+      for (const side of ["p1", "p2"]) {
+        if (turn.hp[side] !== undefined && b[side].active[0]) b[side].active[0].hp = turn.hp[side];
+      }
+    }
     b.log.length = 0;
     for (const [side, choice] of turn.choices) b.choose(side, choice);
     out.push({
       calls,
       queueLeft: queue,
-      p1: snapshot(b.p1.active[0]),
-      p2: snapshot(b.p2.active[0]),
+      p1: snapshot(b.p1.active[0], !!turn.showpp),
+      p2: snapshot(b.p2.active[0], !!turn.showpp),
       events: b.log.filter((l) => l.startsWith("|") && !l.startsWith("|t:") && l !== "|").map((l) => l.replace(/\|p[12]a: /g, "|")).slice(-14),
     });
   }
@@ -4468,6 +4519,302 @@ const SCENARIOS = {
     p1: [m1j("Mew", ["sappyseed", "splash"])],
     p2: [m1j("Exeggutor", ["splash"])],
   }, [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] }]],
+  // ================= M1l-c: dormir, curacion y estados de equipo =================
+  // Rest: Snorlax 100 -> 235, Random(2,5) raw0 consumido (se sobrescribe a 3); T2/T3 cant slp; T4 despierta y actua.
+  m1lc_rest_cycle: [{ p1: [m1j("Mew", ["splash"])], p2: [m1j("Snorlax", ["rest", "splash"])] }, [
+    { prep: { p2: { hp: 100 } }, choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0] },
+    { choices: [["p1", "move 1"], ["p2", "move 2"]], queue: [] },
+    { choices: [["p1", "move 1"], ["p2", "move 2"]], queue: [] },
+    { choices: [["p1", "move 1"], ["p2", "move 2"]], queue: [] },
+  ]],
+  m1lc_rest_fullhp: [{ p1: [m1j("Mew", ["splash"])], p2: [m1j("Snorlax", ["rest"])] }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+  ]],
+  m1lc_rest_insomnia: [{ p1: [m1j("Mew", ["splash"])], p2: [m1jMon("Snorlax", "Insomnia", undefined, ["rest"])] }, [
+    { prep: { p2: { hp: 100 } }, choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+  ]],
+  m1lc_rest_vitalspirit: [{ p1: [m1j("Mew", ["splash"])], p2: [m1jMon("Snorlax", "Vital Spirit", undefined, ["rest"])] }, [
+    { prep: { p2: { hp: 100 } }, choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+  ]],
+  m1lc_rest_sweetveil: [{ p1: [m1j("Mew", ["splash"])], p2: [m1jMon("Snorlax", "Sweet Veil", undefined, ["rest"])] }, [
+    { prep: { p2: { hp: 100 } }, choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+  ]],
+  m1lc_rest_lum: [{ p1: [m1j("Mew", ["splash"])], p2: [m1h("Snorlax", "Lum Berry", ["rest"])] }, [
+    { prep: { p2: { hp: 100 } }, choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0] },
+  ]],
+  m1lc_rest_electricterrain: [{ p1: [m1j("Mew", ["electricterrain", "splash"])], p2: [m1j("Snorlax", ["rest", "splash"])] }, [
+    { prep: { p2: { hp: 100 } }, choices: [["p1", "move 1"], ["p2", "move 2"]], queue: [] },
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [] },
+  ]],
+  // Sleep Talk: T1 Random(3)=0 -> Tackle (Mew 175->150); T2 Random(3)=1 -> Snore 21 (150->129) + flinch 99; T3 despierta y falla.
+  m1lc_sleep_talk: [{ p1: [m1j("Mew", ["splash"])], p2: [m1j("Snorlax", ["sleeptalk", "tackle", "snore", "rest"])] }, [
+    { prep: { p2: { status: "slp", time: 3 } }, choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 0, 23, 15] },
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [1, 0, 23, 15, 99] },
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+  ]],
+  m1lc_sleep_talk_rest: [{ p1: [m1j("Mew", ["splash"])], p2: [m1j("Snorlax", ["sleeptalk", "rest"])] }, [
+    { prep: { p2: { hp: 100, status: "slp", time: 3 } }, choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [1] },
+  ]],
+  m1lc_sleep_talk_no_eligible: [{ p1: [m1j("Mew", ["splash"])], p2: [m1j("Snorlax", ["sleeptalk", "focuspunch", "solarbeam", "celebrate"])] }, [
+    { prep: { p2: { status: "slp", time: 3 } }, choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+  ]],
+  m1lc_sleep_talk_awake: [{ p1: [m1j("Mew", ["splash"])], p2: [m1j("Snorlax", ["sleeptalk", "tackle"])] }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+  ]],
+  m1lc_sleep_talk_pp0: [{ p1: [m1j("Mew", ["splash"])], p2: [m1j("Snorlax", ["sleeptalk", "tackle"])] }, [
+    { prep: { p2: { status: "slp", time: 2, pp: { tackle: 0 } } }, choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 0, 23, 15] },
+  ]],
+  m1lc_sleep_talk_snore_soundproof: [{ p1: [m1jMon("Mew", "Soundproof", undefined, ["splash"])], p2: [m1j("Snorlax", ["sleeptalk", "snore"])] }, [
+    { prep: { p2: { status: "slp", time: 3 } }, choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0] },
+  ]],
+  // Snore: dormido contra Shuckle mas lento, 5 de dano y flinch 30% (raw 0) que evita Splash; despierto falla sin RNG.
+  m1lc_snore_sleep_flinch: [{ p1: [m1j("Snorlax", ["snore"])], p2: [m1j("Shuckle", ["splash"])] }, [
+    { prep: { p1: { status: "slp", time: 4 } }, choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15, 0] },
+  ]],
+  m1lc_snore_awake: [{ p1: [m1j("Mew", ["splash"])], p2: [m1j("Snorlax", ["snore"])] }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+  ]],
+  m1lc_snore_soundproof: [{ p1: [m1jMon("Mew", "Soundproof", undefined, ["splash"])], p2: [m1j("Snorlax", ["snore"])] }, [
+    { prep: { p2: { status: "slp", time: 4 } }, choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+  ]],
+  // Dream Eater: despierto -immune sin tirada; dormido 52 de dano y drena 26; Dark inmune antes de TryImmunity.
+  m1lc_dreameater_awake: [{ p1: [m1j("Mew", ["dreameater"])], p2: [m1j("Snorlax", ["splash"])] }, [
+    { prep: { p1: { hp: 100 } }, choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+  ]],
+  m1lc_dreameater_sleep: [{ p1: [m1j("Mew", ["dreameater"])], p2: [m1j("Snorlax", ["splash"])] }, [
+    { prep: { p1: { hp: 100 }, p2: { status: "slp", time: 4 } }, choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  m1lc_dreameater_dark: [{ p1: [m1j("Mew", ["dreameater"])], p2: [m1j("Umbreon", ["splash"])] }, [
+    { prep: { p2: { status: "slp", time: 4 } }, choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+  ]],
+  // Pain Split: 100/235 -> 167/167; 30/10 -> 20/20; 330/14 -> 172/14 (clamp); Ghost no es inmune.
+  m1lc_painsplit_equal: [{ p1: [m1j("Mew", ["painsplit", "splash"])], p2: [m1j("Snorlax", ["splash"])] }, [
+    { prep: { p1: { hp: 100 } }, choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+  ]],
+  m1lc_painsplit_low: [{ p1: [m1j("Mew", ["painsplit"])], p2: [m1j("Snorlax", ["splash"])] }, [
+    { prep: { p1: { hp: 30 }, p2: { hp: 10 } }, choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+  ]],
+  m1lc_painsplit_clamp: [{ p1: [m1j("Blissey", ["painsplit"])], p2: [{ species: "Snorlax", level: 1, ability: "Run Away", moves: ["splash"] }] }, [
+    { prep: { p1: { hp: 330 } }, choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+  ]],
+  m1lc_painsplit_ghost: [{ p1: [m1j("Mew", ["painsplit"])], p2: [m1j("Gengar", ["splash"])] }, [
+    { prep: { p1: { hp: 100 }, p2: { hp: 130 } }, choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+  ]],
+  // Belly Drum: 118 -> 1 y SetBoost Atk +6; T2 Tackle con +6 hace 99 (Mew 175 -> 76); 117 falla; Atk +6 falla.
+  m1lc_bellydrum_ok: [{ p1: [m1j("Mew", ["splash"])], p2: [m1j("Snorlax", ["bellydrum", "tackle"])] }, [
+    { prep: { p2: { hp: 118 } }, choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 1"], ["p2", "move 2"]], queue: [0, 23, 15] },
+  ]],
+  m1lc_bellydrum_117: [{ p1: [m1j("Mew", ["splash"])], p2: [m1j("Snorlax", ["bellydrum"])] }, [
+    { prep: { p2: { hp: 117 } }, choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+  ]],
+  m1lc_bellydrum_atk6: [{ p1: [m1j("Mew", ["splash"])], p2: [m1j("Snorlax", ["bellydrum"])] }, [
+    { prep: { p2: { hp: 200, boosts: { atk: 6 } } }, choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+  ]],
+  m1lc_bellydrum_mirrorherb: [{ p1: [m1h("Mew", "Mirror Herb", ["splash"])], p2: [m1j("Snorlax", ["bellydrum"])] }, [
+    { prep: { p2: { hp: 118 } }, choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+  ]],
+  // Haze limpia todo (ambos lados, precision/evasion); Clear Smog limpia solo al objetivo tras el dano (crit raw0, roll raw23->7: 235->191).
+  m1lc_haze: [{ p1: [m1j("Mew", ["haze", "splash"])], p2: [m1j("Snorlax", ["splash"])] }, [
+    { prep: { p1: { boosts: { atk: 2, evasion: 1 } }, p2: { boosts: { def: 2, spd: -1 } } }, choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+  ]],
+  m1lc_clearsmog: [{ p1: [m1j("Mew", ["clearsmog", "swordsdance"])], p2: [m1j("Snorlax", ["splash"])] }, [
+    { prep: { p1: { boosts: { atk: 2 } }, p2: { boosts: { def: 2, spd: -1 } } }, choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23] },
+  ]],
+  m1lc_clearsmog_steel: [{ p1: [m1j("Mew", ["clearsmog"])], p2: [m1j("Registeel", ["splash"])] }, [
+    { prep: { p2: { boosts: { def: 2 } } }, choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+  ]],
+  m1lc_clearsmog_ko: [{ p1: [m1j("Mew", ["clearsmog"])], p2: [{ species: "Snorlax", level: 5, ability: "Run Away", moves: ["splash"] }] }, [
+    { prep: { p2: { boosts: { def: 2 } } }, choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23] },
+  ]],
+  // Heal Bell / Aromatherapy: curan todo el equipo (incluidos banca con Soundproof/Sap Sipper: en banca se ignoran
+  // las habilidades) y fallan si no hay nada que curar. Throat Spray se activa con Heal Bell (sound).
+  m1lc_healbell_party: [{ p1: [m1j("Mew", ["healbell", "splash"]), m1j("Pikachu", ["splash"]), m1j("Snorlax", ["splash"])], p2: [m1j("Jolteon", ["toxic", "willowisp", "splash"])] }, [
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0] },
+    { choices: [["p1", "switch 2"], ["p2", "move 2"]], queue: [0] },
+    { choices: [["p1", "switch 3"], ["p2", "move 1"]], queue: [0] },
+    { choices: [["p1", "switch 2"], ["p2", "move 3"]], queue: [] },
+    { choices: [["p1", "move 1"], ["p2", "move 3"]], queue: [] },
+    { choices: [["p1", "move 1"], ["p2", "move 3"]], queue: [] },
+  ]],
+  m1lc_healbell_soundproof: [{ p1: [m1j("Mew", ["healbell"]), m1jMon("Pikachu", "Soundproof", undefined, ["splash"]), m1j("Snorlax", ["splash"])], p2: [m1j("Snorlax", ["splash"])] }, [
+    { prep: { p1: { status: "psn" }, bench: { p1: { 1: { status: "brn" }, 2: { status: "tox", stage: 3 } } } }, choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+  ]],
+  m1lc_healbell_nothing: [{ p1: [m1j("Mew", ["healbell"])], p2: [m1j("Snorlax", ["splash"])] }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+  ]],
+  m1lc_healbell_throatspray: [{ p1: [m1h("Mew", "Throat Spray", ["healbell"]), m1j("Pikachu", ["splash"])], p2: [m1j("Snorlax", ["splash"])] }, [
+    { prep: { p1: { status: "psn" }, bench: { p1: { 1: { status: "brn" } } } }, choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+  ]],
+  m1lc_aromatherapy_party: [{ p1: [m1j("Mew", ["aromatherapy"]), m1jMon("Pikachu", "Sap Sipper", undefined, ["splash"]), m1j("Snorlax", ["splash"])], p2: [m1j("Snorlax", ["splash"])] }, [
+    { prep: { p1: { status: "psn" }, bench: { p1: { 1: { status: "brn" }, 2: { status: "tox" } } } }, choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+  ]],
+  m1lc_aromatherapy_nothing: [{ p1: [m1j("Mew", ["aromatherapy"])], p2: [m1j("Snorlax", ["splash"])] }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+  ]],
+  // Wish: T1 Mew 100; T2 repetir Wish falla y el residual cura 75 -> 175; T3 no repite.
+  m1lc_wish_basic: [{ p1: [m1j("Mew", ["wish", "splash"])], p2: [m1j("Snorlax", ["splash"])] }, [
+    { prep: { p1: { hp: 100 } }, choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [] },
+  ]],
+  m1lc_wish_switch: [{ p1: [m1j("Mew", ["wish", "splash"]), m1j("Pikachu", ["splash"])], p2: [m1j("Snorlax", ["splash"])] }, [
+    { prep: { p1: { hp: 100 }, bench: { p1: { 1: { hp: 50 } } } }, choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "switch 2"], ["p2", "move 1"]], queue: [] },
+  ]],
+  m1lc_wish_full: [{ p1: [m1j("Mew", ["wish", "splash"]), m1j("Pikachu", ["splash"])], p2: [m1j("Snorlax", ["splash"])] }, [
+    { prep: { p1: { hp: 100 } }, choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "switch 2"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+  ]],
+  m1lc_wish_residual_order: [{ p1: [m1h("Mew", "Leftovers", ["wish", "splash"])], p2: [m1j("Snorlax", ["splash"])] }, [
+    { prep: { p1: { hp: 100, status: "brn" } }, choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+  ]],
+  // Healing Wish con SR en p1: Pikachu 20 psn en banca entra y se cura a 110 ANTES de SR (-> 97/110) y sin psn.
+  m1lc_healingwish_sr: [{ p1: [m1j("Mew", ["splash", "healingwish"]), m1j("Pikachu", ["splash"])], p2: [m1j("Snorlax", ["stealthrock", "splash"])] }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "move 2"], ["p2", "move 2"]], queue: [] },
+    { prep: { bench: { p1: { 1: { hp: 20, status: "psn" } } } }, choices: [["p1", "switch 2"]], queue: [] },
+  ]],
+  m1lc_healingwish_nobench: [{ p1: [m1j("Mew", ["healingwish"])], p2: [m1j("Snorlax", ["splash"])] }, [
+    { prep: { p1: { hp: 50 } }, choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+  ]],
+  m1lc_healingwish_full_keeps: [{ p1: [m1j("Mew", ["healingwish"]), m1j("Pikachu", ["splash"]), m1j("Snorlax", ["splash"])], p2: [m1j("Blastoise", ["splash"])] }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "switch 2"]], queue: [] },
+    { prep: { bench: { p1: { 2: { hp: 100 } } } }, choices: [["p1", "switch 3"], ["p2", "move 1"]], queue: [] },
+  ]],
+  m1lc_healingwish_slot_exists: [{ p1: [m1j("Mew", ["healingwish"]), m1j("Pikachu", ["healingwish"]), m1j("Snorlax", ["splash"])], p2: [m1j("Blastoise", ["splash"])] }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "switch 2"]], queue: [] },
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+    { prep: { bench: { p1: { 2: { hp: 100 } } } }, choices: [["p1", "switch 3"]], queue: [] },
+  ]],
+  // Lunar Dance: Pikachu en banca 50 PS brn con PP gastado; Mew cae; Pikachu entra 110 PS sin estado y PP al maximo de Showdown.
+  m1lc_lunardance_pp: [{ p1: [m1j("Mew", ["lunardance", "splash"]), m1j("Pikachu", ["thunderbolt", "tackle"])], p2: [m1j("Snorlax", ["splash"])] }, [
+    { prep: { bench: { p1: { 1: { hp: 50, status: "brn", pp: { thunderbolt: 5, tackle: 10 } } } } }, choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+    { prep: { bench: { p1: { 1: { pp: { thunderbolt: 5, tackle: 10 } } } } }, choices: [["p1", "switch 2"]], queue: [], showpp: true },
+  ]],
+  // ================= M1l-c x M1l-d: Sleep Talk con Bide/movimientos BP0/selfdestruct =================
+  // Bide tiene flags.nosleeptalk: unico movimiento aparte de Sleep Talk en el set -> sin elegibles (-fail, sin RNG).
+  m1lc_st_bide_excluded: [{ p1: [m1j("Mew", ["splash"])], p2: [m1j("Snorlax", ["sleeptalk", "bide"])] }, [
+    { prep: { p2: { status: "slp", time: 4 } }, choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+  ]],
+  // Sleep Talk -> Stockpile (Random(2)=0) y al turno siguiente -> Spit Up (Random(2)=1): BP 100 y consume Stockpile.
+  m1lc_st_stockpile_spitup: [{ p1: [m1j("Mew", ["splash"])], p2: [m1j("Snorlax", ["sleeptalk", "stockpile", "spitup"])] }, [
+    { prep: { p2: { status: "slp", time: 4 } }, choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0] },
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [1, 0, 23, 15] },
+  ]],
+  // Sleep Talk -> Spit Up/Swallow sin capas: fallan noeffect (resultado del movimiento llamado).
+  m1lc_st_spitup_nostock: [{ p1: [m1j("Mew", ["splash"])], p2: [m1j("Snorlax", ["sleeptalk", "spitup"])] }, [
+    { prep: { p2: { status: "slp", time: 3 } }, choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0] },
+  ]],
+  // Sleep Talk -> Explosion (selfdestruct always): el usuario cae antes del dano y Mew recibe el golpe.
+  m1lc_st_explosion: [{ p1: [m1j("Mew", ["splash"])], p2: [m1j("Snorlax", ["sleeptalk", "explosion"])] }, [
+    { prep: { p2: { status: "slp", time: 3 } }, choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 0, 23, 15] },
+  ]],
+  // Sleep Talk -> Final Gambit (selfdestruct ifHit): ambos caen (dano = PS actual de Snorlax antes del golpe).
+  m1lc_st_finalgambit: [{ p1: [m1j("Mew", ["splash"])], p2: [m1j("Snorlax", ["sleeptalk", "finalgambit"])] }, [
+    { prep: { p2: { status: "slp", time: 3 } }, choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0] },
+  ]],
+  // Sleep Talk -> Fling sin objeto: falla noitem sin tiradas extra.
+  m1lc_st_fling_noitem: [{ p1: [m1j("Mew", ["splash"])], p2: [m1j("Snorlax", ["sleeptalk", "fling"])] }, [
+    { prep: { p2: { status: "slp", time: 3 } }, choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0] },
+  ]],
+  // Sleep Talk -> Healing Wish con banca: Snorlax cae y Pikachu en banca (50 PS brn) entra curado.
+  m1lc_st_healingwish: [{ p1: [m1j("Snorlax", ["sleeptalk", "healingwish"]), m1j("Pikachu", ["splash"])], p2: [m1j("Mew", ["splash"])] }, [
+    { prep: { p1: { status: "slp", time: 3 }, bench: { p1: { 1: { hp: 50, status: "brn" } } } }, choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0] },
+    { choices: [["p1", "switch 2"], ["p2", "move 1"]], queue: [] },
+  ]],
+  // ================= M1l-c x M1l-f: Sleep Talk con movimientos M1l-f, Gastro Acid y Retaliate =================
+  // Sleep Talk -> Knock Off (unico elegible, Random(1)=0): dano con objeto y lo quita (Mew Leftovers); Snorlax duerme.
+  m1lc_st_knockoff: [{ p1: [m1h("Mew", "Leftovers", ["splash"])], p2: [m1j("Snorlax", ["sleeptalk", "knockoff"])] }, [
+    { prep: { p2: { status: "slp", time: 3 } }, choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 0, 23, 15] },
+  ]],
+  // Sleep Talk -> Trick (accuracy 100): intercambia Choice Band (Mew) y Leftovers (Snorlax).
+  m1lc_st_trick: [{ p1: [m1h("Mew", "Choice Band", ["splash"])], p2: [m1h("Snorlax", "Leftovers", ["sleeptalk", "trick"])] }, [
+    { prep: { p2: { status: "slp", time: 3 } }, choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 0] },
+  ]],
+  // Sleep Talk -> Strength Sap: Mew Atk -1 y Snorlax (100 PS) cura la stat Atk de Mew.
+  m1lc_st_strengthsap: [{ p1: [m1j("Mew", ["splash"])], p2: [m1j("Snorlax", ["sleeptalk", "strengthsap"])] }, [
+    { prep: { p2: { hp: 100, status: "slp", time: 3 } }, choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 0] },
+  ]],
+  // Sleep Talk -> Core Enforcer contra Bronzong (Levitate, ya movio): Gastro Acid suprime Levitate.
+  m1lc_st_coreenforcer: [{ p1: [m1j("Snorlax", ["sleeptalk", "coreenforcer"])], p2: [m1jMon("Bronzong", "Levitate", undefined, ["splash"])] }, [
+    { prep: { p1: { status: "slp", time: 3 } }, choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 0, 23, 15] },
+  ]],
+  // Sleep Talk -> Poltergeist contra Mew con Leftovers: -activate y dano; Leftovers cura al final.
+  m1lc_st_poltergeist: [{ p1: [m1j("Snorlax", ["sleeptalk", "poltergeist"])], p2: [m1h("Mew", "Leftovers", ["splash"])] }, [
+    { prep: { p1: { status: "slp", time: 3 } }, choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 0, 23, 15] },
+  ]],
+  // Sleep Talk -> Purify sobre Mew quemado: cura el estado y Snorlax (100 PS) cura ceil(maxPS/2) = 118 -> 218.
+  m1lc_st_purify: [{ p1: [m1j("Mew", ["splash"])], p2: [m1j("Snorlax", ["sleeptalk", "purify"])] }, [
+    { prep: { p1: { status: "brn" }, p2: { hp: 100, status: "slp", time: 3 } }, choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0] },
+  ]],
+  // Rest con Insomnia + Gastro Acid: Core Enforcer de Mew L5 (mas lento, Snorlax ya movio) suprime Insomnia; T2 Rest duerme.
+  m1lc_rest_gastroacid: [{ p1: [m1j("Mew", ["coreenforcer", "splash"], { level: 5 })], p2: [m1jMon("Snorlax", "Insomnia", undefined, ["splash", "rest"])] }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] },
+    { prep: { p2: { hp: 100 } }, choices: [["p1", "move 2"], ["p2", "move 2"]], queue: [0] },
+  ]],
+  // Healing Wish de Mew (cae) y T2 entra Snorlax con Retaliate: T3 Retaliate x2 (faintedLastTurn) y T4 sin boost.
+  m1lc_healingwish_retaliate: [{ p1: [m1j("Mew", ["healingwish"]), m1j("Snorlax", ["retaliate", "splash"], { level: 5 })], p2: [m1j("Blissey", ["splash"])] }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "switch 2"]], queue: [] },
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] },
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] },
+  ]],
+  // ================= M1l-c x M1l-e: [notarget] reordenado, pivotes, Baton Pass, Z-HealReplacement y Revival =================
+  // Sleep Talk -> Tackle con el rival ya debilitado (Mew Explosion): notarget sin gastar PP de Tackle ni lastMove.
+  m1lc_st_notarget_foefaint: [{ p1: [m1j("Snorlax", ["sleeptalk", "tackle"])], p2: [m1j("Mew", ["explosion", "splash"]), m1j("Snorlax", ["splash"])] }, [
+    { prep: { p1: { status: "slp", time: 3 } }, choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15, 0] },
+  ]],
+  // Sleep Talk -> U-turn: dana a Mew y pivotea a Pikachu; sin gastar PP de U-turn ni fijar lastMove.
+  m1lc_st_uturn_pivot: [{ p1: [m1j("Snorlax", ["sleeptalk", "uturn"]), m1j("Pikachu", ["splash"])], p2: [m1j("Mew", ["splash"])] }, [
+    { prep: { p1: { status: "slp", time: 3 } }, choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 0, 23, 15] },
+    { choices: [["p1", "switch 2"]], queue: [] },
+  ]],
+  // Wish T1, U-turn T2 a Snorlax (50 PS en banca): el residual del turno 2 cura a Snorlax 50 -> 137.
+  m1lc_wish_uturn_pivot: [{ p1: [m1j("Mew", ["wish", "uturn", "splash"]), m1j("Snorlax", ["splash"])], p2: [m1j("Blissey", ["splash"])] }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+    { prep: { bench: { p1: { 1: { hp: 50 } } } }, choices: [["p1", "move 2"], ["p2", "move 1"]], queue: [0, 23, 15] },
+    { choices: [["p1", "switch 2"]], queue: [] },
+  ]],
+  // Healing Wish T1 (Pikachu lleno no la consume), Z-Parting Shot T3 (healreplacement) y T4 entra Snorlax 100 PS: orden de
+  // insercion healingwish -> healreplacement (Showdown: Healing Wish cura y consume; healreplacement no cura y se consume).
+  m1lc_healingwish_healreplacement_order: [{
+    p1: [m1j("Mew", ["healingwish"]), m1jMon("Pikachu", "Run Away", "Darkinium Z", ["partingshot", "splash"]), m1j("Snorlax", ["splash"])],
+    p2: [m1j("Blissey", ["splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [] },
+    { choices: [["p1", "switch 2"]], queue: [] },
+    { choices: [["p1", "move 1 zmove"], ["p2", "move 1"]], queue: [0] },
+    { prep: { bench: { p1: { 2: { hp: 100 } } } }, choices: [["p1", "switch 3"]], queue: [] },
+  ], "gen9nationaldexag"],
+  // Sleep Talk -> Baton Pass: pasa +2 Atk a Pikachu y pivotea; sin gastar PP/lastMove de Baton Pass.
+  m1lc_st_batonpass: [{ p1: [m1j("Snorlax", ["sleeptalk", "batonpass"]), m1j("Pikachu", ["splash"])], p2: [m1j("Mew", ["splash"])] }, [
+    { prep: { p1: { status: "slp", time: 3, boosts: { atk: 2 } } }, choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0] },
+    { choices: [["p1", "switch 2"]], queue: [] },
+  ]],
+  // Revival Blessing con Healing Wish pendiente: Pikachu L5 cae T1, Mew1 Healing Wish cae T3 (Mew2 entra lleno T4 y el slot
+  // persiste), Mew2 revive a Pikachu T5-T6 y T7 entra Pikachu a media vida curado por Healing Wish.
+  m1lc_revival_healingwish: [{
+    p1: [m1j("Pikachu", ["splash"], { level: 5 }), m1j("Mew", ["healingwish", "splash"]), m1j("Mew", ["revivalblessing", "splash"])],
+    p2: [m1j("Snorlax", ["tackle", "splash"])],
+  }, [
+    { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15] },
+    { choices: [["p1", "switch 2"]], queue: [] },
+    { choices: [["p1", "move 1"], ["p2", "move 2"]], queue: [] },
+    { choices: [["p1", "switch 3"]], queue: [] },
+    { choices: [["p1", "move 1"], ["p2", "move 2"]], queue: [] },
+    { choices: [["p1", "switch 2"]], queue: [] },
+    { choices: [["p1", "switch 2"], ["p2", "move 2"]], queue: [] },
+  ]],
+  // Sleep Talk -> Chilly Reception: cambia a nieve y pivotea sin emitir -prepare (BeforeMove omitido en llamados).
+  m1lc_st_chillyreception: [{ p1: [m1j("Snorlax", ["sleeptalk", "chillyreception"]), m1j("Pikachu", ["splash"])], p2: [m1j("Mew", ["splash"])] }, [
+    { prep: { p1: { status: "slp", time: 3 } }, choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0] },
+    { choices: [["p1", "switch 2"]], queue: [] },
+  ]],
   // ================= M1l-d: movimientos daninos con basePower 0 =================
   m1ld_ohko_fissure_hit: [{ p1: [m1j("Mew", ["fissure"])], p2: [m1j("Snorlax", ["splash"])] },
     [{ choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0] }]],
