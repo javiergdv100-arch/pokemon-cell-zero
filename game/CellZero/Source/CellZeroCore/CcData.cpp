@@ -218,6 +218,7 @@ CcData LoadCcData(const std::string& dataDir) {
                 for (const auto& kv : sb->obj) out.boosts[ToLower(kv.first)] = static_cast<int>(kv.second.AsNumber());
             }
             if (const Json* sself = sec.Find("self"); sself && sself->IsObject()) {
+                out.hasSelf = true;
                 if (const Json* sbo = sself->Find("boosts"); sbo && sbo->IsObject()) {
                     for (const auto& kv : sbo->obj) out.selfBoosts[ToLower(kv.first)] = static_cast<int>(kv.second.AsNumber());
                 }
@@ -281,6 +282,16 @@ CcData LoadCcData(const std::string& dataDir) {
         it.isNonstandard = OptString(o, "isNonstandard");
         if (const Json* ms = o.Find("megaStone"); ms && ms->IsObject()) {
             for (const auto& kv : ms->obj) it.megaStone[kv.first] = kv.second.AsString();
+        }
+        if (const Json* iu = o.Find("itemUser"); iu && iu->IsArray()) {
+            for (const Json& x : iu->AsArray()) {
+                if (x.IsString()) it.itemUser.push_back(x.str);
+            }
+        }
+        if (const Json* zb = o.Find("isBerry")) it.isBerry = zb->AsBool();
+        if (const Json* zg = o.Find("isGem")) it.isGem = zg->AsBool();
+        if (const Json* ib = o.Find("boosts"); ib && ib->IsObject()) {
+            for (const auto& kv : ib->obj) it.boosts[ToLower(kv.first)] = static_cast<int>(kv.second.AsNumber());
         }
         if (const Json* z = o.Find("zMove")) {
             it.hasZMove = true;

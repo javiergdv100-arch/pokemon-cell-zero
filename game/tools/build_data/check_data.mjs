@@ -209,6 +209,24 @@ ok(dupCount(items.map((i) => i.id)) === 0, `items: hay ${dupCount(items.map((i) 
 ok(I.charizarditex?.megaStone?.Charizard === "Charizard-Mega-X", `charizarditex megaStone = ${JSON.stringify(I.charizarditex?.megaStone)}`);
 ok(I.normaliumz?.zMoveType === "Normal", `normaliumz zMoveType = ${JSON.stringify(I.normaliumz?.zMoveType)}`);
 ok(I.snorliumz?.zMove === "Pulverizing Pancake" && I.snorliumz?.zMoveFrom === "Giga Impact", `snorliumz = ${JSON.stringify({ zMove: I.snorliumz?.zMove, zMoveFrom: I.snorliumz?.zMoveFrom })}`);
+// M1h2/M1h3/M1h4: flags y boosts de objeto
+ok(items.filter((i) => i.isBerry === true).length === 77, `items isBerry = ${items.filter((i) => i.isBerry === true).length} (se esperaban 77)`);
+const gems = items.filter((i) => i.isGem === true).map((i) => i.id).sort();
+ok(gems.length === 18 && gems[0] === "buggem" && gems[17] === "watergem", `items isGem = ${JSON.stringify(gems)}`);
+const itemBoosts = items.filter((i) => i.boosts).map((i) => `${i.id}:${JSON.stringify(i.boosts)}`).sort();
+ok(itemBoosts.length === 13, `items boosts = ${itemBoosts.length} (se esperaban 13)`);
+ok(I.weaknesspolicy?.boosts?.atk === 2 && I.weaknesspolicy?.boosts?.spa === 2, `weaknesspolicy boosts = ${JSON.stringify(I.weaknesspolicy?.boosts)}`);
+ok(I.electricseed?.boosts?.def === 1 && I.psychicseed?.boosts?.spd === 1 && I.roomservice?.boosts?.spe === -1, `seed/roomservice boosts = ${JSON.stringify({ e: I.electricseed?.boosts, p: I.psychicseed?.boosts, r: I.roomservice?.boosts })}`);
+ok(I.absorbbulb?.boosts?.spa === 1 && I.throatspray?.boosts?.spa === 1, `absorbbulb/throatspray boosts = ${JSON.stringify({ a: I.absorbbulb?.boosts, t: I.throatspray?.boosts })}`);
+ok(I.occaberry?.isBerry === true && I.occaberry?.isGem !== true, `occaberry isBerry = ${I.occaberry?.isBerry}/${I.occaberry?.isGem}`);
+ok(I.normalgem?.isGem === true && I.charcoal?.isGem !== true, `normalgem isGem = ${I.normalgem?.isGem}`);
+ok(I.lightball?.itemUser?.includes("Pikachu") && I.souldew?.itemUser?.length === 2, `itemUser lightball/souldew = ${JSON.stringify({ l: I.lightball?.itemUser?.length, s: I.souldew?.itemUser })}`);
+// flags de movimiento usados por objetos (M1h3/M1h4)
+const powderMoves = moves.filter((m) => m.flags?.powder).map((m) => m.id).sort();
+ok(JSON.stringify(powderMoves) === JSON.stringify(["cottonspore", "magicpowder", "poisonpowder", "powder", "ragepowder", "sleeppowder", "spore", "stunspore"]), `powder moves = ${JSON.stringify(powderMoves)}`);
+ok(moves.filter((m) => m.flags?.sound).length === 33, `sound moves = ${moves.filter((m) => m.flags?.sound).length} (se esperaban 33)`);
+ok(moves.filter((m) => m.flags?.punch).length === 24, `punch moves = ${moves.filter((m) => m.flags?.punch).length} (se esperaban 24)`);
+ok(M.icepunch?.flags?.punch === 1 && M.icepunch?.flags?.contact === 1 && M.hypervoice?.flags?.sound === 1 && M.spore?.flags?.powder === 1, "flags punch/sound/powder mal");
 
 // --- learnsets ---
 const lsKeys = Object.keys(learnsets);

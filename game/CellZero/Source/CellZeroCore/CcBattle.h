@@ -85,6 +85,15 @@ struct BattlePokemon {
     bool swordBoostUsed = false;  // Intrepid Sword
     bool shieldBoostUsed = false; // Dauntless Shield
     bool syrupUsed = false;       // Supersweet Syrup
+    // Estado de objetos (M1h3/M1h4):
+    bool focusEnergy = false;      // volatil focusenergy (Lansat Berry / Focus Energy); se pierde al cambiar
+    bool gemActive = false;        // volatil gem (gema consumida): potencia el movimiento actual; se limpia al final del turno
+    bool micleBerry = false;       // volatil micleberry (Micle Berry); se pierde al usarse o al cambiar
+    int micleBerryTurns = 0;       // duracion restante del volatil micleberry (duration 2 en Showdown)
+    int mirrorHerbBoosts[BoostCount] = {0, 0, 0, 0, 0, 0, 0, 0};
+    bool mirrorHerbReady = false;
+    std::string metronomeLastMove; // objeto Metronome: ultimo movimiento usado
+    int metronomeCount = 0;        // usos consecutivos con exito (tabla 4096..8192)
 };
 
 // RNG con la misma semantica que el PRNG de Showdown: random(from) -> [0,from);
@@ -227,7 +236,7 @@ private:
     bool IsValidChoice(int side, const Choice& c) const;
     void SwitchIn(int side, int teamIndex, bool runEntryAbility = true, bool runHazards = true, bool runUpdate = true);
     void ResolveAction(int side, int moveIndex);
-    bool ApplyStatus(int targetSide, Status st);
+    bool ApplyStatus(int targetSide, Status st, bool quiet = false);
     bool ApplyBoosts(int targetSide, const std::map<std::string, int>& boosts, const std::string& moveId, int sourceSide);
     bool ApplyVolatileConfusion(int targetSide);
     void ApplyEndOfTurn();
@@ -250,7 +259,12 @@ private:
     void TryUseSeed(int side);     // consume la semilla del activo si el terreno coincide y sube Def/SpD +1
     bool AnyAliveBench(int side) const;
     void FinishTurn(); // residual + limpieza + TurnEnd (se reutiliza al reanudar un pivote)
-    void TrySitrus(int side);
+    void RunUpdate();  // eachEvent("Update") de Showdown: handlers de objeto de ambos activos en orden de velocidad
+    void ApplySwitchInItems(); // onAnySwitchIn: White Herb (prioridad -2) y Mirror Herb (-3)
+    void ApplyAfterMoveItems(); // onAnyAfterMove: White Herb y Mirror Herb
+    bool ApplyWhiteHerb(int side);
+    bool ApplyMirrorHerb(int side);
+    bool ConsumeUseItem(int side, const std::string& itemId, const std::map<std::string, int>& boosts);
     void CheckWinner();
     bool IsGrounded(const BattlePokemon& p) const; // sin Volador ni Levitate
 
