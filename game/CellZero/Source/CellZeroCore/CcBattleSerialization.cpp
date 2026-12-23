@@ -181,6 +181,24 @@ Json CollectPokemonState(const BattlePokemon& p) {
     o.obj["focusPunchLost"] = MakeBool(p.focusPunchLost);
     o.obj["chillyPrepare"] = MakeBool(p.chillyPrepare);
     o.obj["forceSwitchFlag"] = MakeBool(p.forceSwitchFlag);
+    // M1m: estado multi-ranura / apoyo / origen de Leech Seed y ultimo atacante.
+    o.obj["lastMoveTargetSide"] = MakeNum(p.lastMoveTargetSide);
+    o.obj["lastMoveTargetSlot"] = MakeNum(p.lastMoveTargetSlot);
+    o.obj["lastMoveTargetLoc"] = MakeNum(p.lastMoveTargetLoc);
+    o.obj["helpingHandStacks"] = MakeNum(p.helpingHandStacks);
+    o.obj["ragePowder"] = MakeBool(p.ragePowder);
+    o.obj["followMeOrder"] = MakeNum(p.followMeOrder);
+    o.obj["ragePowderOrder"] = MakeNum(p.ragePowderOrder);
+    o.obj["allySwitchCounter"] = MakeNum(p.allySwitchCounter);
+    o.obj["allySwitchTurns"] = MakeNum(p.allySwitchTurns);
+    Json mask = MakeArr();
+    mask.arr.push_back(MakeNum(p.attackedByMask[0]));
+    mask.arr.push_back(MakeNum(p.attackedByMask[1]));
+    o.obj["attackedByMask"] = mask;
+    o.obj["lastFoeAttackerSide"] = MakeNum(p.lastFoeAttackerSide);
+    o.obj["lastFoeAttackerSlot"] = MakeNum(p.lastFoeAttackerSlot);
+    o.obj["leechSeedSourceSide"] = MakeNum(p.leechSeedSourceSide);
+    o.obj["leechSeedSourceSlot"] = MakeNum(p.leechSeedSourceSlot);
     return o;
 }
 
@@ -631,7 +649,26 @@ BattlePokemon ApplyPokemonState(const CcData& data, const Json& o, const std::st
     p.focusPunchLost = OptBool(o, "focusPunchLost", path, false);
     p.chillyPrepare = OptBool(o, "chillyPrepare", path, false);
     p.forceSwitchFlag = OptBool(o, "forceSwitchFlag", path, false);
-
+    // M1m (opcionales en v1; defaults de BattlePokemon).
+    p.lastMoveTargetSide = OptInt(o, "lastMoveTargetSide", path, -1, -1, 1);
+    p.lastMoveTargetSlot = OptInt(o, "lastMoveTargetSlot", path, -1, -1, 2);
+    p.lastMoveTargetLoc = OptInt(o, "lastMoveTargetLoc", path, 0, -3, 3);
+    p.helpingHandStacks = OptInt(o, "helpingHandStacks", path, 0, 0, 2);
+    p.ragePowder = OptBool(o, "ragePowder", path, false);
+    p.followMeOrder = OptInt(o, "followMeOrder", path, 0, 0, 100000000);
+    p.ragePowderOrder = OptInt(o, "ragePowderOrder", path, 0, 0, 100000000);
+    p.allySwitchCounter = OptInt(o, "allySwitchCounter", path, 0, 0, 729);
+    p.allySwitchTurns = OptInt(o, "allySwitchTurns", path, 0, 0, 2);
+    if (const Json* mask = o.Find("attackedByMask")) {
+        const std::string mp = path + ".attackedByMask";
+        ExpectArray(*mask, mp);
+        if (mask->arr.size() != 2) Fail(mp, "se esperaban 2 enteros (hay " + std::to_string(mask->arr.size()) + ")");
+        for (size_t i = 0; i < 2; ++i) p.attackedByMask[i] = static_cast<uint8_t>(ExpectInt(mask->arr[i], mp + "[" + std::to_string(i) + "]", 0, 7));
+    }
+    p.lastFoeAttackerSide = OptInt(o, "lastFoeAttackerSide", path, -1, -1, 1);
+    p.lastFoeAttackerSlot = OptInt(o, "lastFoeAttackerSlot", path, -1, -1, 2);
+    p.leechSeedSourceSide = OptInt(o, "leechSeedSourceSide", path, -1, -1, 1);
+    p.leechSeedSourceSlot = OptInt(o, "leechSeedSourceSlot", path, -1, -1, 2);
     return p;
 }
 
@@ -680,6 +717,9 @@ Json CollectMoveData(const MoveData& m) {
     o.obj["contact"] = MakeBool(m.contact);
     o.obj["critRatio"] = MakeNum(m.critRatio);
     o.obj["defrost"] = MakeBool(m.defrost);
+    o.obj["dance"] = MakeBool(m.dance);
+    o.obj["smartTarget"] = MakeBool(m.smartTarget);
+    o.obj["tracksTarget"] = MakeBool(m.tracksTarget);
     o.obj["drainDen"] = MakeNum(m.drainDen);
     o.obj["drainNum"] = MakeNum(m.drainNum);
     o.obj["failEncore"] = MakeBool(m.failEncore);
@@ -726,6 +766,10 @@ Json CollectMoveData(const MoveData& m) {
     o.obj["priorityCharge"] = MakeBool(m.priorityCharge);
     o.obj["beforeMove"] = MakeBool(m.beforeMove);
     o.obj["callsMove"] = MakeBool(m.callsMove);
+    o.obj["sleepUsable"] = MakeBool(m.sleepUsable);
+    o.obj["noSleepTalk"] = MakeBool(m.noSleepTalk);
+    o.obj["charge"] = MakeBool(m.charge);
+    o.obj["pseudoWeather"] = MakeStr(m.pseudoWeather);
     o.obj["selfVolatileStatus"] = MakeStr(m.selfVolatileStatus);
     o.obj["shortDescEn"] = MakeStr(m.shortDescEn);
     o.obj["sideCondition"] = MakeStr(m.sideCondition);
@@ -790,6 +834,13 @@ MoveData ApplyMoveData(const Json& o, const std::string& path) {
     m.priorityCharge = OptBool(o, "priorityCharge", path, false);
     m.beforeMove = OptBool(o, "beforeMove", path, false);
     m.callsMove = OptBool(o, "callsMove", path, false);
+    m.sleepUsable = OptBool(o, "sleepUsable", path, false);
+    m.noSleepTalk = OptBool(o, "noSleepTalk", path, false);
+    m.charge = OptBool(o, "charge", path, false);
+    m.pseudoWeather = OptString(o, "pseudoWeather", path, "");
+    m.dance = OptBool(o, "dance", path, false);
+    m.smartTarget = OptBool(o, "smartTarget", path, false);
+    m.tracksTarget = OptBool(o, "tracksTarget", path, false);
     m.breaksScreens = OptBool(o, "breaksScreens", path, false);
     m.boosts = ReadIntMapField(o, "boosts", path);
     m.selfBoosts = ReadIntMapField(o, "selfBoosts", path);
@@ -930,21 +981,24 @@ Json Battle::CollectBattleState() const {
     root.obj["terrainTurns"] = MakeNum(terrainTurns);
 
     Json activeJ = MakeArr();
-    activeJ.arr.push_back(MakeNum(active[0]));
-    activeJ.arr.push_back(MakeNum(active[1]));
+    activeJ.arr.push_back(MakeNum(active[0][0]));
+    activeJ.arr.push_back(MakeNum(active[1][0]));
     root.obj["active"] = activeJ;
 
     Json chosenJ = MakeArr();
     for (int s = 0; s < 2; ++s) {
-        const char* kind = chosen[s].kind == ChoiceKind::Move ? "move" : (chosen[s].kind == ChoiceKind::Switch ? "switch" : "none");
+        const Choice& ch = chosen[s][0];
+        const char* kind = ch.kind == ChoiceKind::Move ? "move"
+                         : (ch.kind == ChoiceKind::Switch ? "switch"
+                         : (ch.kind == ChoiceKind::Shift ? "shift" : "none"));
         Json c = MakeObj();
         c.obj["kind"] = MakeStr(kind);
-        c.obj["index"] = MakeNum(chosen[s].index);
-        c.obj["mega"] = MakeBool(chosen[s].mega);
-        c.obj["zmove"] = MakeBool(chosen[s].zmove);
-        c.obj["tera"] = MakeBool(chosen[s].tera);
-        c.obj["dynamax"] = MakeBool(chosen[s].dynamax);
-        c.obj["teraType"] = MakeStr(chosen[s].teraType);
+        c.obj["index"] = MakeNum(ch.index);
+        c.obj["mega"] = MakeBool(ch.mega);
+        c.obj["zmove"] = MakeBool(ch.zmove);
+        c.obj["tera"] = MakeBool(ch.tera);
+        c.obj["dynamax"] = MakeBool(ch.dynamax);
+        c.obj["teraType"] = MakeStr(ch.teraType);
         chosenJ.arr.push_back(c);
     }
     root.obj["chosen"] = chosenJ;
@@ -953,11 +1007,11 @@ Json Battle::CollectBattleState() const {
     Json pendingGimmickJ = MakeArr();
     for (int s = 0; s < 2; ++s) {
         Json g = MakeObj();
-        g.obj["mega"] = MakeBool(pendingGimmick[s].mega);
-        g.obj["zmove"] = MakeBool(pendingGimmick[s].zmove);
-        g.obj["tera"] = MakeBool(pendingGimmick[s].tera);
-        g.obj["dynamax"] = MakeBool(pendingGimmick[s].dynamax);
-        g.obj["teraType"] = MakeStr(pendingGimmick[s].teraType);
+        g.obj["mega"] = MakeBool(pendingGimmick[s][0].mega);
+        g.obj["zmove"] = MakeBool(pendingGimmick[s][0].zmove);
+        g.obj["tera"] = MakeBool(pendingGimmick[s][0].tera);
+        g.obj["dynamax"] = MakeBool(pendingGimmick[s][0].dynamax);
+        g.obj["teraType"] = MakeStr(pendingGimmick[s][0].teraType);
         pendingGimmickJ.arr.push_back(g);
     }
     root.obj["pendingGimmick"] = pendingGimmickJ;
@@ -974,19 +1028,19 @@ Json Battle::CollectBattleState() const {
     root.obj["zMoveUsed"] = boolPairToJson(zMoveUsed);
 
     Json pendingJ = MakeArr();
-    pendingJ.arr.push_back(MakeBool(pendingMove[0]));
-    pendingJ.arr.push_back(MakeBool(pendingMove[1]));
+    pendingJ.arr.push_back(MakeBool(pendingMove[0][0]));
+    pendingJ.arr.push_back(MakeBool(pendingMove[1][0]));
     root.obj["pendingMove"] = pendingJ;
 
     // M1l-e: ranura de la accion pendiente por bando (Sucker Punch/Upper Hand/Thunderclap; -1 si no hay).
     Json pmiJ = MakeArr();
-    pmiJ.arr.push_back(MakeNum(pendingMoveIdx[0]));
-    pmiJ.arr.push_back(MakeNum(pendingMoveIdx[1]));
+    pmiJ.arr.push_back(MakeNum(pendingMoveIdx[0][0]));
+    pmiJ.arr.push_back(MakeNum(pendingMoveIdx[1][0]));
     root.obj["pendingMoveIdx"] = pmiJ;
 
     Json tmrJ = MakeArr();
-    tmrJ.arr.push_back(MakeNum(turnMoveResult[0]));
-    tmrJ.arr.push_back(MakeNum(turnMoveResult[1]));
+    tmrJ.arr.push_back(MakeNum(turnMoveResult[0][0]));
+    tmrJ.arr.push_back(MakeNum(turnMoveResult[1][0]));
     root.obj["turnMoveResult"] = tmrJ;
 
     root.obj["actionSelfSwitch"] = MakeBool(actionSelfSwitch);
@@ -1043,15 +1097,15 @@ Json Battle::CollectBattleState() const {
         // M1l-c: condiciones de ranura por bando (Wish y slotCondition Healing Wish/Lunar Dance).
         Json slotJ = MakeObj();
         Json wishJ = MakeObj();
-        wishJ.obj["active"] = MakeBool(wishSlot[s].active);
-        wishJ.obj["heal"] = MakeNum(wishSlot[s].heal);
-        wishJ.obj["startingTurn"] = MakeNum(wishSlot[s].startingTurn);
-        wishJ.obj["wisher"] = MakeStr(wishSlot[s].wisher);
+        wishJ.obj["active"] = MakeBool(wishSlot[s][0].active);
+        wishJ.obj["heal"] = MakeNum(wishSlot[s][0].heal);
+        wishJ.obj["startingTurn"] = MakeNum(wishSlot[s][0].startingTurn);
+        wishJ.obj["wisher"] = MakeStr(wishSlot[s][0].wisher);
         slotJ.obj["wish"] = wishJ;
-        slotJ.obj["healingWish"] = MakeBool(healingWishSlot[s]);
-        slotJ.obj["lunarDance"] = MakeBool(lunarDanceSlot[s]);
+        slotJ.obj["healingWish"] = MakeBool(healingWishSlot[s][0]);
+        slotJ.obj["lunarDance"] = MakeBool(lunarDanceSlot[s][0]);
         Json ordSlotJ = MakeArr();
-        for (const std::string& id : slotConditionOrder[s]) ordSlotJ.arr.push_back(MakeStr(id));
+        for (const std::string& id : slotConditionOrder[s][0]) ordSlotJ.arr.push_back(MakeStr(id));
         slotJ.obj["order"] = ordSlotJ;
         sj.obj["slotConditions"] = slotJ;
         sj.obj["matBlock"] = MakeBool(sc.matBlock); // M1l-e
@@ -1075,6 +1129,115 @@ Json Battle::CollectBattleState() const {
         partyOrderJ.arr.push_back(po);
     }
     root.obj["partyOrder"] = partyOrderJ;
+
+
+    // M1m: estado multi-ranura (solo se emite fuera de singles para conservar intacto el snapshot singles v1).
+    if (format != cc::Format::Singles) {
+        Json m = MakeObj();
+        m.obj["activePerHalf"] = MakeNum(activePerHalf);
+        auto choiceToJson = [](const Choice& ch) {
+            const char* kind = ch.kind == ChoiceKind::Move ? "move"
+                             : (ch.kind == ChoiceKind::Switch ? "switch"
+                             : (ch.kind == ChoiceKind::Shift ? "shift" : "none"));
+            Json c = MakeObj();
+            c.obj["kind"] = MakeStr(kind);
+            c.obj["index"] = MakeNum(ch.index);
+            c.obj["targetSide"] = MakeNum(ch.targetSide);
+            c.obj["targetSlot"] = MakeNum(ch.targetSlot);
+            c.obj["mega"] = MakeBool(ch.mega);
+            c.obj["zmove"] = MakeBool(ch.zmove);
+            c.obj["tera"] = MakeBool(ch.tera);
+            c.obj["dynamax"] = MakeBool(ch.dynamax);
+            c.obj["teraType"] = MakeStr(ch.teraType);
+            return c;
+        };
+        auto gimmickToJson = [](const GimmickChoice& gc) {
+            Json g = MakeObj();
+            g.obj["mega"] = MakeBool(gc.mega);
+            g.obj["zmove"] = MakeBool(gc.zmove);
+            g.obj["tera"] = MakeBool(gc.tera);
+            g.obj["dynamax"] = MakeBool(gc.dynamax);
+            g.obj["teraType"] = MakeStr(gc.teraType);
+            return g;
+        };
+        auto slotConditionToJson = [this](int side, int slot) {
+            Json sc = MakeObj();
+            Json w = MakeObj();
+            w.obj["active"] = MakeBool(wishSlot[side][slot].active);
+            w.obj["heal"] = MakeNum(wishSlot[side][slot].heal);
+            w.obj["startingTurn"] = MakeNum(wishSlot[side][slot].startingTurn);
+            w.obj["wisher"] = MakeStr(wishSlot[side][slot].wisher);
+            sc.obj["wish"] = w;
+            sc.obj["healingWish"] = MakeBool(healingWishSlot[side][slot]);
+            sc.obj["lunarDance"] = MakeBool(lunarDanceSlot[side][slot]);
+            Json ord = MakeArr();
+            for (const std::string& id : slotConditionOrder[side][slot]) ord.arr.push_back(MakeStr(id));
+            sc.obj["order"] = ord;
+            return sc;
+        };
+        Json mA = MakeArr(), mC = MakeArr(), mG = MakeArr(), mPM = MakeArr(), mPMI = MakeArr(), mT = MakeArr(), mR = MakeArr(), mSC = MakeArr();
+        for (int side = 0; side < 2; ++side) {
+            Json aRow = MakeArr(), cRow = MakeArr(), gRow = MakeArr(), pmRow = MakeArr(), pmiRow = MakeArr(), tRow = MakeArr(), rRow = MakeArr(), scRow = MakeArr();
+            for (int sl = 0; sl < activePerHalf; ++sl) {
+                aRow.arr.push_back(MakeNum(active[side][sl]));
+                cRow.arr.push_back(choiceToJson(chosen[side][sl]));
+                gRow.arr.push_back(gimmickToJson(pendingGimmick[side][sl]));
+                pmRow.arr.push_back(MakeBool(pendingMove[side][sl]));
+                pmiRow.arr.push_back(MakeNum(pendingMoveIdx[side][sl]));
+                tRow.arr.push_back(MakeNum(turnMoveResult[side][sl]));
+                rRow.arr.push_back(MakeBool(replacementDone[side][sl]));
+                scRow.arr.push_back(slotConditionToJson(side, sl));
+            }
+            mA.arr.push_back(aRow); mC.arr.push_back(cRow); mG.arr.push_back(gRow);
+            mPM.arr.push_back(pmRow); mPMI.arr.push_back(pmiRow); mT.arr.push_back(tRow);
+            mR.arr.push_back(rRow); mSC.arr.push_back(scRow);
+        }
+        m.obj["active"] = mA;
+        m.obj["chosen"] = mC;
+        m.obj["pendingGimmick"] = mG;
+        m.obj["pendingMove"] = mPM;
+        m.obj["pendingMoveIdx"] = mPMI;
+        m.obj["turnMoveResult"] = mT;
+        m.obj["replacementDone"] = mR;
+        m.obj["slotConditions"] = mSC;
+        Json partyJ = MakeArr();
+        for (int side = 0; side < 2; ++side) {
+            Json row = MakeArr();
+            for (int idx : partyOrder[side]) row.arr.push_back(MakeNum(idx));
+            partyJ.arr.push_back(row);
+        }
+        m.obj["partyOrder"] = partyJ;
+        m.obj["pivotSlot"] = MakeNum(pivotSlot);
+        m.obj["actionSelfSwitchSide"] = MakeNum(actionSelfSwitchSide);
+        m.obj["actionSelfSwitchSlot"] = MakeNum(actionSelfSwitchSlot);
+        m.obj["effectOrderCounter"] = MakeNum(effectOrderCounter);
+        auto queuedToJson = [this](const QueuedAction& q) {
+            Json o = MakeObj();
+            o.obj["side"] = MakeNum(q.side);
+            o.obj["teamIndex"] = MakeNum(q.teamIndex);
+            o.obj["kind"] = MakeStr(q.kind == ChoiceKind::Move ? "move"
+                                  : (q.kind == ChoiceKind::Shift ? "shift"
+                                  : (q.kind == ChoiceKind::Switch ? "switch" : "none")));
+            o.obj["moveIndex"] = MakeNum(q.moveIndex);
+            o.obj["targetLoc"] = MakeNum(q.targetLoc);
+            o.obj["originalTargetSide"] = MakeNum(q.originalTargetSide);
+            o.obj["originalTargetTeam"] = MakeNum(q.originalTargetTeam);
+            o.obj["priorityTenths"] = MakeNum(q.priorityTenths);
+            o.obj["fractional"] = MakeNum(q.fractional);
+            o.obj["speed"] = MakeNum(q.speed);
+            o.obj["order"] = MakeNum(q.order);
+            o.obj["seq"] = MakeNum(q.seq);
+            o.obj["activeMove"] = CollectActiveMove(q.am);
+            return o;
+        };
+        Json qJ = MakeArr();
+        for (const QueuedAction& q : queue) qJ.arr.push_back(queuedToJson(q));
+        m.obj["queue"] = qJ;
+        Json pqJ = MakeArr();
+        for (const QueuedAction& q : pivotQueue) pqJ.arr.push_back(queuedToJson(q));
+        m.obj["pivotQueue"] = pqJ;
+        root.obj["multi"] = m;
+    }
 
     Json rngJ = MakeObj();
     rngJ.obj["kind"] = MakeStr(rs.kind);
@@ -1243,8 +1406,10 @@ void Battle::ApplyBattleState(const Json& root, bool allowDataMismatch) {
     }
 
     struct NewChoice {
-        int kind = 0; // 0 none, 1 move, 2 switch
+        int kind = 0; // 0 none, 1 move, 2 switch, 3 shift
         int index = -1;
+        int targetSide = -1;
+        int targetSlot = -1;
         // M1k: copia de pendingGimmick al elegir movimiento (opcionales en v1; default sin gimmick).
         bool mega = false, zmove = false, tera = false, dynamax = false;
         std::string teraType;
@@ -1262,18 +1427,23 @@ void Battle::ApplyBattleState(const Json& root, bool allowDataMismatch) {
         NewChoice nc;
         if (kind == "none") {
             if (idx != -1) Fail(cp + ".index", "kind 'none' exige index -1");
-            nc = {0, -1, false, false, false, false, ""};
+            nc = {};
         } else if (kind == "move") {
             if (idx < 0 || idx > 3) Fail(cp + ".index", "kind 'move' exige index 0..3");
-            nc = {1, idx, false, false, false, false, ""};
+            nc = {}; nc.kind = 1; nc.index = idx;
         } else if (kind == "switch") {
             if (idx < 0 || idx >= static_cast<int>(newTeam[s].size())) {
                 Fail(cp + ".index", "kind 'switch' exige un indice de equipo valido (0.." + std::to_string(newTeam[s].size() - 1) + ")");
             }
-            nc = {2, idx, false, false, false, false, ""};
+            nc = {}; nc.kind = 2; nc.index = idx;
+        } else if (kind == "shift") {
+            if (idx != -1) Fail(cp + ".index", "kind 'shift' exige index -1");
+            nc = {}; nc.kind = 3; nc.index = -1;
         } else {
             Fail(cp + ".kind", "tipo de eleccion desconocido '" + kind + "'");
         }
+        nc.targetSide = OptInt(cj, "targetSide", cp, -1, -1, 1);
+        nc.targetSlot = OptInt(cj, "targetSlot", cp, -1, -1, 2);
         nc.mega = OptBool(cj, "mega", cp, false);
         nc.zmove = OptBool(cj, "zmove", cp, false);
         nc.tera = OptBool(cj, "tera", cp, false);
@@ -1561,6 +1731,281 @@ void Battle::ApplyBattleState(const Json& root, bool allowDataMismatch) {
     }
     const bool newQueueWillAct = OptBool(root, "queueWillAct", "", true);
 
+
+    // M1m: bloque multi opcional (dobles/triples): amplia el estado anterior a activePerHalf ranuras.
+    int activePerHalfM = 1;
+    int activeM[2][kMaxActive] = {{-1, -1, -1}, {-1, -1, -1}};
+    NewChoice chosenM[2][kMaxActive];
+    NewGimmick gimmickM[2][kMaxActive];
+    bool pendingMoveM[2][kMaxActive] = {{false, false, false}, {false, false, false}};
+    int pendingMoveIdxM[2][kMaxActive] = {{-1, -1, -1}, {-1, -1, -1}};
+    int tmrM[2][kMaxActive] = {{0, 0, 0}, {0, 0, 0}};
+    bool replM[2][kMaxActive] = {{false, false, false}, {false, false, false}};
+    std::vector<int> partyOrderM[2] = {newPartyOrder[0], newPartyOrder[1]};
+    struct SlotCondM {
+        bool wishActive = false;
+        int wishHeal = 0, wishStartingTurn = 0;
+        std::string wishWisher;
+        bool healingWish = false, lunarDance = false;
+        std::vector<std::string> order;
+    };
+    SlotCondM slotCondM[2][kMaxActive];
+    int pivotSlotM = 0;
+    int actionSelfSwitchSideM = -1;
+    int actionSelfSwitchSlotM = 0;
+    int effectOrderCounterM = 0;
+    std::vector<QueuedAction> queueM, pivotQueueM;
+    for (int side = 0; side < 2; ++side) {
+        activeM[side][0] = newActive[side];
+        chosenM[side][0] = newChosen[side];
+        gimmickM[side][0] = newPendingGimmick[side];
+        pendingMoveM[side][0] = newPendingMove[side];
+        pendingMoveIdxM[side][0] = newPendingMoveIdx[side];
+        tmrM[side][0] = newTmr[side];
+        slotCondM[side][0].wishActive = newSides[side].wishActive;
+        slotCondM[side][0].wishHeal = newSides[side].wishHeal;
+        slotCondM[side][0].wishStartingTurn = newSides[side].wishStartingTurn;
+        slotCondM[side][0].wishWisher = newSides[side].wishWisher;
+        slotCondM[side][0].healingWish = newSides[side].healingWish;
+        slotCondM[side][0].lunarDance = newSides[side].lunarDance;
+        slotCondM[side][0].order = newSides[side].slotConditionOrder;
+    }
+    auto readMultiChoice = [&](const Json& cj, const std::string& cp, int teamSize) {
+        ExpectObject(cj, cp);
+        const std::string kind = RequireString(cj, "kind", cp);
+        const int idx = RequireInt(cj, "index", cp, -1, 1000000);
+        NewChoice nc;
+        if (kind == "none") {
+            if (idx != -1) Fail(cp + ".index", "kind 'none' exige index -1");
+            nc = {};
+        } else if (kind == "move") {
+            if (idx < 0 || idx > 3) Fail(cp + ".index", "kind 'move' exige index 0..3");
+            nc = {}; nc.kind = 1; nc.index = idx;
+        } else if (kind == "switch") {
+            if (idx < 0 || idx >= teamSize) Fail(cp + ".index", "kind 'switch' exige indice de equipo valido");
+            nc = {}; nc.kind = 2; nc.index = idx;
+        } else if (kind == "shift") {
+            if (idx != -1) Fail(cp + ".index", "kind 'shift' exige index -1");
+            nc = {}; nc.kind = 3; nc.index = -1;
+        } else {
+            Fail(cp + ".kind", "tipo de eleccion desconocido '" + kind + "'");
+        }
+        nc.targetSide = OptInt(cj, "targetSide", cp, -1, -1, 1);
+        nc.targetSlot = OptInt(cj, "targetSlot", cp, -1, -1, 2);
+        if ((nc.targetSide < 0) != (nc.targetSlot < 0)) {
+            Fail(cp + ".targetSide", "targetSide y targetSlot deben estar ambos definidos o ambos a -1");
+        }
+        nc.mega = OptBool(cj, "mega", cp, false);
+        nc.zmove = OptBool(cj, "zmove", cp, false);
+        nc.tera = OptBool(cj, "tera", cp, false);
+        nc.dynamax = OptBool(cj, "dynamax", cp, false);
+        nc.teraType = OptTeraType(cj, "teraType", cp, "", true);
+        return nc;
+    };
+    auto readMultiGimmick = [&](const Json& gj, const std::string& gp) {
+        ExpectObject(gj, gp);
+        NewGimmick ng;
+        ng.mega = OptBool(gj, "mega", gp, false);
+        ng.zmove = OptBool(gj, "zmove", gp, false);
+        ng.tera = OptBool(gj, "tera", gp, false);
+        ng.dynamax = OptBool(gj, "dynamax", gp, false);
+        ng.teraType = OptTeraType(gj, "teraType", gp, "", true);
+        return ng;
+    };
+    if (const Json* mJ = root.Find("multi")) {
+        ExpectObject(*mJ, "multi");
+        activePerHalfM = RequireInt(*mJ, "activePerHalf", "multi", 1, 3);
+        for (int side = 0; side < 2; ++side) {
+            for (int sl = 0; sl < kMaxActive; ++sl) {
+                activeM[side][sl] = -1;
+                pendingMoveM[side][sl] = false;
+                pendingMoveIdxM[side][sl] = -1;
+                tmrM[side][sl] = 0;
+                replM[side][sl] = false;
+            }
+        }
+        const Json& ma = Require(*mJ, "active", "multi");
+        ExpectArray(ma, "multi.active");
+        if (ma.arr.size() != 2) Fail("multi.active", "se esperaban 2 filas");
+        for (int side = 0; side < 2; ++side) {
+            const std::string sp = "multi.active[" + std::to_string(side) + "]";
+            const Json& row = ma.arr[side];
+            ExpectArray(row, sp);
+            if (row.arr.size() != static_cast<size_t>(activePerHalfM)) Fail(sp, "se esperaban " + std::to_string(activePerHalfM) + " ranuras");
+            for (int sl = 0; sl < activePerHalfM; ++sl) {
+                const int idx = ExpectInt(row.arr[sl], sp + "[" + std::to_string(sl) + "]", -1, static_cast<int>(newTeam[side].size()) - 1);
+                activeM[side][sl] = idx;
+            }
+            for (int a = 0; a < activePerHalfM; ++a) {
+                if (activeM[side][a] < 0) continue;
+                for (int b = a + 1; b < activePerHalfM; ++b) {
+                    if (activeM[side][a] == activeM[side][b]) Fail(sp, "indice de equipo duplicado en ranuras activas");
+                }
+            }
+        }
+        auto readSlotRows = [&](const char* key, const std::string& path) -> const Json* {
+            const Json* v = mJ->Find(key);
+            if (!v) return nullptr;
+            ExpectArray(*v, path);
+            if (v->arr.size() != 2) Fail(path, "se esperaban 2 filas");
+            for (int side = 0; side < 2; ++side) {
+                const std::string sp = path + "[" + std::to_string(side) + "]";
+                ExpectArray(v->arr[side], sp);
+                if (v->arr[side].arr.size() != static_cast<size_t>(activePerHalfM)) Fail(sp, "se esperaban " + std::to_string(activePerHalfM) + " valores");
+            }
+            return v;
+        };
+        if (const Json* mc = readSlotRows("chosen", "multi.chosen")) {
+            for (int side = 0; side < 2; ++side)
+                for (int sl = 0; sl < activePerHalfM; ++sl)
+                    chosenM[side][sl] = readMultiChoice(mc->arr[side].arr[sl], "multi.chosen[" + std::to_string(side) + "][" + std::to_string(sl) + "]", static_cast<int>(newTeam[side].size()));
+        }
+        if (const Json* mg = readSlotRows("pendingGimmick", "multi.pendingGimmick")) {
+            for (int side = 0; side < 2; ++side)
+                for (int sl = 0; sl < activePerHalfM; ++sl)
+                    gimmickM[side][sl] = readMultiGimmick(mg->arr[side].arr[sl], "multi.pendingGimmick[" + std::to_string(side) + "][" + std::to_string(sl) + "]");
+        }
+        if (const Json* mp = readSlotRows("pendingMove", "multi.pendingMove")) {
+            for (int side = 0; side < 2; ++side)
+                for (int sl = 0; sl < activePerHalfM; ++sl)
+                    pendingMoveM[side][sl] = ExpectBool(mp->arr[side].arr[sl], "multi.pendingMove[" + std::to_string(side) + "][" + std::to_string(sl) + "]");
+        }
+        if (const Json* mi = readSlotRows("pendingMoveIdx", "multi.pendingMoveIdx")) {
+            for (int side = 0; side < 2; ++side)
+                for (int sl = 0; sl < activePerHalfM; ++sl) {
+                    int v = ExpectInt(mi->arr[side].arr[sl], "multi.pendingMoveIdx[" + std::to_string(side) + "][" + std::to_string(sl) + "]", -1, 3);
+                    if (!pendingMoveM[side][sl] && v != -1) Fail("multi.pendingMoveIdx", "debe ser -1 si pendingMove es false");
+                    if (pendingMoveM[side][sl] && v < 0) Fail("multi.pendingMoveIdx", "debe ser 0..3 si pendingMove es true");
+                    pendingMoveIdxM[side][sl] = v;
+                }
+        } else {
+            for (int side = 0; side < 2; ++side)
+                for (int sl = 0; sl < activePerHalfM; ++sl)
+                    pendingMoveIdxM[side][sl] = pendingMoveM[side][sl] ? chosenM[side][sl].index : -1;
+        }
+        if (const Json* mt = readSlotRows("turnMoveResult", "multi.turnMoveResult")) {
+            for (int side = 0; side < 2; ++side)
+                for (int sl = 0; sl < activePerHalfM; ++sl)
+                    tmrM[side][sl] = ExpectInt(mt->arr[side].arr[sl], "multi.turnMoveResult[" + std::to_string(side) + "][" + std::to_string(sl) + "]", 0, 3);
+        }
+        if (const Json* mr = readSlotRows("replacementDone", "multi.replacementDone")) {
+            for (int side = 0; side < 2; ++side)
+                for (int sl = 0; sl < activePerHalfM; ++sl)
+                    replM[side][sl] = ExpectBool(mr->arr[side].arr[sl], "multi.replacementDone[" + std::to_string(side) + "][" + std::to_string(sl) + "]");
+        }
+        if (const Json* ms = readSlotRows("slotConditions", "multi.slotConditions")) {
+            for (int side = 0; side < 2; ++side) {
+                for (int sl = 0; sl < activePerHalfM; ++sl) {
+                    const std::string ssp = "multi.slotConditions[" + std::to_string(side) + "][" + std::to_string(sl) + "]";
+                    const Json& sc = ms->arr[side].arr[sl];
+                    ExpectObject(sc, ssp);
+                    SlotCondM& dst = slotCondM[side][sl];
+                    dst = SlotCondM{};
+                    if (const Json* w = sc.Find("wish")) {
+                        const std::string wp = ssp + ".wish";
+                        ExpectObject(*w, wp);
+                        dst.wishActive = OptBool(*w, "active", wp, false);
+                        dst.wishHeal = OptInt(*w, "heal", wp, 0, 0, 100000);
+                        dst.wishStartingTurn = OptInt(*w, "startingTurn", wp, 0, 0, 255);
+                        dst.wishWisher = OptString(*w, "wisher", wp, "");
+                        if (dst.wishActive) {
+                            if (dst.wishWisher.empty()) Fail(wp + ".wisher", "no puede estar vacio con Wish activo");
+                        } else if (dst.wishHeal != 0 || dst.wishStartingTurn != 0 || !dst.wishWisher.empty()) {
+                            Fail(wp, "Wish inactivo exige heal 0, startingTurn 0 y wisher vacio");
+                        }
+                    }
+                    dst.healingWish = OptBool(sc, "healingWish", ssp, false);
+                    dst.lunarDance = OptBool(sc, "lunarDance", ssp, false);
+                    bool explicitOrder = false;
+                    if (const Json* ord = sc.Find("order")) {
+                        const std::string op = ssp + ".order";
+                        explicitOrder = true;
+                        ExpectArray(*ord, op);
+                        for (size_t i = 0; i < ord->arr.size(); ++i) {
+                            const std::string pth = op + "[" + std::to_string(i) + "]";
+                            const std::string id = ExpectString(ord->arr[i], pth);
+                            if (id != "healingwish" && id != "lunardance" && id != "healreplacement") Fail(pth, "slotCondition desconocido '" + id + "'");
+                            if (std::find(dst.order.begin(), dst.order.end(), id) != dst.order.end()) Fail(pth, "slotCondition duplicado '" + id + "'");
+                            dst.order.push_back(id);
+                        }
+                        auto hasId = [&](const std::string& id) { return std::find(dst.order.begin(), dst.order.end(), id) != dst.order.end(); };
+                        if (hasId("healingwish") != dst.healingWish) Fail(op, "healingwish no coincide con healingWish");
+                        if (hasId("lunardance") != dst.lunarDance) Fail(op, "lunardance no coincide con lunarDance");
+                        if (hasId("healreplacement") != newSides[side].healreplacement) Fail(op, "healreplacement no coincide con healreplacement");
+                    }
+                    if (!explicitOrder) {
+                        if (dst.healingWish) dst.order.push_back("healingwish");
+                        if (dst.lunarDance) dst.order.push_back("lunardance");
+                        if (newSides[side].healreplacement) dst.order.push_back("healreplacement");
+                    }
+                }
+            }
+        } else {
+            for (int side = 0; side < 2; ++side) {
+                for (int sl = 0; sl < activePerHalfM; ++sl) {
+                    slotCondM[side][sl].healingWish = false;
+                    slotCondM[side][sl].lunarDance = false;
+                    slotCondM[side][sl].wishActive = false;
+                }
+            }
+        }
+        if (const Json* po = mJ->Find("partyOrder")) {
+            ExpectArray(*po, "multi.partyOrder");
+            if (po->arr.size() != 2) Fail("multi.partyOrder", "se esperaban 2 filas");
+            for (int side = 0; side < 2; ++side) {
+                const std::string sp = "multi.partyOrder[" + std::to_string(side) + "]";
+                const Json& row = po->arr[side];
+                ExpectArray(row, sp);
+                if (row.arr.size() != newTeam[side].size()) Fail(sp, "debe tener un indice por miembro del equipo");
+                partyOrderM[side].clear();
+                std::set<int> seen;
+                for (size_t i = 0; i < row.arr.size(); ++i) {
+                    const int idx = ExpectInt(row.arr[i], sp + "[" + std::to_string(i) + "]", 0, static_cast<int>(newTeam[side].size()) - 1);
+                    if (!seen.insert(idx).second) Fail(sp, "indice de equipo duplicado");
+                    partyOrderM[side].push_back(idx);
+                }
+                if (partyOrderM[side][0] != activeM[side][0]) Fail(sp, "partyOrder[0] debe coincidir con active");
+            }
+        }
+        pivotSlotM = OptInt(*mJ, "pivotSlot", "multi", 0, 0, 2);
+        actionSelfSwitchSideM = OptInt(*mJ, "actionSelfSwitchSide", "multi", -1, -1, 1);
+        actionSelfSwitchSlotM = OptInt(*mJ, "actionSelfSwitchSlot", "multi", 0, 0, 2);
+        effectOrderCounterM = OptInt(*mJ, "effectOrderCounter", "multi", 0, 0, 1000000000);
+        auto readQueue = [&](const char* key, const std::string& path, std::vector<QueuedAction>& out) {
+            const Json* v = mJ->Find(key);
+            if (!v) return;
+            ExpectArray(*v, path);
+            for (size_t i = 0; i < v->arr.size(); ++i) {
+                const std::string qp = path + "[" + std::to_string(i) + "]";
+                const Json& item = v->arr[i];
+                ExpectObject(item, qp);
+                QueuedAction q;
+                q.side = RequireInt(item, "side", qp, 0, 1);
+                const int maxIdx = static_cast<int>(newTeam[q.side].size()) - 1;
+                q.teamIndex = RequireInt(item, "teamIndex", qp, 0, maxIdx);
+                const std::string kind = RequireString(item, "kind", qp);
+                if (kind == "move") q.kind = ChoiceKind::Move;
+                else if (kind == "switch") q.kind = ChoiceKind::Switch;
+                else if (kind == "shift") q.kind = ChoiceKind::Shift;
+                else if (kind == "none") q.kind = ChoiceKind::None;
+                else Fail(qp + ".kind", "tipo de accion desconocido '" + kind + "'");
+                q.moveIndex = RequireInt(item, "moveIndex", qp, -1, 3);
+                q.targetLoc = OptInt(item, "targetLoc", qp, 0, -3, 3);
+                q.originalTargetSide = OptInt(item, "originalTargetSide", qp, -1, -1, 1);
+                q.originalTargetTeam = OptInt(item, "originalTargetTeam", qp, -1, -1, 1000);
+                q.priorityTenths = OptInt(item, "priorityTenths", qp, 0, -1000, 1000);
+                q.fractional = OptInt(item, "fractional", qp, 0, -10, 10);
+                q.speed = OptInt(item, "speed", qp, 0, 0, 1000000);
+                q.order = OptInt(item, "order", qp, 200, 0, 1000);
+                q.seq = OptInt(item, "seq", qp, 0, 0, 100000);
+                q.am = ApplyActiveMove(data, Require(item, "activeMove", qp), qp + ".activeMove");
+                out.push_back(std::move(q));
+            }
+        };
+        readQueue("queue", "multi.queue", queueM);
+        readQueue("pivotQueue", "multi.pivotQueue", pivotQueueM);
+    }
+
     // 8) RNG: se valida aqui y se aplica al final (cuando todo lo demas ya es valido).
     const Json& rngJ = Require(root, "rng", "");
     ExpectObject(rngJ, "rng");
@@ -1597,54 +2042,64 @@ void Battle::ApplyBattleState(const Json& root, bool allowDataMismatch) {
     // 9) Aplicar (todo ya validado).
     team[0] = std::move(newTeam[0]);
     team[1] = std::move(newTeam[1]);
-    for (int s = 0; s < 2; ++s) {
-        active[s] = newActive[s];
-        partyOrder[s] = newPartyOrder[s];
-        Choice c;
-        c.kind = newChosen[s].kind == 1 ? ChoiceKind::Move : (newChosen[s].kind == 2 ? ChoiceKind::Switch : ChoiceKind::None);
-        c.index = newChosen[s].index;
-        c.mega = newChosen[s].mega;
-        c.zmove = newChosen[s].zmove;
-        c.tera = newChosen[s].tera;
-        c.dynamax = newChosen[s].dynamax;
-        c.teraType = newChosen[s].teraType;
-        chosen[s] = c;
-        pendingGimmick[s].mega = newPendingGimmick[s].mega;
-        pendingGimmick[s].zmove = newPendingGimmick[s].zmove;
-        pendingGimmick[s].tera = newPendingGimmick[s].tera;
-        pendingGimmick[s].dynamax = newPendingGimmick[s].dynamax;
-        pendingGimmick[s].teraType = newPendingGimmick[s].teraType;
-        megaUsed[s] = newMegaUsed[s];
-        dynamaxUsed[s] = newDynamaxUsed[s];
-        teraUsed[s] = newTeraUsed[s];
-        zMoveUsed[s] = newZMoveUsed[s];
-        pendingMove[s] = newPendingMove[s];
-        pendingMoveIdx[s] = newPendingMoveIdx[s];
-        turnMoveResult[s] = newTmr[s];
-        sides[s].stealthrock = newSides[s].stealthrock;
-        sides[s].spikes = newSides[s].spikes;
-        sides[s].toxicspikes = newSides[s].toxicspikes;
-        sides[s].stickyweb = newSides[s].stickyweb;
-        sides[s].reflectTurns = newSides[s].reflectTurns;
-        sides[s].lightScreenTurns = newSides[s].lightScreenTurns;
-        sides[s].auroraVeilTurns = newSides[s].auroraVeilTurns;
-        sides[s].gmaxwildfire = newSides[s].gmaxwildfire;
-        sides[s].gmaxvinelash = newSides[s].gmaxvinelash;
-        sides[s].gmaxcannonade = newSides[s].gmaxcannonade;
-        sides[s].gmaxvolcalith = newSides[s].gmaxvolcalith;
-        sides[s].gmaxsteelsurge = newSides[s].gmaxsteelsurge;
-        sides[s].healreplacement = newSides[s].healreplacement;
-        sides[s].tailwindTurns = newSides[s].tailwindTurns;
-        wishSlot[s] = WishSlot{};
-        wishSlot[s].active = newSides[s].wishActive;
-        wishSlot[s].heal = newSides[s].wishHeal;
-        wishSlot[s].startingTurn = newSides[s].wishStartingTurn;
-        wishSlot[s].wisher = newSides[s].wishWisher;
-        healingWishSlot[s] = newSides[s].healingWish;
-        lunarDanceSlot[s] = newSides[s].lunarDance;
-        slotConditionOrder[s] = newSides[s].slotConditionOrder;
-        sides[s].matBlock = newSides[s].matBlock;
-        sides[s].order = std::move(newSides[s].order);
+    this->format = activePerHalfM >= 3 ? cc::Format::Triples : (activePerHalfM == 2 ? cc::Format::Doubles : cc::Format::Singles);
+    activePerHalf = activePerHalfM;
+    for (int side = 0; side < 2; ++side) {
+        for (int sl = 0; sl < kMaxActive; ++sl) {
+            active[side][sl] = sl < activePerHalf ? activeM[side][sl] : -1;
+            Choice c;
+            const NewChoice& nc = chosenM[side][sl];
+            c.kind = nc.kind == 1 ? ChoiceKind::Move
+                    : (nc.kind == 2 ? ChoiceKind::Switch
+                    : (nc.kind == 3 ? ChoiceKind::Shift : ChoiceKind::None));
+            c.index = nc.index;
+            c.targetSide = nc.targetSide;
+            c.targetSlot = nc.targetSlot;
+            c.mega = nc.mega;
+            c.zmove = nc.zmove;
+            c.tera = nc.tera;
+            c.dynamax = nc.dynamax;
+            c.teraType = nc.teraType;
+            chosen[side][sl] = c;
+            pendingGimmick[side][sl].mega = gimmickM[side][sl].mega;
+            pendingGimmick[side][sl].zmove = gimmickM[side][sl].zmove;
+            pendingGimmick[side][sl].tera = gimmickM[side][sl].tera;
+            pendingGimmick[side][sl].dynamax = gimmickM[side][sl].dynamax;
+            pendingGimmick[side][sl].teraType = gimmickM[side][sl].teraType;
+            pendingMove[side][sl] = pendingMoveM[side][sl];
+            pendingMoveIdx[side][sl] = pendingMoveIdxM[side][sl];
+            turnMoveResult[side][sl] = tmrM[side][sl];
+            replacementDone[side][sl] = replM[side][sl];
+            wishSlot[side][sl] = WishSlot{};
+            wishSlot[side][sl].active = slotCondM[side][sl].wishActive;
+            wishSlot[side][sl].heal = slotCondM[side][sl].wishHeal;
+            wishSlot[side][sl].startingTurn = slotCondM[side][sl].wishStartingTurn;
+            wishSlot[side][sl].wisher = slotCondM[side][sl].wishWisher;
+            healingWishSlot[side][sl] = slotCondM[side][sl].healingWish;
+            lunarDanceSlot[side][sl] = slotCondM[side][sl].lunarDance;
+            slotConditionOrder[side][sl] = slotCondM[side][sl].order;
+        }
+        partyOrder[side] = std::move(partyOrderM[side]);
+        megaUsed[side] = newMegaUsed[side];
+        dynamaxUsed[side] = newDynamaxUsed[side];
+        teraUsed[side] = newTeraUsed[side];
+        zMoveUsed[side] = newZMoveUsed[side];
+        sides[side].stealthrock = newSides[side].stealthrock;
+        sides[side].spikes = newSides[side].spikes;
+        sides[side].toxicspikes = newSides[side].toxicspikes;
+        sides[side].stickyweb = newSides[side].stickyweb;
+        sides[side].reflectTurns = newSides[side].reflectTurns;
+        sides[side].lightScreenTurns = newSides[side].lightScreenTurns;
+        sides[side].auroraVeilTurns = newSides[side].auroraVeilTurns;
+        sides[side].gmaxwildfire = newSides[side].gmaxwildfire;
+        sides[side].gmaxvinelash = newSides[side].gmaxvinelash;
+        sides[side].gmaxcannonade = newSides[side].gmaxcannonade;
+        sides[side].gmaxvolcalith = newSides[side].gmaxvolcalith;
+        sides[side].gmaxsteelsurge = newSides[side].gmaxsteelsurge;
+        sides[side].healreplacement = newSides[side].healreplacement;
+        sides[side].tailwindTurns = newSides[side].tailwindTurns;
+        sides[side].matBlock = newSides[side].matBlock;
+        sides[side].order = std::move(newSides[side].order);
     }
     turnCount = newTurn;
     winner = newWinner;
@@ -1655,18 +2110,28 @@ void Battle::ApplyBattleState(const Json& root, bool allowDataMismatch) {
     terrainTurns = newTerrainTurns;
     pivotPending = newPivotPending;
     pivotSide = newPivotSide;
+    pivotSlot = pivotSlotM;
     pivotKind = newPivotKind;
     pivotMoveId = newPivotMoveId;
     pivotRemaining = std::move(newPivotRemaining);
+    queue = std::move(queueM);
+    pivotQueue = std::move(pivotQueueM);
     actionSelfSwitch = newActionSelfSwitch;
+    actionSelfSwitchSide = actionSelfSwitchSideM;
+    actionSelfSwitchSlot = actionSelfSwitchSlotM;
     actionSelfSwitchKind = newActionSelfSwitchKind;
     actionSelfSwitchMoveId = newActionSelfSwitchMoveId;
     queueWillAct = newQueueWillAct;
+    effectOrderCounter = effectOrderCounterM;
     fairyLockTurns = newFairyLockTurns;
     faintedThisTurn[0] = newFaintedThisTurn[0];
     faintedThisTurn[1] = newFaintedThisTurn[1];
     faintedLastTurn[0] = newFaintedLastTurn[0];
     faintedLastTurn[1] = newFaintedLastTurn[1];
+    evActor = SlotRef{-1, -1};
+    evTarget = SlotRef{-1, -1};
+    evHasContext = false;
+    resolvingExternal = false;
     events.clear();
 
     // 10) RNG externo: ultimo paso; si el RNG no acepta el estado se lanza sin haberlo modificado.

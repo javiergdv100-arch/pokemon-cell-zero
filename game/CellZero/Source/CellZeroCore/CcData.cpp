@@ -253,8 +253,11 @@ CcData LoadCcData(const std::string& dataDir) {
             m.charge = flag("charge");
             m.protectFlag = flag("protect");
             m.bypassSub = flag("bypasssub");
+            m.dance = flag("dance");
         }
         if (const Json* sm = o.Find("stallingMove")) m.stallingMove = sm->AsBool() || sm->AsInt() != 0;
+        if (const Json* stt = o.Find("smartTarget")) m.smartTarget = stt->AsBool() || stt->AsInt() != 0;
+        if (const Json* tgt = o.Find("tracksTarget")) m.tracksTarget = tgt->AsBool() || tgt->AsInt() != 0;
         if (const Json* bp = o.Find("breaksProtect")) m.breaksProtect = bp->AsBool() || bp->AsInt() != 0;
         if (const Json* fe = o.Find("flags")) {
             if (const Json* f = fe->Find("failencore")) m.failEncore = f->AsBool() || f->AsInt() != 0;
