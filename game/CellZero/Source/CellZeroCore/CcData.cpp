@@ -249,6 +249,8 @@ CcData LoadCcData(const std::string& dataDir) {
             m.pulse = flag("pulse");
             m.slicing = flag("slicing");
             m.powder = flag("powder");
+            m.wind = flag("wind");
+            m.heal = flag("heal");
             m.noSleepTalk = flag("nosleeptalk");
             m.charge = flag("charge");
             m.protectFlag = flag("protect");

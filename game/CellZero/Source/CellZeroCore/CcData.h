@@ -92,7 +92,10 @@ struct MoveData {
     bool bite = false;                 // flags.bite (Strong Jaw)
     bool pulse = false;                // flags.pulse (Mega Launcher)
     bool slicing = false;              // flags.slicing (Sharpness)
-    bool powder = false;               // flags.powder (inmunidad natural de tipo Planta, Safety Goggles)
+    bool powder = false;               // flags.powder (inmunidad natural de tipo Planta, Overcoat, Safety Goggles)
+    bool wind = false;                 // flags.wind (Wind Rider)
+    bool heal = false;                 // flags.heal (Triage)
+    bool sheerForceActive = false;     // transitorio: Sheer Force elimino secondaries/self del movimiento actual
     bool dance = false;                // M1m: flags.dance (Dancer)
     bool smartTarget = false;          // M1m: smartTarget (Dragon Darts; tambien por id en el motor)
     bool tracksTarget = false;         // M1m: tracksTarget (Snipe Shot; tambien por id en el motor)

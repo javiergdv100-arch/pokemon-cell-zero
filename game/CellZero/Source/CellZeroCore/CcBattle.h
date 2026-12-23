@@ -75,6 +75,18 @@ struct MultiCalcContext {
     int allySteelSpirit = 0;   // aliados vivos con Steely Spirit (el propio atacante se cuenta aparte)
     bool plusMinus = false;    // atacante Plus/Minus con aliado vivo Plus/Minus -> SpA x1.5
     std::vector<int> friendGuardSpeeds; // un speed por aliado vivo del defensor con Friend Guard (x0.75 cada uno)
+    // Ruin de un tercer activo (ni atacante ni objetivo): en dobles/triples cualquiera de los otros activos aplica
+    // su modificador global de stat (Tablets Atk, Vessel SpA, Sword Def, Beads SpD).
+    bool otherRuinAtk = false;
+    bool otherRuinSpA = false;
+    bool otherRuinDef = false;
+    bool otherRuinSpD = false;
+    // Auras / Aura Break de terceros activos (afectan a todos los activos del campo).
+    bool otherDarkAura = false;
+    bool otherFairyAura = false;
+    bool otherAuraBreak = false;
+    // Unnerve de algun rival activo: el defensor no puede comer bayas de resistencia en el calculo de dano.
+    bool defenderUnnerved = false;
 };
 
 // Modificadores de campo para CalcDamage: terreno activo y pantallas del lado del defensor.
@@ -83,6 +95,7 @@ struct FieldMods {
     bool reflect = false;     // Reflect activo en el lado del defensor
     bool lightScreen = false; // Light Screen activo en el lado del defensor
     bool auroraVeil = false;  // Aurora Veil activa en el lado del defensor
+    bool analyticActive = false; // Analytic: ningun otro activo va a moverse despues en el turno
 };
 
 // Indices de stat (mismo orden que stats[]/iv[]/ev[]). Las etapas (boosts[]) incluyen
@@ -188,6 +201,15 @@ struct BattlePokemon {
     bool mirrorHerbReady = false;
     std::string metronomeLastMove; // objeto Metronome: ultimo movimiento usado
     int metronomeCount = 0;        // usos consecutivos con exito (tabla 4096..8192)
+    // Habilidades L2 (M1g3):
+    bool flashFire = false;        // volatil flashfire (Flash Fire); se pierde al cambiar
+    bool truantSkip = false;       // Truant: alterna turno de descanso; se limpia al cambiar
+    bool unburdenActive = false;   // volatil unburden (Unburden); se activa al consumir objeto; se limpia al cambiar
+    int slowStartTurns = 0;        // Slow Start: contador de turnos restantes (5 al entrar)
+    int supremeOverlordFallen = 0; // Supreme Overlord: aliados debilitados al entrar (0..5)
+    bool opportunistReady = false; // Opportunist: boosts positivos del rival acumulados por aplicar
+    int opportunistBoosts[BoostCount] = {0, 0, 0, 0, 0, 0, 0, 0};
+    bool healBerryBlock = false;   // Berserk/Anger Shell: bloquea bayas curativas en el Update tras el golpe
     // Estado M1l-d (volatiles de turno / Stockpile / Fling):
     int stockpileLayers = 0;       // volatil stockpile (1..3); se pierde al cambiar
     int stockpileDefDebt = 0;      // boosts negativos a deshacer al terminar Stockpile (Showdown effectState.def)
@@ -706,12 +728,16 @@ private:
     void ResolveForceSwitches(); // dragIn de los activos con forceSwitchFlag (phazing) al final de una accion
     void DragIn(int side);       // arrastra un Pokemon vivo aleatorio de la banca (Random(n)) y lo cambia
     void DragInSlot(SlotRef s);
-    bool ApplyStatus(int targetSide, Status st, bool quiet = false);
-    bool ApplyStatus(SlotRef target, Status st, bool quiet = false, SlotRef source = {}, bool secondary = false);
+    bool ApplyStatus(int targetSide, Status st, bool quiet = false, int sourceSide = -1,
+                     const std::string& effectId = "", const std::string& effectKind = "move");
+    bool ApplyStatus(SlotRef target, Status st, bool quiet = false, SlotRef source = {}, bool secondary = false,
+                     const std::string& effectId = "", const std::string& effectKind = "move");
+    bool ApplyStatus(SlotRef target, Status st, bool quiet, SlotRef source,
+                     const std::string& effectId, const std::string& effectKind = "move");
     bool ApplyBoosts(int targetSide, const std::map<std::string, int>& boosts, const std::string& moveId, int sourceSide);
     bool ApplyBoosts(SlotRef target, const std::map<std::string, int>& boosts, const std::string& moveId, SlotRef source, bool secondary = false);
-    bool ApplyVolatileConfusion(int targetSide);
-    bool ApplyVolatileConfusion(SlotRef target);
+    bool ApplyVolatileConfusion(int targetSide, bool allowLum = true);
+    bool ApplyVolatileConfusion(SlotRef target, bool allowLum = true);
     void ApplySubstituteDamage(int attackerSide, int targetSide, const MoveData& mv, int dmg);
     void ApplySubstituteDamage(SlotRef attacker, SlotRef target, const MoveData& mv, int dmg);
     bool RunSpinCleanup(int side, const std::string& moveId);
@@ -742,12 +768,21 @@ private:
     bool SetWeather(Weather w, int duration, int sourceSide, const std::string& moveId = "");
     void WeatherAbilityTick(int side); // onWeather de habilidades (Dry Skin, Rain Dish, Ice Body, Solar Power)
     void WeatherAbilityTick(SlotRef s);
-    int IndirectDamage(int side, int amount, const std::string& source);
-    int IndirectDamage(SlotRef target, int amount, const std::string& source);
+    int IndirectDamage(int side, int amount, const std::string& source, bool checkWinner = true);
+    int IndirectDamage(SlotRef target, int amount, const std::string& source, bool checkWinner = true);
     int ResidualConditionDamage(int side, int amount, const std::string& source, const std::string& moveId, int otherSide);
     int ResidualConditionDamage(SlotRef target, int amount, const std::string& source, const std::string& moveId, int otherSide, int otherSlot = -1);
     int HealMon(int side, int amount, const std::string& source);
     int HealMon(SlotRef target, int amount, const std::string& source);
+    Weather EffectiveWeather() const;          // clima efectivo (None si Air Lock/Cloud Nine activo)
+    bool OpponentUnnerve(int side) const;      // algun activo vivo rival tiene Unnerve (no puede comer bayas)
+    void OnAnyFaint(int faintedSide);          // onAnyFaint de habilidades activas (Soul-Heart)
+    void OnSourceAfterFaint(int sourceSide);   // onSourceAfterFaint: Moxie/Chilling Neigh/Grim Neigh/Beast Boost
+    void OnSourceAfterFaint(SlotRef source);
+    void ApplyOpportunist(int side);           // onAnyAfterMove/onResidual de Opportunist
+    void ApplyOpportunist(SlotRef s);
+    void ResetAbilityState(int side);          // limpia estado volatil ligado a la habilidad al cambiarla
+    void ResetAbilityState(SlotRef s);
     bool ApplySideCondition(int targetSide, const std::string& cond, int userSide, const std::string& moveId);
     bool ApplySideCondition(int targetSide, const std::string& cond, SlotRef user, const std::string& moveId);
     bool RemoveSideCondition(int side, const std::string& cond, const std::string& moveId);

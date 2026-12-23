@@ -151,6 +151,15 @@ Json CollectPokemonState(const BattlePokemon& p) {
     o.obj["perishTurns"] = MakeNum(p.perishTurns);
     o.obj["yawnTurns"] = MakeNum(p.yawnTurns);
     o.obj["destinyBond"] = MakeBool(p.destinyBond);
+    // M1g3 (habilidades L2): estado volatil de habilidades (opcionales en v1 al leer; defaults de CcBattle.h).
+    o.obj["flashFire"] = MakeBool(p.flashFire);
+    o.obj["truantSkip"] = MakeBool(p.truantSkip);
+    o.obj["unburdenActive"] = MakeBool(p.unburdenActive);
+    o.obj["slowStartTurns"] = MakeNum(p.slowStartTurns);
+    o.obj["supremeOverlordFallen"] = MakeNum(p.supremeOverlordFallen);
+    o.obj["opportunistReady"] = MakeBool(p.opportunistReady);
+    o.obj["opportunistBoosts"] = BoostsToJson(p.opportunistBoosts);
+    o.obj["healBerryBlock"] = MakeBool(p.healBerryBlock);
     // M1l-f: trapping familiar, soporte y overrides (opcionales en v1 al leer).
     o.obj["boundTrapMove"] = MakeStr(p.boundTrapMove);
     o.obj["boundTrapSourceSide"] = MakeNum(p.boundTrapSourceSide);
@@ -587,6 +596,19 @@ BattlePokemon ApplyPokemonState(const CcData& data, const Json& o, const std::st
     p.yawnTurns = OptInt(o, "yawnTurns", path, 0, 0,2);
     p.destinyBond = OptBool(o, "destinyBond", path, false);
 
+    // Campos M1g3 (L2, opcionales en v1; defaults que reproducen un Pokemon sin volatiles L2).
+    p.flashFire = OptBool(o, "flashFire", path, false);
+    p.truantSkip = OptBool(o, "truantSkip", path, false);
+    p.unburdenActive = OptBool(o, "unburdenActive", path, false);
+    p.slowStartTurns = OptInt(o, "slowStartTurns", path, 0, 0, 5);
+    p.supremeOverlordFallen = OptInt(o, "supremeOverlordFallen", path, 0, 0, 5);
+    p.opportunistReady = OptBool(o, "opportunistReady", path, false);
+    for (int i = 0; i < BoostCount; ++i) p.opportunistBoosts[i] = 0;
+    if (const Json* ob = o.Find("opportunistBoosts")) {
+        ReadStatObject(*ob, path + ".opportunistBoosts", -6, 6, p.opportunistBoosts, StatAtk, BoostCount - StatAtk);
+    }
+    p.healBerryBlock = OptBool(o, "healBerryBlock", path, false);
+
     // Campos M1l-f (opcionales en v1; por defecto los mismos valores que BattlePokemon en CcBattle.h).
     p.boundTrapMove = OptString(o, "boundTrapMove", path, "");
     if (!p.boundTrapMove.empty() && data.moves.find(p.boundTrapMove) == data.moves.end()) {
@@ -728,6 +750,9 @@ Json CollectMoveData(const MoveData& m) {
     o.obj["hasZMove"] = MakeBool(m.hasZMove);
     o.obj["healDen"] = MakeNum(m.healDen);
     o.obj["healNum"] = MakeNum(m.healNum);
+    o.obj["healFlag"] = MakeBool(m.heal);
+    o.obj["sheerForceActive"] = MakeBool(m.sheerForceActive);
+    o.obj["wind"] = MakeBool(m.wind);
     o.obj["id"] = MakeStr(m.id);
     o.obj["ignoreDefensive"] = MakeBool(m.ignoreDefensive);
     o.obj["ignoreEvasion"] = MakeBool(m.ignoreEvasion);
@@ -765,10 +790,10 @@ Json CollectMoveData(const MoveData& m) {
     o.obj["slotCondition"] = MakeStr(m.slotCondition);
     o.obj["priorityCharge"] = MakeBool(m.priorityCharge);
     o.obj["beforeMove"] = MakeBool(m.beforeMove);
-    o.obj["callsMove"] = MakeBool(m.callsMove);
     o.obj["sleepUsable"] = MakeBool(m.sleepUsable);
     o.obj["noSleepTalk"] = MakeBool(m.noSleepTalk);
     o.obj["charge"] = MakeBool(m.charge);
+    o.obj["callsMove"] = MakeBool(m.callsMove);
     o.obj["pseudoWeather"] = MakeStr(m.pseudoWeather);
     o.obj["selfVolatileStatus"] = MakeStr(m.selfVolatileStatus);
     o.obj["shortDescEn"] = MakeStr(m.shortDescEn);
@@ -849,6 +874,9 @@ MoveData ApplyMoveData(const Json& o, const std::string& path) {
     m.thawsTarget = OptBool(o, "thawsTarget", path, false);
     m.healNum = OptInt(o, "healNum", path, 0, 0, 10000);
     m.healDen = OptInt(o, "healDen", path, 1, 1, 10000);
+    m.heal = OptBool(o, "healFlag", path, false); // flags.heal (Triage); clave distinta de healNum/healDen
+    m.sheerForceActive = OptBool(o, "sheerForceActive", path, false);
+    m.wind = OptBool(o, "wind", path, false);
     m.fixedDamage = OptInt(o, "fixedDamage", path, -1, -1000000, 1000000);
     m.failEncore = OptBool(o, "failEncore", path, false);
     m.drainNum = OptInt(o, "drainNum", path, 0, 0, 10000);

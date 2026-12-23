@@ -162,6 +162,9 @@ ok(flagIds("bite").length === 10, `moves flags.bite = ${flagIds("bite").length} 
 ok(flagIds("pulse").length === 7, `moves flags.pulse = ${flagIds("pulse").length} (se esperaban 7)`);
 ok(flagIds("slicing").length === 26, `moves flags.slicing = ${flagIds("slicing").length} (se esperaban 26)`);
 ok(flagIds("powder").length === 8, `moves flags.powder = ${flagIds("powder").length} (se esperaban 8)`);
+ok(flagIds("wind").length === 17, `moves flags.wind = ${flagIds("wind").length} (se esperaban 17)`);
+ok(flagIds("heal").length === 36, `moves flags.heal = ${flagIds("heal").length} (se esperaban 36)`);
+ok(M.gigadrain?.flags?.heal === 1 && M.recover?.flags?.heal === 1 && M.gust?.flags?.wind === 1 && M.blizzard?.flags?.wind === 1, "flags heals/wind mal en movimientos de referencia");
 ok(JSON.stringify(flagIds("pulse")) === JSON.stringify(["aurasphere", "darkpulse", "dragonpulse", "healpulse", "originpulse", "terrainpulse", "waterpulse"]), `flags.pulse = ${JSON.stringify(flagIds("pulse"))}`);
 ok(M.bulletseed?.flags?.bullet === 1 && M.spore?.flags?.powder === 1 && M.drainpunch?.flags?.punch === 1 && M.crunch?.flags?.bite === 1 && M.xscissor?.flags?.slicing === 1 && M.hypervoice?.flags?.sound === 1, "flags L1 mal en movimientos de referencia");
 ok(M.tackle?.flags?.bullet === undefined && M.tackle?.flags?.sound === undefined && M.tackle?.flags?.powder === undefined, "tackle no deberia tener flags L1");
