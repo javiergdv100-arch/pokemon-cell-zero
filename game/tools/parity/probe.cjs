@@ -73,9 +73,20 @@ function applyPrep(b, prep) {
 }
 
 // teams: {p1:[...], p2:[...]}; turns: [{choices:[["p1","move 1"],["p2","move 1"]], queue:[...]}]
+// Tercer argumento (M1m): string de formato (compat M1k: gen9nationaldexag, gen8customgame...) o
+// opts = { formatid: "gen9doublescustomgame" | "gen6triplescustomgame" | ... }. Con formatid multi
+// (distinto de gen9customgame) se anaden p1slots/p2slots/requestState/p1request/p2request/logFull.
 // Opcional por turno: hp:{p1,p2} (PS del activo), prep:{p1,p2,bench:{p1:{idx:{...}},p2:{...}}}, showpp:true.
 // format opcional (por defecto gen9customgame; M1k usa gen9nationaldexag y gen8customgame)
-function runScenario(teams, turns, format = "gen9customgame") {
+function runScenario(teams, turns, opts = {}) {
+  let format = "gen9customgame";
+  let multiOut = false;
+  if (typeof opts === "string") {
+    format = opts;
+  } else if (opts && typeof opts === "object") {
+    format = opts.formatid || "gen9customgame";
+    multiOut = Boolean(opts.formatid && opts.formatid !== "gen9customgame");
+  }
   const b = new Battle({ formatid: format });
   b.setPlayer("p1", { name: "A", team: pack(teams.p1) });
   b.setPlayer("p2", { name: "B", team: pack(teams.p2) });
@@ -95,19 +106,36 @@ function runScenario(teams, turns, format = "gen9customgame") {
       return v;
     };
     if (turn.hp) {
-      for (const side of ["p1", "p2"]) {
-        if (turn.hp[side] !== undefined && b[side].active[0]) b[side].active[0].hp = turn.hp[side];
+      if (Array.isArray(turn.hp)) {
+        for (const [side, slot, hp] of turn.hp) {
+          const sideObj = side === "p1" ? b.p1 : b.p2;
+          const p = sideObj.active[slot];
+          if (p) p.sethp(hp);
+        }
+      } else {
+        for (const side of ["p1", "p2"]) {
+          if (turn.hp[side] !== undefined && b[side].active[0]) b[side].active[0].hp = turn.hp[side];
+        }
       }
     }
     b.log.length = 0;
     for (const [side, choice] of turn.choices) b.choose(side, choice);
-    out.push({
+    const entry = {
       calls,
       queueLeft: queue,
       p1: snapshot(b.p1.active[0], !!turn.showpp),
       p2: snapshot(b.p2.active[0], !!turn.showpp),
       events: b.log.filter((l) => l.startsWith("|") && !l.startsWith("|t:") && l !== "|").map((l) => l.replace(/\|p[12]a: /g, "|")).slice(-14),
-    });
+    };
+    if (multiOut) {
+      entry.p1slots = b.p1.active.map((p) => snapshot(p));
+      entry.p2slots = b.p2.active.map((p) => snapshot(p));
+      entry.requestState = b.requestState || "";
+      entry.p1request = b.p1.activeRequest ? { forceSwitch: b.p1.activeRequest.forceSwitch || null } : null;
+      entry.p2request = b.p2.activeRequest ? { forceSwitch: b.p2.activeRequest.forceSwitch || null } : null;
+      entry.logFull = b.log.filter((l) => l.startsWith("|") && !l.startsWith("|t:") && !l.startsWith("|debug|") && l !== "|").slice(-60);
+    }
+    out.push(entry);
   }
   return { turns: out, winner: b.winner || "" };
 }
@@ -136,6 +164,7 @@ const m1jMon = (species, ability, item, moves, extra = {}) => {
 const m1j = (species, moves, extra = {}) => m1jMon(species, "Run Away", undefined, moves, extra);
 const m1h = (species, item, moves, extra = {}) => m1jMon(species, "Run Away", item, moves, extra);
 const m1hAb = (species, ability, item, moves, extra = {}) => m1jMon(species, ability, item, moves, extra);
+const m1m = (species, ability, moves, extra = {}) => ({ level: 50, species, ability, moves, ...extra });
 
 const SCENARIOS = {
   // Pikachu Thunderbolt -> Blastoise y Blastoise Surf -> Pikachu, sin critico, roll 15 / roll 0
@@ -5044,6 +5073,142 @@ const SCENARIOS = {
   }, [
     { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 1, 15] },
   ]],
+  m1m_doubles_surf_spread: [{ p1: [m1m("Mew", "Run Away", ["surf"]), m1m("Snorlax", "Run Away", ["splash"]), m1m("Magikarp", "Run Away", ["splash"]), m1m("Feebas", "Run Away", ["splash"])], p2: [m1m("Pikachu", "Run Away", ["splash"]), m1m("Blastoise", "Run Away", ["splash"]), m1m("Magikarp", "Run Away", ["splash"]), m1m("Feebas", "Run Away", ["splash"])] }, [
+    { choices: [["p1","move 1, move 1"],["p2","move 1, move 1"]], queue: [0,0,0,0,0,0,0,23,15,23,15,23,15] },
+  ], { formatid: "gen9doublescustomgame" }],
+  m1m_doubles_eq_spread: [{ p1: [m1m("Mew", "Run Away", ["earthquake"]), m1m("Snorlax", "Run Away", ["splash"]), m1m("Magikarp", "Run Away", ["splash"]), m1m("Feebas", "Run Away", ["splash"])], p2: [m1m("Pikachu", "Run Away", ["splash"]), m1m("Blastoise", "Run Away", ["splash"]), m1m("Magikarp", "Run Away", ["splash"]), m1m("Feebas", "Run Away", ["splash"])] }, [
+    { choices: [["p1","move 1, move 1"],["p2","move 1, move 1"]], queue: [0,0,0,0,0,0,0,23,15,23,15,23,15] },
+  ], { formatid: "gen9doublescustomgame" }],
+  m1m_doubles_dgleam_2foes: [{ p1: [m1m("Mew", "Run Away", ["dazzlinggleam"]), m1m("Snorlax", "Run Away", ["splash"]), m1m("Magikarp", "Run Away", ["splash"]), m1m("Feebas", "Run Away", ["splash"])], p2: [m1m("Pikachu", "Run Away", ["splash"]), m1m("Blastoise", "Run Away", ["splash"]), m1m("Magikarp", "Run Away", ["splash"]), m1m("Feebas", "Run Away", ["splash"])] }, [
+    { choices: [["p1","move 1, move 1"],["p2","move 1, move 1"]], queue: [0,0,0,0,0,0,23,15,23,15] },
+  ], { formatid: "gen9doublescustomgame" }],
+  m1m_doubles_makeitrain: [{ p1: [m1m("Mew", "Run Away", ["makeitrain"]), m1m("Snorlax", "Run Away", ["splash"]), m1m("Magikarp", "Run Away", ["splash"]), m1m("Feebas", "Run Away", ["splash"])], p2: [m1m("Blissey", "Run Away", ["splash"]), m1m("Blastoise", "Run Away", ["splash"]), m1m("Magikarp", "Run Away", ["splash"]), m1m("Feebas", "Run Away", ["splash"])] }, [
+    { choices: [["p1","move 1, move 1"],["p2","move 1, move 1"]], queue: [0,0,0,0,0,0,23,15,23,15,0] },
+  ], { formatid: "gen9doublescustomgame" }],
+  m1m_doubles_followme: [{ p1: [m1m("Mew", "Run Away", ["thunderbolt"]), m1m("Snorlax", "Run Away", ["splash"]), m1m("Magikarp", "Run Away", ["splash"]), m1m("Feebas", "Run Away", ["splash"])], p2: [m1m("Clefable", "Run Away", ["followme"]), m1m("Blastoise", "Run Away", ["splash"]), m1m("Magikarp", "Run Away", ["splash"]), m1m("Feebas", "Run Away", ["splash"])] }, [
+    { choices: [["p1","move 1 +2, move 1"],["p2","move 1, move 1"]], queue: [0,23,15,99] },
+  ], { formatid: "gen9doublescustomgame" }],
+  m1m_doubles_two_followme: [{ p1: [m1m("Mew", "Run Away", ["thunderbolt"]), m1m("Snorlax", "Run Away", ["splash"]), m1m("Magikarp", "Run Away", ["splash"]), m1m("Feebas", "Run Away", ["splash"])], p2: [m1m("Clefable", "Run Away", ["followme"]), m1m("Togekiss", "Run Away", ["followme"]), m1m("Magikarp", "Run Away", ["splash"]), m1m("Feebas", "Run Away", ["splash"])] }, [
+    { choices: [["p1","move 1 +2, move 1"],["p2","move 1, move 1"]], queue: [0,23,15,99] },
+  ], { formatid: "gen9doublescustomgame" }],
+  m1m_doubles_ragepowder: [{ p1: [m1m("Mew", "Run Away", ["tackle"]), m1m("Charmander", "Run Away", ["splash"]), m1m("Magikarp", "Run Away", ["splash"]), m1m("Feebas", "Run Away", ["splash"])], p2: [m1m("Amoonguss", "Run Away", ["ragepowder"]), m1m("Blastoise", "Run Away", ["splash"]), m1m("Magikarp", "Run Away", ["splash"]), m1m("Feebas", "Run Away", ["splash"])] }, [
+    { choices: [["p1","move 1 +2, move 1"],["p2","move 1, move 1"]], queue: [0,23,15] },
+  ], { formatid: "gen9doublescustomgame" }],
+  m1m_doubles_ragepowder_overcoat: [{ p1: [m1m("Venusaur", "Overcoat", ["tackle"]), m1m("Charmander", "Run Away", ["splash"]), m1m("Magikarp", "Run Away", ["splash"]), m1m("Feebas", "Run Away", ["splash"])], p2: [m1m("Amoonguss", "Run Away", ["ragepowder"]), m1m("Blastoise", "Run Away", ["splash"]), m1m("Magikarp", "Run Away", ["splash"]), m1m("Feebas", "Run Away", ["splash"])] }, [
+    { choices: [["p1","move 1 +2, move 1"],["p2","move 1, move 1"]], queue: [0,23,15] },
+  ], { formatid: "gen9doublescustomgame" }],
+  m1m_doubles_lightningrod: [{ p1: [m1m("Mew", "Run Away", ["thunderbolt"]), m1m("Snorlax", "Run Away", ["splash"]), m1m("Magikarp", "Run Away", ["splash"]), m1m("Feebas", "Run Away", ["splash"])], p2: [m1m("Raichu", "Lightning Rod", ["splash"]), m1m("Blastoise", "Run Away", ["splash"]), m1m("Magikarp", "Run Away", ["splash"]), m1m("Feebas", "Run Away", ["splash"])] }, [
+    { choices: [["p1","move 1 +2, move 1"],["p2","move 1, move 1"]], queue: [] },
+  ], { formatid: "gen9doublescustomgame" }],
+  m1m_doubles_stormdrain_ally: [{ p1: [m1m("Raichu", "Storm Drain", ["splash"]), m1m("Blastoise", "Run Away", ["watergun"]), m1m("Magikarp", "Run Away", ["splash"]), m1m("Feebas", "Run Away", ["splash"])], p2: [m1m("Mew", "Run Away", ["splash"]), m1m("Snorlax", "Run Away", ["splash"]), m1m("Magikarp", "Run Away", ["splash"]), m1m("Feebas", "Run Away", ["splash"])] }, [
+    { choices: [["p1","move 1, move 1 +1"],["p2","move 1, move 1"]], queue: [] },
+  ], { formatid: "gen9doublescustomgame" }],
+  m1m_doubles_discharge_lr: [{ p1: [m1m("Mew", "Run Away", ["discharge"]), m1m("Snorlax", "Run Away", ["splash"]), m1m("Magikarp", "Run Away", ["splash"]), m1m("Feebas", "Run Away", ["splash"])], p2: [m1m("Raichu", "Lightning Rod", ["splash"]), m1m("Blastoise", "Run Away", ["splash"]), m1m("Magikarp", "Run Away", ["splash"]), m1m("Feebas", "Run Away", ["splash"])] }, [
+    { choices: [["p1","move 1, move 1"],["p2","move 1, move 1"]], queue: [0,0,0,0,0,0,0,23,15,23,15,99,99] },
+  ], { formatid: "gen9doublescustomgame" }],
+  m1m_doubles_intimidate: [{ p1: [m1m("Arcanine", "Intimidate", ["splash"]), m1m("Snorlax", "Run Away", ["splash"]), m1m("Magikarp", "Run Away", ["splash"]), m1m("Feebas", "Run Away", ["splash"])], p2: [m1m("Pikachu", "Run Away", ["splash"]), m1m("Blastoise", "Run Away", ["splash"]), m1m("Magikarp", "Run Away", ["splash"]), m1m("Feebas", "Run Away", ["splash"])] }, [
+    { choices: [["p1","move 1, move 1"],["p2","move 1, move 1"]], queue: [] },
+  ], { formatid: "gen9doublescustomgame" }],
+  m1m_doubles_intimidate_defiant: [{ p1: [m1m("Arcanine", "Intimidate", ["splash"]), m1m("Snorlax", "Run Away", ["splash"]), m1m("Magikarp", "Run Away", ["splash"]), m1m("Feebas", "Run Away", ["splash"])], p2: [m1m("Bisharp", "Defiant", ["splash"]), m1m("Blissey", "Competitive", ["splash"]), m1m("Magikarp", "Run Away", ["splash"]), m1m("Feebas", "Run Away", ["splash"])] }, [
+    { choices: [["p1","move 1, move 1"],["p2","move 1, move 1"]], queue: [] },
+  ], { formatid: "gen9doublescustomgame" }],
+  m1m_doubles_friendguard: [{ p1: [m1m("Mew", "Run Away", ["dazzlinggleam"]), m1m("Charmander", "Run Away", ["splash"]), m1m("Magikarp", "Run Away", ["splash"]), m1m("Feebas", "Run Away", ["splash"])], p2: [m1m("Blissey", "Friend Guard", ["splash"]), m1m("Snorlax", "Run Away", ["splash"]), m1m("Magikarp", "Run Away", ["splash"]), m1m("Feebas", "Run Away", ["splash"])] }, [
+    { choices: [["p1","move 1, move 1"],["p2","move 1, move 1"]], queue: [0,0,0,0,0,0,23,15,23,15] },
+  ], { formatid: "gen9doublescustomgame" }],
+  m1m_doubles_battery: [{ p1: [m1m("Mew", "Run Away", ["thunderbolt"]), m1m("Charmander", "Battery", ["splash"]), m1m("Magikarp", "Run Away", ["splash"]), m1m("Feebas", "Run Away", ["splash"])], p2: [m1m("Snorlax", "Run Away", ["splash"]), m1m("Blastoise", "Run Away", ["splash"]), m1m("Magikarp", "Run Away", ["splash"]), m1m("Feebas", "Run Away", ["splash"])] }, [
+    { choices: [["p1","move 1 +1, move 1"],["p2","move 1, move 1"]], queue: [0,23,15,99] },
+  ], { formatid: "gen9doublescustomgame" }],
+  m1m_doubles_powerspot: [{ p1: [m1m("Mew", "Run Away", ["thunderbolt"]), m1m("Charmander", "Power Spot", ["splash"]), m1m("Magikarp", "Run Away", ["splash"]), m1m("Feebas", "Run Away", ["splash"])], p2: [m1m("Snorlax", "Run Away", ["splash"]), m1m("Blastoise", "Run Away", ["splash"]), m1m("Magikarp", "Run Away", ["splash"]), m1m("Feebas", "Run Away", ["splash"])] }, [
+    { choices: [["p1","move 1 +1, move 1"],["p2","move 1, move 1"]], queue: [0,23,15,99] },
+  ], { formatid: "gen9doublescustomgame" }],
+  m1m_doubles_healer: [{ p1: [m1m("Blissey", "Healer", ["splash"]), m1m("Snorlax", "Run Away", ["splash"]), m1m("Magikarp", "Run Away", ["splash"]), m1m("Feebas", "Run Away", ["splash"])], p2: [m1m("Mew", "Run Away", ["willowisp"]), m1m("Blastoise", "Run Away", ["splash"]), m1m("Magikarp", "Run Away", ["splash"]), m1m("Feebas", "Run Away", ["splash"])] }, [
+    { choices: [["p1","move 1, move 1"],["p2","move 1 +2, move 1"]], queue: [0,0] },
+  ], { formatid: "gen9doublescustomgame" }],
+  m1m_doubles_sweetveil: [{ p1: [m1m("Mew", "Run Away", ["spore"]), m1m("Charmander", "Run Away", ["splash"]), m1m("Magikarp", "Run Away", ["splash"]), m1m("Feebas", "Run Away", ["splash"])], p2: [m1m("Blissey", "Sweet Veil", ["splash"]), m1m("Snorlax", "Run Away", ["splash"]), m1m("Magikarp", "Run Away", ["splash"]), m1m("Feebas", "Run Away", ["splash"])] }, [
+    { choices: [["p1","move 1 +2, move 1"],["p2","move 1, move 1"]], queue: [0] },
+  ], { formatid: "gen9doublescustomgame" }],
+  m1m_doubles_flowerveil: [{ p1: [m1m("Mew", "Run Away", ["growl"]), m1m("Snorlax", "Run Away", ["splash"]), m1m("Magikarp", "Run Away", ["splash"]), m1m("Feebas", "Run Away", ["splash"])], p2: [m1m("Blissey", "Run Away", ["splash"]), m1m("Venusaur", "Flower Veil", ["splash"]), m1m("Magikarp", "Run Away", ["splash"]), m1m("Feebas", "Run Away", ["splash"])] }, [
+    { choices: [["p1","move 1, move 1"],["p2","move 1, move 1"]], queue: [0,0,0,0,0,0] },
+  ], { formatid: "gen9doublescustomgame" }],
+  m1m_doubles_helpinghand_surf: [{ p1: [m1m("Mew", "Run Away", ["helpinghand"]), m1m("Pikachu", "Run Away", ["surf"]), m1m("Magikarp", "Run Away", ["splash"]), m1m("Feebas", "Run Away", ["splash"])], p2: [m1m("Snorlax", "Run Away", ["splash"]), m1m("Blastoise", "Run Away", ["splash"]), m1m("Magikarp", "Run Away", ["splash"]), m1m("Feebas", "Run Away", ["splash"])] }, [
+    { choices: [["p1","move 1 -2, move 1"],["p2","move 1, move 1"]], queue: [0,0,0,0,0,0,0,0,23,15,23,15,23,15] },
+  ], { formatid: "gen9doublescustomgame" }],
+  m1m_doubles_howl: [{ p1: [m1m("Mew", "Run Away", ["howl"]), m1m("Pikachu", "Run Away", ["splash"]), m1m("Magikarp", "Run Away", ["splash"]), m1m("Feebas", "Run Away", ["splash"])], p2: [m1m("Snorlax", "Run Away", ["splash"]), m1m("Blastoise", "Run Away", ["splash"]), m1m("Magikarp", "Run Away", ["splash"]), m1m("Feebas", "Run Away", ["splash"])] }, [
+    { choices: [["p1","move 1, move 1"],["p2","move 1, move 1"]], queue: [0,0,0,0] },
+  ], { formatid: "gen9doublescustomgame" }],
+  m1m_doubles_decorate_healpulse: [{ p1: [m1m("Mew", "Run Away", ["decorate","healpulse"]), m1m("Pikachu", "Run Away", ["splash"]), m1m("Magikarp", "Run Away", ["splash"]), m1m("Feebas", "Run Away", ["splash"])], p2: [m1m("Snorlax", "Run Away", ["splash"]), m1m("Blastoise", "Run Away", ["splash"]), m1m("Magikarp", "Run Away", ["splash"]), m1m("Feebas", "Run Away", ["splash"])] }, [
+    { choices: [["p1","move 1 -2, move 1"],["p2","move 1, move 1"]], queue: [], hp: [["p1",1,83]] },
+    { choices: [["p1","move 2 -2, move 1"],["p2","move 1, move 1"]], queue: [] },
+  ], { formatid: "gen9doublescustomgame" }],
+  m1m_doubles_dancer: [{ p1: [m1m("Mew", "Run Away", ["swordsdance"]), m1m("Oricorio", "Dancer", ["splash"]), m1m("Magikarp", "Run Away", ["splash"]), m1m("Feebas", "Run Away", ["splash"])], p2: [m1m("Snorlax", "Run Away", ["splash"]), m1m("Blastoise", "Run Away", ["splash"]), m1m("Magikarp", "Run Away", ["splash"]), m1m("Feebas", "Run Away", ["splash"])] }, [
+    { choices: [["p1","move 1, move 1"],["p2","move 1, move 1"]], queue: [] },
+  ], { formatid: "gen9doublescustomgame" }],
+  m1m_doubles_afteryou: [{ p1: [m1m("Mew", "Run Away", ["afteryou"]), m1m("Snorlax", "Run Away", ["tackle"]), m1m("Magikarp", "Run Away", ["splash"]), m1m("Feebas", "Run Away", ["splash"])], p2: [m1m("Pikachu", "Run Away", ["splash"]), m1m("Blastoise", "Run Away", ["splash"]), m1m("Magikarp", "Run Away", ["splash"]), m1m("Feebas", "Run Away", ["splash"])] }, [
+    { choices: [["p1","move 1 -2, move 1 +1"],["p2","move 1, move 1"]], queue: [0,23,15] },
+  ], { formatid: "gen9doublescustomgame" }],
+  m1m_doubles_instruct: [{ p1: [m1m("Mew", "Run Away", ["splash","instruct"]), m1m("Snorlax", "Run Away", ["tackle","splash"]), m1m("Magikarp", "Run Away", ["splash"]), m1m("Feebas", "Run Away", ["splash"])], p2: [m1m("Blastoise", "Run Away", ["splash"]), m1m("Pikachu", "Run Away", ["splash"]), m1m("Magikarp", "Run Away", ["splash"]), m1m("Feebas", "Run Away", ["splash"])] }, [
+    { choices: [["p1","move 1, move 1 +1"],["p2","move 1, move 1"]], queue: [0,23,15] },
+    { choices: [["p1","move 2 -2, move 1 +1"],["p2","move 1, move 1"]], queue: [0,23,15,0,23,15] },
+  ], { formatid: "gen9doublescustomgame" }],
+  m1m_doubles_allyswitch: [{ p1: [m1m("Mew", "Run Away", ["allyswitch"]), m1m("Snorlax", "Run Away", ["splash"]), m1m("Magikarp", "Run Away", ["splash"]), m1m("Feebas", "Run Away", ["splash"])], p2: [m1m("Blastoise", "Run Away", ["splash"]), m1m("Pikachu", "Run Away", ["splash"]), m1m("Magikarp", "Run Away", ["splash"]), m1m("Feebas", "Run Away", ["splash"])] }, [
+    { choices: [["p1","move 1, move 1"],["p2","move 1, move 1"]], queue: [] },
+    { choices: [["p1","move 1, move 1"],["p2","move 1, move 1"]], queue: [0] },
+    { choices: [["p1","move 1, move 1"],["p2","move 1, move 1"]], queue: [0] },
+  ], { formatid: "gen9doublescustomgame" }],
+  m1m_doubles_retarget: [{ p1: [m1m("Regieleki", "Run Away", ["thunderbolt"]), m1m("Mew", "Run Away", ["tackle"]), m1m("Magikarp", "Run Away", ["splash"]), m1m("Feebas", "Run Away", ["splash"])], p2: [m1m("Pikachu", "Run Away", ["splash"], {"level":5}), m1m("Blastoise", "Run Away", ["splash"]), m1m("Caterpie", "Run Away", ["splash"]), m1m("Weedle", "Run Away", ["splash"])] }, [
+    { choices: [["p1","move 1 +1, move 1 +1"],["p2","move 1, move 1"]], queue: [0,23,15,99,0,0,0,23,15] },
+  ], { formatid: "gen9doublescustomgame" }],
+  m1m_doubles_ko_replace_both: [{ p1: [m1m("Mew", "Run Away", ["dazzlinggleam"]), m1m("Magikarp", "Run Away", ["splash"]), m1m("Feebas", "Run Away", ["splash"]), m1m("Caterpie", "Run Away", ["splash"])], p2: [m1m("Blastoise", "Run Away", ["splash"], {"level":5}), m1m("Pikachu", "Run Away", ["splash"], {"level":5}), m1m("Pidgeot", "Run Away", ["splash"]), m1m("Blissey", "Run Away", ["splash"])] }, [
+    { choices: [["p1","move 1, move 1"],["p2","move 1, move 1"]], queue: [0,0,0,0,0,0,23,15,23,15] },
+    { choices: [["p2","switch 3, switch 4"]], queue: [] },
+  ], { formatid: "gen9doublescustomgame" }],
+  m1m_triples_eq_edge: [{ p1: [m1m("Mew", "Run Away", ["earthquake"]), m1m("Pikachu", "Run Away", ["splash"]), m1m("Blastoise", "Run Away", ["splash"]), m1m("Magikarp", "Run Away", ["splash"]), m1m("Feebas", "Run Away", ["splash"]), m1m("Caterpie", "Run Away", ["splash"])], p2: [m1m("Pidgeot", "Run Away", ["splash"]), m1m("Blissey", "Run Away", ["splash"]), m1m("Snorlax", "Run Away", ["splash"]), m1m("Magikarp", "Run Away", ["splash"]), m1m("Feebas", "Run Away", ["splash"]), m1m("Caterpie", "Run Away", ["splash"])] }, [
+    { choices: [["p1","move 1, move 1, move 1"],["p2","move 1, move 1, move 1"]], queue: [0,0,0,0,0,0,15,15,15,15,15,15] },
+  ], { formatid: "gen6triplescustomgame" }],
+  m1m_triples_eq_center: [{ p1: [m1m("Pikachu", "Run Away", ["splash"]), m1m("Mew", "Run Away", ["earthquake"]), m1m("Blastoise", "Run Away", ["splash"]), m1m("Magikarp", "Run Away", ["splash"]), m1m("Feebas", "Run Away", ["splash"]), m1m("Caterpie", "Run Away", ["splash"])], p2: [m1m("Pidgeot", "Run Away", ["splash"]), m1m("Blissey", "Run Away", ["splash"]), m1m("Snorlax", "Run Away", ["splash"]), m1m("Magikarp", "Run Away", ["splash"]), m1m("Feebas", "Run Away", ["splash"]), m1m("Caterpie", "Run Away", ["splash"])] }, [
+    { choices: [["p1","move 1, move 1, move 1"],["p2","move 1, move 1, move 1"]], queue: [0,0,0,0,0,0,0,15,15,15,15,15,15,15,15] },
+  ], { formatid: "gen6triplescustomgame" }],
+  m1m_triples_dgleam_edge: [{ p1: [m1m("Mew", "Run Away", ["dazzlinggleam"]), m1m("Pikachu", "Run Away", ["splash"]), m1m("Blastoise", "Run Away", ["splash"]), m1m("Magikarp", "Run Away", ["splash"]), m1m("Feebas", "Run Away", ["splash"]), m1m("Caterpie", "Run Away", ["splash"])], p2: [m1m("Pidgeot", "Run Away", ["splash"]), m1m("Blissey", "Run Away", ["splash"]), m1m("Snorlax", "Run Away", ["splash"]), m1m("Magikarp", "Run Away", ["splash"]), m1m("Feebas", "Run Away", ["splash"]), m1m("Caterpie", "Run Away", ["splash"])] }, [
+    { choices: [["p1","move 1, move 1, move 1"],["p2","move 1, move 1, move 1"]], queue: [0,0,0,0,0,15,15,15,15] },
+  ], { formatid: "gen6triplescustomgame" }],
+  m1m_triples_dgleam_center: [{ p1: [m1m("Pikachu", "Run Away", ["splash"]), m1m("Mew", "Run Away", ["dazzlinggleam"]), m1m("Blastoise", "Run Away", ["splash"]), m1m("Magikarp", "Run Away", ["splash"]), m1m("Feebas", "Run Away", ["splash"]), m1m("Caterpie", "Run Away", ["splash"])], p2: [m1m("Pidgeot", "Run Away", ["splash"]), m1m("Blissey", "Run Away", ["splash"]), m1m("Snorlax", "Run Away", ["splash"]), m1m("Magikarp", "Run Away", ["splash"]), m1m("Feebas", "Run Away", ["splash"]), m1m("Caterpie", "Run Away", ["splash"])] }, [
+    { choices: [["p1","move 1, move 1, move 1"],["p2","move 1, move 1, move 1"]], queue: [0,0,0,0,0,0,15,15,15,15,15,15] },
+  ], { formatid: "gen6triplescustomgame" }],
+  m1m_triples_shift: [{ p1: [m1m("Mew", "Run Away", ["splash"]), m1m("Pikachu", "Run Away", ["splash"]), m1m("Blastoise", "Run Away", ["splash"]), m1m("Magikarp", "Run Away", ["splash"]), m1m("Feebas", "Run Away", ["splash"]), m1m("Caterpie", "Run Away", ["splash"])], p2: [m1m("Talonflame", "Run Away", ["splash"]), m1m("Blissey", "Run Away", ["splash"]), m1m("Snorlax", "Run Away", ["splash"]), m1m("Magikarp", "Run Away", ["splash"]), m1m("Feebas", "Run Away", ["splash"]), m1m("Caterpie", "Run Away", ["splash"])] }, [
+    { choices: [["p1","shift, move 1, move 1"],["p2","move 1, move 1, move 1"]], queue: [] },
+  ], { formatid: "gen6triplescustomgame" }],
+  m1m_doubles_intimidate_switch: [{ p1: [m1m("Arcanine", "Intimidate", ["splash"]), m1m("Snorlax", "Run Away", ["splash"]), m1m("Mew", "Intimidate", ["splash"]), m1m("Magikarp", "Run Away", ["splash"])], p2: [m1m("Pikachu", "Run Away", ["splash"]), m1m("Blastoise", "Run Away", ["splash"]), m1m("Magikarp", "Run Away", ["splash"]), m1m("Feebas", "Run Away", ["splash"])] }, [
+    { choices: [["p1","move 1, move 1"],["p2","move 1, move 1"]], queue: [] },
+    { choices: [["p1","switch 3, move 1"],["p2","move 1, move 1"]], queue: [] },
+  ], { formatid: "gen9doublescustomgame" }],
+  m1m_doubles_ko_replace_one: [{ p1: [m1m("Mew", "Run Away", ["psychic","splash"]), m1m("Snorlax", "Run Away", ["splash"]), m1m("Magikarp", "Run Away", ["splash"]), m1m("Feebas", "Run Away", ["splash"])], p2: [m1m("Blastoise", "Run Away", ["splash"], {"level":5}), m1m("Pikachu", "Run Away", ["splash"]), m1m("Pidgeot", "Run Away", ["splash"]), m1m("Blissey", "Run Away", ["splash"])] }, [
+    { choices: [["p1","move 1 +1, move 1"],["p2","move 1, move 1"]], queue: [0,23,15,99] },
+    { choices: [["p2","switch 3"]], queue: [] },
+  ], { formatid: "gen9doublescustomgame" }],
+  m1m_doubles_ko_replace_order: [{ p1: [m1m("Mew", "Run Away", ["dazzlinggleam","splash"]), m1m("Snorlax", "Run Away", ["splash"]), m1m("Magikarp", "Run Away", ["splash"]), m1m("Feebas", "Run Away", ["splash"])], p2: [m1m("Blastoise", "Run Away", ["splash"], {"level":5}), m1m("Pikachu", "Run Away", ["splash"], {"level":5}), m1m("Pidgeot", "Run Away", ["splash"]), m1m("Blissey", "Run Away", ["splash"])] }, [
+    { choices: [["p1","move 1, move 1"],["p2","move 1, move 1"]], queue: [0,0,0,0,0,0,23,15,23,15] },
+    { choices: [["p2","switch 4, switch 3"]], queue: [] },
+  ], { formatid: "gen9doublescustomgame" }],
+  m1m_doubles_ko_replace_partial: [{ p1: [m1m("Mew", "Run Away", ["dazzlinggleam","splash"]), m1m("Snorlax", "Run Away", ["splash"]), m1m("Magikarp", "Run Away", ["splash"]), m1m("Feebas", "Run Away", ["splash"])], p2: [m1m("Blastoise", "Run Away", ["splash"], {"level":5}), m1m("Pikachu", "Run Away", ["splash"], {"level":5}), m1m("Pidgeot", "Run Away", ["splash"])] }, [
+    { choices: [["p1","move 1, move 1"],["p2","move 1, move 1"]], queue: [0,0,0,0,0,0,23,15,23,15] },
+    { choices: [["p2","switch 3, pass"]], queue: [] },
+  ], { formatid: "gen9doublescustomgame" }],
+  m1m_doubles_ko_replace_pass_first: [{ p1: [m1m("Mew", "Run Away", ["dazzlinggleam","splash"]), m1m("Snorlax", "Run Away", ["splash"]), m1m("Magikarp", "Run Away", ["splash"]), m1m("Feebas", "Run Away", ["splash"])], p2: [m1m("Blastoise", "Run Away", ["splash"], {"level":5}), m1m("Pikachu", "Run Away", ["splash"], {"level":5}), m1m("Pidgeot", "Run Away", ["splash"])] }, [
+    { choices: [["p1","move 1, move 1"],["p2","move 1, move 1"]], queue: [0,0,0,0,0,0,23,15,23,15] },
+    { choices: [["p2","pass, switch 3"]], queue: [] },
+  ], { formatid: "gen9doublescustomgame" }],
+  m1m_doubles_ko_no_bench_win: [{ p1: [m1m("Mew", "Run Away", ["dazzlinggleam"]), m1m("Snorlax", "Run Away", ["splash"]), m1m("Magikarp", "Run Away", ["splash"]), m1m("Feebas", "Run Away", ["splash"])], p2: [m1m("Blastoise", "Run Away", ["splash"], {"level":5}), m1m("Pikachu", "Run Away", ["splash"], {"level":5})] }, [
+    { choices: [["p1","move 1, move 1"],["p2","move 1, move 1"]], queue: [0,0,0,0,0,0,23,15,23,15] },
+  ], { formatid: "gen9doublescustomgame" }],
+  m1m_triples_intimidate_edge: [{ p1: [m1m("Arcanine", "Intimidate", ["splash"]), m1m("Pikachu", "Run Away", ["splash"]), m1m("Blastoise", "Run Away", ["splash"]), m1m("Magikarp", "Run Away", ["splash"]), m1m("Feebas", "Run Away", ["splash"]), m1m("Caterpie", "Run Away", ["splash"])], p2: [m1m("Mew", "Run Away", ["splash"]), m1m("Blissey", "Run Away", ["splash"]), m1m("Snorlax", "Run Away", ["splash"]), m1m("Magikarp", "Run Away", ["splash"]), m1m("Feebas", "Run Away", ["splash"]), m1m("Caterpie", "Run Away", ["splash"])] }, [
+    { choices: [["p1","move 1, move 1, move 1"],["p2","move 1, move 1, move 1"]], queue: [] },
+  ], { formatid: "gen6triplescustomgame" }],
+  m1m_triples_intimidate_center: [{ p1: [m1m("Pikachu", "Run Away", ["splash"]), m1m("Arcanine", "Intimidate", ["splash"]), m1m("Blastoise", "Run Away", ["splash"]), m1m("Magikarp", "Run Away", ["splash"]), m1m("Feebas", "Run Away", ["splash"]), m1m("Caterpie", "Run Away", ["splash"])], p2: [m1m("Mew", "Run Away", ["splash"]), m1m("Blissey", "Run Away", ["splash"]), m1m("Snorlax", "Run Away", ["splash"]), m1m("Magikarp", "Run Away", ["splash"]), m1m("Feebas", "Run Away", ["splash"]), m1m("Caterpie", "Run Away", ["splash"])] }, [
+    { choices: [["p1","move 1, move 1, move 1"],["p2","move 1, move 1, move 1"]], queue: [] },
+  ], { formatid: "gen6triplescustomgame" }],
+  m1m_triples_healpulse_any: [{ p1: [m1m("Mew", "Run Away", ["healpulse","splash"]), m1m("Pikachu", "Run Away", ["splash"]), m1m("Blastoise", "Run Away", ["splash"]), m1m("Magikarp", "Run Away", ["splash"]), m1m("Feebas", "Run Away", ["splash"]), m1m("Caterpie", "Run Away", ["splash"])], p2: [m1m("Pidgeot", "Run Away", ["splash"]), m1m("Blissey", "Run Away", ["splash"]), m1m("Snorlax", "Run Away", ["splash"]), m1m("Magikarp", "Run Away", ["splash"]), m1m("Feebas", "Run Away", ["splash"]), m1m("Caterpie", "Run Away", ["splash"])] }, [
+    { choices: [["p1","move 1 -3, move 1, move 1"],["p2","move 1, move 1, move 1"]], queue: [], hp: [["p1",2,50]] },
+  ], { formatid: "gen6triplescustomgame" }],
 // ================= M1l-b: Leech Seed, Curse, trampas parciales, Taunt/Encore/Disable/Torment/Imprison,
   // Perish Song, Yawn y Destiny Bond (dorados de Showdown 0.11.11) =================
   // m1lb_leechseed_basic: T1 Leech Seed (acc 0) y Tackle [0,23,15]: Mew 150 -> drena 29 a Snorlax (206) y cura a
@@ -7340,14 +7505,59 @@ const SCENARIOS = {
   }, [
     { choices: [["p1", "move 1"], ["p2", "move 1"]], queue: [0, 23, 15, 0] },
   ]],
+
+  // ================================================================ M1g3 x M1m: habilidades L2 en la ruta multi-ranura
+  // Rock Slide (spread) con Sheer Force + Life Orb: +1.3 Sheer Force, sin flinch y sin retroceso de Vidafera.
+  m1g3_m1m_spread_sheerforce: [{
+    p1: [{ level: 50, species: "Mew", ability: "Sheer Force", item: "Life Orb", moves: ["rockslide", "splash"] }, { level: 50, species: "Snorlax", ability: "Run Away", moves: ["splash"] }],
+    p2: [{ level: 50, species: "Snorlax", ability: "Run Away", moves: ["splash"] }, { level: 50, species: "Blastoise", ability: "Run Away", moves: ["splash"] }],
+  }, [
+    { choices: [["p1", "move 1, move 1"], ["p2", "move 1, move 1"]], queue: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] },
+  ], { formatid: "gen9doublescustomgame" }],
+  // Breaking Swipe (spread de contacto) contra Rough Skin + Rocky Helmet y Weak Armor en dobles.
+  m1g3_m1m_spread_contact: [{
+    p1: [{ level: 50, species: "Snorlax", ability: "Run Away", moves: ["breakingswipe", "splash"] }, { level: 50, species: "Mew", ability: "Run Away", moves: ["splash"] }],
+    p2: [{ level: 50, species: "Snorlax", ability: "Rough Skin", item: "Rocky Helmet", moves: ["splash"] }, { level: 50, species: "Blastoise", ability: "Weak Armor", moves: ["splash"] }],
+  }, [
+    { choices: [["p1", "move 1, move 1"], ["p2", "move 1, move 1"]], queue: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] },
+  ], { formatid: "gen9doublescustomgame" }],
+  // Growl (multi-estado) con Defiant en dobles: -1 Atk + Defiant +2 => +1; el aliado baja -1.
+  m1g3_m1m_growl_defiant_gag: [{
+    p1: [{ level: 50, species: "Mew", ability: "Run Away", moves: ["growl", "splash"] }, { level: 50, species: "Snorlax", ability: "Run Away", moves: ["splash"] }],
+    p2: [{ level: 50, species: "Snorlax", ability: "Defiant", moves: ["splash"] }, { level: 50, species: "Magikarp", ability: "Run Away", moves: ["splash"] }],
+  }, [
+    { choices: [["p1", "move 1, move 1"], ["p2", "move 1, move 1"]], queue: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] },
+  ], { formatid: "gen9doublescustomgame" }],
+  // Growl (multi-estado) con Flower Veil (Meganium + Bulbasaur): bloquea la bajada de Atk a ambos.
+  m1g3_m1m_growl_flowerveil_gag: [{
+    p1: [{ level: 50, species: "Mew", ability: "Run Away", moves: ["growl", "splash"] }, { level: 50, species: "Snorlax", ability: "Run Away", moves: ["splash"] }],
+    p2: [{ level: 50, species: "Meganium", ability: "Flower Veil", moves: ["splash"] }, { level: 50, species: "Bulbasaur", ability: "Run Away", moves: ["splash"] }],
+  }, [
+    { choices: [["p1", "move 1, move 1"], ["p2", "move 1, move 1"]], queue: [0, 0, 0, 0, 0, 0] },
+  ], { formatid: "gen9doublescustomgame" }],
+  // Explosion (spread) en dobles contra Damp: BeforeMoveChecksMulti cancela antes de la auto-KO.
+  m1g3_m1m_damp_explosion: [{
+    p1: [{ level: 50, species: "Mew", ability: "Run Away", moves: ["explosion", "splash"] }, { level: 50, species: "Snorlax", ability: "Run Away", moves: ["splash"] }],
+    p2: [{ level: 50, species: "Snorlax", ability: "Damp", moves: ["splash"] }, { level: 50, species: "Blastoise", ability: "Run Away", moves: ["splash"] }],
+  }, [
+    { choices: [["p1", "move 1, move 1"], ["p2", "move 1, move 1"]], queue: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] },
+  ], { formatid: "gen9doublescustomgame" }],
+  // Stall en dobles: Mew (Vel 100) con Stall actua despues del Snorlax rival (Vel 30) por FractionalPriority -0.1;
+  // con la cola de ceros el Rock Slide del Snorlax le hace flinch y no llega a moverse.
+  m1g3_m1m_stall_rockslide: [{
+    p1: [{ level: 50, species: "Mew", ability: "Stall", moves: ["rockslide", "splash"] }, { level: 50, species: "Snorlax", ability: "Run Away", moves: ["splash"] }],
+    p2: [{ level: 50, species: "Snorlax", ability: "Run Away", moves: ["rockslide", "splash"] }, { level: 50, species: "Blastoise", ability: "Run Away", moves: ["splash"] }],
+  }, [
+    { choices: [["p1", "move 1, move 1"], ["p2", "move 1, move 1"]], queue: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] },
+  ], { formatid: "gen9doublescustomgame" }],
 };
 
 if (require.main === module) {
   const only = process.argv[2];
   const result = {};
-  for (const [name, [teams, turns, format]] of Object.entries(SCENARIOS)) {
+  for (const [name, [teams, turns, opts]] of Object.entries(SCENARIOS)) {
     if (only && name !== only) continue;
-    result[name] = runScenario(teams, turns, format);
+    result[name] = runScenario(teams, turns, opts);
   }
   console.log(JSON.stringify(result, null, 1));
 }

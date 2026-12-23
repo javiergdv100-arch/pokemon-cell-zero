@@ -26807,6 +26807,1755 @@ TEST(m1lc_integration_m1le_interactions) {
     }
 }
 
+// ---------------------------------------------------------------- M1m: dobles y triples
+
+static std::vector<BattlePokemon> DTeam(std::vector<BattlePokemon> actives) {
+    const char* pads[4] = {"magikarp", "feebas", "caterpie", "weedle"};
+    int i = 0;
+    while (actives.size() < 4) actives.push_back(Mon(pads[i++], 50, {"splash"}));
+    return actives;
+}
+static std::vector<BattlePokemon> TTeam(std::vector<BattlePokemon> actives) {
+    const char* pads[6] = {"magikarp", "feebas", "caterpie", "weedle", "wurmple", "sunkern"};
+    int i = 0;
+    while (actives.size() < 6) actives.push_back(Mon(pads[i++], 50, {"splash"}));
+    return actives;
+}
+static void BothSplash(Battle& b) {
+    for (int s = 0; s < 2; ++s)
+        for (int sl = 0; sl < b.ActivePerHalf(); ++sl)
+            if (b.Active(s, sl)) b.ChooseMove(s, sl, 0);
+}
+
+
+TEST(doubles_surf_spread) {
+    CcData& d = D();
+    ScriptedRng rng({0,0,0,0, 0,0,0, 23,15, 23,15, 23,15});
+    Battle b(d, Format::Doubles, DTeam({Mon("mew", 50, {"surf"}), Mon("snorlax", 50, {"splash"})}),
+             DTeam({Mon("pikachu", 50, {"splash"}), Mon("blastoise", 50, {"splash"})}), rng);
+    b.Start();
+    CHECK(b.GetFormat() == Format::Doubles && b.ActivePerHalf() == 2);
+    CHECK(b.ActiveIndex(0,0) == 0 && b.ActiveIndex(0,1) == 1 && b.Active(0,2) == nullptr);
+    CHECK(b.SlotOfTeamIndex(0, 1) == 1 && b.SlotOfTeamIndex(0, 2) == -1);
+    CHECK(b.ChooseMove(0, 0, 0));
+    CHECK(b.ChooseMove(0, 1, 0));
+    CHECK(b.ChooseMove(1, 0, 0));
+    CHECK(b.ChooseMove(1, 1, 0));
+    CHECK(b.AllChosen());
+    b.Step();
+    CHECK(b.Get(0,0).hp == 175);
+    CHECK(b.Get(0,1).hp == 212);
+    CHECK(b.Get(1,0).hp == 66);
+    CHECK(b.Get(1,1).hp == 142);
+    CHECK(rng.Empty());
+    CHECK(b.FindEvent(EventType::Damage, 0, 1) != nullptr);
+    CHECK(b.FindEvent(EventType::Damage, 1, 0) != nullptr);
+}
+
+TEST(doubles_eq_spread) {
+    CcData& d = D();
+    ScriptedRng rng({0,0,0,0, 0,0,0, 23,15, 23,15, 23,15});
+    Battle b(d, Format::Doubles, DTeam({Mon("mew", 50, {"earthquake"}), Mon("snorlax", 50, {"splash"})}),
+             DTeam({Mon("pikachu", 50, {"splash"}), Mon("blastoise", 50, {"splash"})}), rng);
+    b.Start(); BothSplash(b); b.ChooseMove(0,0,0); b.Step();
+    CHECK(b.Get(0,1).hp == 195);
+    CHECK(b.Get(1,0).hp == 0 && b.Get(1,0).fainted);
+    CHECK(b.Get(1,1).hp == 126);
+    CHECK(rng.Empty());
+}
+
+TEST(doubles_dgleam_makeitrain) {
+    CcData& d = D();
+    {
+        ScriptedRng rng({0,0,0,0, 0,0, 23,15, 23,15});
+        Battle b(d, Format::Doubles, DTeam({Mon("mew", 50, {"dazzlinggleam"}), Mon("snorlax", 50, {"splash"})}),
+                 DTeam({Mon("pikachu", 50, {"splash"}), Mon("blastoise", 50, {"splash"})}), rng);
+        b.Start(); BothSplash(b); b.ChooseMove(0,0,0); b.Step();
+        CHECK(b.Get(1,0).hp == 71 && b.Get(1,1).hp == 132);
+        CHECK(b.Get(0,1).hp == 235);
+        CHECK(rng.Empty());
+    }
+    {
+        ScriptedRng rng({0,0,0,0, 0,0, 23,15, 23,15, 0});
+        Battle b(d, Format::Doubles, DTeam({Mon("mew", 50, {"makeitrain"}), Mon("snorlax", 50, {"splash"})}),
+                 DTeam({Mon("blissey", 50, {"splash"}), Mon("blastoise", 50, {"splash"})}), rng);
+        b.Start(); BothSplash(b); b.ChooseMove(0,0,0); b.Step();
+        CHECK(b.Get(1,0).hp == 304 && b.Get(1,1).hp == 138);
+        CHECK(b.Get(0,0).boosts[StatSpa] == -1);
+        CHECK(rng.Empty());
+    }
+}
+
+TEST(doubles_redirection) {
+    CcData& d = D();
+    { // Follow Me
+        ScriptedRng rng({0,23,15,99});
+        Battle b(d, Format::Doubles, DTeam({Mon("mew", 50, {"thunderbolt"}), Mon("snorlax", 50, {"splash"})}),
+                 DTeam({Mon("clefable", 50, {"followme"}), Mon("blastoise", 50, {"splash"})}), rng);
+        b.Start();
+        CHECK(b.ChooseMove(0,0,0, 1,1)); CHECK(b.ChooseMove(0,1,0));
+        CHECK(b.ChooseMove(1,0,0)); CHECK(b.ChooseMove(1,1,0));
+        b.Step();
+        CHECK(b.Get(1,0).hp == 132 && b.Get(1,1).hp == 154);
+        CHECK(rng.Empty());
+    }
+    { // two Follow Me: faster Togekiss wins
+        ScriptedRng rng({0,23,15,99});
+        Battle b(d, Format::Doubles, DTeam({Mon("mew", 50, {"thunderbolt"}), Mon("snorlax", 50, {"splash"})}),
+                 DTeam({Mon("clefable", 50, {"followme"}), Mon("togekiss", 50, {"followme"})}), rng);
+        b.Start();
+        b.ChooseMove(0,0,0, 1,1); b.ChooseMove(0,1,0); b.ChooseMove(1,0,0); b.ChooseMove(1,1,0);
+        b.Step();
+        CHECK(b.Get(1,0).hp == 170 && b.Get(1,1).hp == 98);
+        CHECK(rng.Empty());
+    }
+    { // Rage Powder redirects Mew (not immune), Overcoat Venusaur is not redirected
+        ScriptedRng rng({0,23,15});
+        Battle b(d, Format::Doubles, DTeam({Mon("mew", 50, {"tackle"}), Mon("charmander", 50, {"splash"})}),
+                 DTeam({Mon("amoonguss", 50, {"ragepowder"}), Mon("blastoise", 50, {"splash"})}), rng);
+        b.Start(); b.ChooseMove(0,0,0, 1,1); b.ChooseMove(0,1,0); b.ChooseMove(1,0,0); b.ChooseMove(1,1,0);
+        b.Step();
+        CHECK(b.Get(1,0).hp == 168 && b.Get(1,1).hp == 154);
+        CHECK(rng.Empty());
+    }
+    { // Rage Powder overcoat
+        ScriptedRng rng({0,23,15});
+        Battle b(d, Format::Doubles, DTeam({MonAb("venusaur", 50, "overcoat", {"tackle"}), Mon("charmander", 50, {"splash"})}),
+                 DTeam({Mon("amoonguss", 50, {"ragepowder"}), Mon("blastoise", 50, {"splash"})}), rng);
+        b.Start(); b.ChooseMove(0,0,0, 1,1); b.ChooseMove(0,1,0); b.ChooseMove(1,0,0); b.ChooseMove(1,1,0);
+        b.Step();
+        CHECK(b.Get(1,0).hp == 189 && b.Get(1,1).hp == 141);
+        CHECK(rng.Empty());
+    }
+    { // Lightning Rod
+        ScriptedRng rng({});
+        Battle b(d, Format::Doubles, DTeam({Mon("mew", 50, {"thunderbolt"}), Mon("snorlax", 50, {"splash"})}),
+                 DTeam({MonAb("raichu", 50, "lightningrod", {"splash"}), Mon("blastoise", 50, {"splash"})}), rng);
+        b.Start(); b.ChooseMove(0,0,0, 1,1); b.ChooseMove(0,1,0); b.ChooseMove(1,0,0); b.ChooseMove(1,1,0);
+        b.Step();
+        CHECK(b.Get(1,0).hp == 135 && b.Get(1,0).boosts[StatSpa] == 1 && b.Get(1,1).hp == 154);
+        CHECK(rng.Empty());
+    }
+    { // Storm Drain redirects ally Water Gun
+        ScriptedRng rng({});
+        Battle b(d, Format::Doubles, DTeam({MonAb("raichu", 50, "stormdrain", {"splash"}), Mon("blastoise", 50, {"watergun"})}),
+                 DTeam({Mon("mew", 50, {"splash"}), Mon("snorlax", 50, {"splash"})}), rng);
+        b.Start(); b.ChooseMove(0,0,0); b.ChooseMove(0,1,0, 1,0); b.ChooseMove(1,0,0); b.ChooseMove(1,1,0);
+        b.Step();
+        CHECK(b.Get(0,0).hp == 135 && b.Get(0,0).boosts[StatSpa] == 1 && b.Get(1,0).hp == 175);
+        CHECK(rng.Empty());
+    }
+    { // Discharge + Lightning Rod
+        ScriptedRng rng({0,0,0,0,0, 0,0, 23,15, 23,15, 99,99});
+        Battle b(d, Format::Doubles, DTeam({Mon("mew", 50, {"discharge"}), Mon("snorlax", 50, {"splash"})}),
+                 DTeam({MonAb("raichu", 50, "lightningrod", {"splash"}), Mon("blastoise", 50, {"splash"})}), rng);
+        b.Start(); BothSplash(b); b.ChooseMove(0,0,0); b.Step();
+        CHECK(b.Get(0,1).hp == 214);
+        CHECK(b.Get(1,0).boosts[StatSpa] == 1 && b.Get(1,0).hp == 135);
+        CHECK(b.Get(1,1).hp == 110 && b.Get(1,1).status == Status::None);
+        CHECK(rng.Empty());
+    }
+}
+
+TEST(doubles_abilities_lote_a) {
+    CcData& d = D();
+    { // Intimidate both
+        ScriptedRng rng({});
+        Battle b(d, Format::Doubles, DTeam({MonAb("arcanine", 50, "intimidate", {"splash"}), Mon("snorlax", 50, {"splash"})}),
+                 DTeam({Mon("pikachu", 50, {"splash"}), Mon("blastoise", 50, {"splash"})}), rng);
+        b.Start(); BothSplash(b); b.Step();
+        CHECK(b.Get(1,0).boosts[StatAtk] == -1 && b.Get(1,1).boosts[StatAtk] == -1);
+        CHECK(rng.Empty());
+    }
+    { // Defiant / Competitive
+        ScriptedRng rng({});
+        Battle b(d, Format::Doubles, DTeam({MonAb("arcanine", 50, "intimidate", {"splash"}), Mon("snorlax", 50, {"splash"})}),
+                 DTeam({MonAb("bisharp", 50, "defiant", {"splash"}), MonAb("blissey", 50, "competitive", {"splash"})}), rng);
+        b.Start(); BothSplash(b); b.Step();
+        CHECK(b.Get(1,0).boosts[StatAtk] == 1);
+        CHECK(b.Get(1,1).boosts[StatAtk] == -1 && b.Get(1,1).boosts[StatSpa] == 2);
+        CHECK(rng.Empty());
+    }
+    { // Friend Guard
+        ScriptedRng rng({0,0,0,0, 0,0, 23,15, 23,15});
+        Battle b(d, Format::Doubles, DTeam({Mon("mew", 50, {"dazzlinggleam"}), Mon("charmander", 50, {"splash"})}),
+                 DTeam({MonAb("blissey", 50, "friendguard", {"splash"}), Mon("snorlax", 50, {"splash"})}), rng);
+        b.Start(); BothSplash(b); b.ChooseMove(0,0,0); b.Step();
+        CHECK(b.Get(1,0).hp == 312 && b.Get(1,1).hp == 219);
+        CHECK(rng.Empty());
+    }
+    { // Battery / Power Spot
+        ScriptedRng rng({0,23,15,99});
+        Battle b(d, Format::Doubles, DTeam({Mon("mew", 50, {"thunderbolt"}), MonAb("charmander", 50, "battery", {"splash"})}),
+                 DTeam({Mon("snorlax", 50, {"splash"}), Mon("blastoise", 50, {"splash"})}), rng);
+        b.Start(); b.ChooseMove(0,0,0, 1,0); BothSplash(b); b.Step();
+        CHECK(b.Get(1,0).hp == 194);
+        CHECK(rng.Empty());
+    }
+    { // Healer cures burn in residual before burn tick
+        ScriptedRng rng({0, 0});
+        Battle b(d, Format::Doubles, DTeam({MonAb("blissey", 50, "healer", {"splash"}), Mon("snorlax", 50, {"splash"})}),
+                 DTeam({Mon("mew", 50, {"willowisp"}), Mon("blastoise", 50, {"splash"})}), rng);
+        b.Start(); BothSplash(b); b.ChooseMove(1,0,0, 0,1); b.Step();
+        CHECK(b.Get(0,1).status == Status::None && b.Get(0,1).hp == 235);
+        CHECK(rng.Empty());
+    }
+    { // Sweet Veil blocks ally sleep
+        ScriptedRng rng({0});
+        Battle b(d, Format::Doubles, DTeam({Mon("mew", 50, {"spore"}), Mon("charmander", 50, {"splash"})}),
+                 DTeam({MonAb("blissey", 50, "sweetveil", {"splash"}), Mon("snorlax", 50, {"splash"})}), rng);
+        b.Start(); BothSplash(b); b.ChooseMove(0,0,0, 1,1); b.Step();
+        CHECK(b.Get(1,1).status == Status::None);
+        CHECK(rng.Empty());
+    }
+    { // Flower Veil blocks Growl on Grass ally
+        ScriptedRng rng({0,0,0,0, 0,0});
+        Battle b(d, Format::Doubles, DTeam({Mon("mew", 50, {"growl"}), Mon("snorlax", 50, {"splash"})}),
+                 DTeam({Mon("blissey", 50, {"splash"}), MonAb("venusaur", 50, "flowerveil", {"splash"})}), rng);
+        b.Start(); BothSplash(b); b.ChooseMove(0,0,0); b.Step();
+        CHECK(b.Get(1,0).boosts[StatAtk] == -1 && b.Get(1,1).boosts[StatAtk] == 0);
+        CHECK(rng.Empty());
+    }
+    { // Helping Hand + Surf
+        ScriptedRng rng({0,0,0,0,0, 0,0,0, 23,15, 23,15, 23,15});
+        Battle b(d, Format::Doubles, DTeam({Mon("mew", 50, {"helpinghand"}), Mon("pikachu", 50, {"surf"})}),
+                 DTeam({Mon("snorlax", 50, {"splash"}), Mon("blastoise", 50, {"splash"})}), rng);
+        b.Start();
+        CHECK(b.ChooseMove(0,0,0, 0,1)); CHECK(b.ChooseMove(0,1,0));
+        CHECK(b.ChooseMove(1,0,0)); CHECK(b.ChooseMove(1,1,0));
+        b.Step();
+        CHECK(b.Get(0,0).hp == 153 && b.Get(0,1).hp == 110);
+        CHECK(b.Get(1,0).hp == 214 && b.Get(1,1).hp == 143);
+        CHECK(rng.Empty());
+    }
+    { // Howl buffs both allies
+        ScriptedRng rng({0,0,0,0});
+        Battle b(d, Format::Doubles, DTeam({Mon("mew", 50, {"howl"}), Mon("pikachu", 50, {"splash"})}),
+                 DTeam({Mon("snorlax", 50, {"splash"}), Mon("blastoise", 50, {"splash"})}), rng);
+        b.Start(); BothSplash(b); b.ChooseMove(0,0,0); b.Step();
+        CHECK(b.Get(0,0).boosts[StatAtk] == 1 && b.Get(0,1).boosts[StatAtk] == 1);
+        CHECK(b.Get(1,0).boosts[StatAtk] == 0);
+        CHECK(rng.Empty());
+    }
+}
+
+TEST(doubles_support_moves) {
+    CcData& d = D();
+    { // Decorate + Heal Pulse
+        ScriptedRng rng({});
+        Battle b(d, Format::Doubles, DTeam({Mon("mew", 50, {"decorate", "healpulse"}), Mon("pikachu", 50, {"splash"})}),
+                 DTeam({Mon("snorlax", 50, {"splash"}), Mon("blastoise", 50, {"splash"})}), rng);
+        b.Start(); b.Mutable(0,1).hp = 83;
+        BothSplash(b); b.ChooseMove(0,0,0, 0,1); b.ChooseMove(0,1,0); b.Step();
+        CHECK(b.Get(0,1).boosts[StatAtk] == 2 && b.Get(0,1).boosts[StatSpa] == 2 && b.Get(0,1).hp == 83);
+        BothSplash(b); b.ChooseMove(0,0,1, 0,1); b.ChooseMove(0,1,0); b.Step();
+        CHECK(b.Get(0,1).hp == 110);
+        CHECK(rng.Empty());
+    }
+    { // Dancer
+        ScriptedRng rng({});
+        Battle b(d, Format::Doubles, DTeam({Mon("mew", 50, {"swordsdance"}), MonAb("oricorio", 50, "dancer", {"splash"})}),
+                 DTeam({Mon("snorlax", 50, {"splash"}), Mon("blastoise", 50, {"splash"})}), rng);
+        b.Start(); BothSplash(b); b.ChooseMove(0,0,0); b.Step();
+        CHECK(b.Get(0,0).boosts[StatAtk] == 2 && b.Get(0,1).boosts[StatAtk] == 2);
+        CHECK(!b.Get(0,0).lastTurnMoveFailed && !b.Get(0,1).lastTurnMoveFailed);
+        CHECK(rng.Empty());
+    }
+    { // After You
+        ScriptedRng rng({0,23,15});
+        Battle b(d, Format::Doubles, DTeam({Mon("mew", 50, {"afteryou"}), Mon("snorlax", 50, {"tackle"})}),
+                 DTeam({Mon("pikachu", 50, {"splash"}), Mon("blastoise", 50, {"splash"})}), rng);
+        b.Start();
+        b.ChooseMove(0,0,0, 0,1); b.ChooseMove(0,1,0, 1,0); b.ChooseMove(1,0,0); b.ChooseMove(1,1,0);
+        b.Step();
+        CHECK(b.Get(1,0).hp == 59);
+        CHECK(rng.Empty());
+    }
+    { // Instruct
+        ScriptedRng rng({0,23,15, 0,23,15, 0,23,15});
+        Battle b(d, Format::Doubles, DTeam({Mon("mew", 50, {"splash", "instruct"}), Mon("snorlax", 50, {"tackle", "splash"})}),
+                 DTeam({Mon("blastoise", 50, {"splash"}), Mon("pikachu", 50, {"splash"})}), rng);
+        b.Start();
+        b.ChooseMove(0,0,0); b.ChooseMove(0,1,0, 1,0); b.ChooseMove(1,0,0); b.ChooseMove(1,1,0);
+        b.Step();
+        CHECK(b.Get(1,0).hp == 129);
+        b.ChooseMove(0,0,1, 0,1); b.ChooseMove(0,1,0, 1,0); b.ChooseMove(1,0,0); b.ChooseMove(1,1,0);
+        b.Step();
+        CHECK(b.Get(1,0).hp == 79);
+        CHECK(rng.Empty());
+    }
+    { // Ally Switch 3 turns
+        ScriptedRng rng({0, 0});
+        Battle b(d, Format::Doubles, DTeam({Mon("mew", 50, {"allyswitch"}), Mon("snorlax", 50, {"splash"})}),
+                 DTeam({Mon("blastoise", 50, {"splash"}), Mon("pikachu", 50, {"splash"})}), rng);
+        b.Start();
+        BothSplash(b); b.ChooseMove(0,0,0); b.Step();
+        CHECK(b.Get(0,0).speciesId == "snorlax" && b.Get(0,1).speciesId == "mew");
+        BothSplash(b); b.ChooseMove(0,1,0); b.Step();
+        CHECK(b.Get(0,0).speciesId == "mew");
+        BothSplash(b); b.ChooseMove(0,0,0); b.Step();
+        CHECK(b.Get(0,1).speciesId == "mew");
+        CHECK(rng.Empty());
+        // segunda/tercera reutilizacion consumen Random(3) y Random(9): cubierto en otro bloque abajo
+    }
+}
+TEST(doubles_support_moves_reuse) {
+    CcData& d = D();
+    ScriptedRng rng({0, 0});
+    Battle b(d, Format::Doubles, DTeam({Mon("mew", 50, {"allyswitch"}), Mon("snorlax", 50, {"splash"})}),
+             DTeam({Mon("blastoise", 50, {"splash"}), Mon("pikachu", 50, {"splash"})}), rng);
+    b.Start();
+    BothSplash(b); b.ChooseMove(0,0,0); b.Step();
+    BothSplash(b); b.ChooseMove(0,1,0); b.Step();
+    BothSplash(b); b.ChooseMove(0,0,0); b.Step();
+    CHECK(rng.Empty());
+}
+
+TEST(doubles_retarget_and_replace) {
+    CcData& d = D();
+    { // retarget fainted foe
+        ScriptedRng rng({0,23,15,99, 0, 0, 0, 23,15});
+        std::vector<BattlePokemon> p2 = {Mon("pikachu", 5, {"splash"}), Mon("blastoise", 50, {"splash"}), Mon("caterpie", 50, {"splash"}), Mon("weedle", 50, {"splash"})};
+        Battle b(d, Format::Doubles, DTeam({Mon("regieleki", 50, {"thunderbolt"}), Mon("mew", 50, {"tackle"})}), p2, rng);
+        b.Start();
+        b.ChooseMove(0,0,0, 1,0); b.ChooseMove(0,1,0, 1,0); b.ChooseMove(1,0,0); b.ChooseMove(1,1,0);
+        b.Step();
+        CHECK(b.Get(1,0).fainted && b.Get(1,1).hp == 138);
+        CHECK(rng.Empty());
+    }
+    { // KO both + replace both same slots
+        ScriptedRng rng({0,0,0,0, 0,0, 23,15, 23,15});
+        std::vector<BattlePokemon> p2 = {Mon("blastoise", 5, {"splash"}), Mon("pikachu", 5, {"splash"}), Mon("pidgeot", 50, {"splash"}), Mon("blissey", 50, {"splash"})};
+        Battle b(d, Format::Doubles, DTeam({Mon("mew", 50, {"dazzlinggleam"})}), p2, rng);
+        b.Start(); BothSplash(b); b.Step();
+        CHECK(b.Get(1,0).fainted && b.Get(1,1).fainted);
+        CHECK(b.NeedsReplacement(1) && b.NeedsReplacement(1,0) && b.NeedsReplacement(1,1));
+        const int turn = b.TurnCount();
+        CHECK(b.ChooseReplacement(1, 0, 2));
+        CHECK(!b.AllChosen());
+        CHECK(b.ChooseReplacement(1, 1, 3));
+        CHECK(b.AllChosen());
+        b.Step();
+        CHECK(b.Get(1,0).speciesId == "pidgeot" && b.Get(1,1).speciesId == "blissey");
+        CHECK(!b.Get(1,0).newlySwitched && !b.Get(1,1).newlySwitched);
+        CHECK(b.TurnCount() == turn);
+        CHECK(!b.NeedsReplacement(1));
+        CHECK(rng.Empty());
+    }
+}
+
+TEST(triples_spread_and_shift) {
+    CcData& d = D();
+    { // EQ edge (Gen9: 5 llamadas de objetivo vs 3 en gen6: beforeTurn + re-sort tras Pidgeot)
+        ScriptedRng rng({0,0,0,0,0, 0,0,0, 15,15, 15,15, 15,15});
+        Battle b(d, Format::Triples, TTeam({Mon("mew", 50, {"earthquake"}), Mon("pikachu", 50, {"splash"}), Mon("blastoise", 50, {"splash"})}),
+                 TTeam({Mon("pidgeot", 50, {"splash"}), Mon("blissey", 50, {"splash"}), Mon("snorlax", 50, {"splash"})}), rng);
+        b.Start();
+        CHECK(b.ActivePerHalf() == 3);
+        for (int s = 0; s < 2; ++s) for (int sl = 0; sl < 3; ++sl) CHECK(b.ChooseMove(s, sl, 0));
+        b.ChooseMove(0,0,0);
+        b.Step();
+        CHECK(b.Get(0,1).fainted);
+        CHECK(b.Get(1,0).hp == 158); // Pidgeot no adyacente a p1a
+        CHECK(b.Get(1,1).hp == 217 && b.Get(1,2).hp == 195);
+        CHECK(rng.Empty());
+    }
+    { // EQ center
+        ScriptedRng rng({0,0,0,0,0, 0,0,0,0, 15,15, 15,15, 15,15, 15,15});
+        Battle b(d, Format::Triples, TTeam({Mon("pikachu", 50, {"splash"}), Mon("mew", 50, {"earthquake"}), Mon("blastoise", 50, {"splash"})}),
+                 TTeam({Mon("pidgeot", 50, {"splash"}), Mon("blissey", 50, {"splash"}), Mon("snorlax", 50, {"splash"})}), rng);
+        b.Start();
+        for (int s = 0; s < 2; ++s) for (int sl = 0; sl < 3; ++sl) CHECK(b.ChooseMove(s, sl, 0));
+        b.ChooseMove(0,1,0);
+        b.Step();
+        CHECK(b.Get(0,0).fainted && b.Get(0,2).hp == 126);
+        CHECK(b.Get(1,0).hp == 158 && b.Get(1,1).hp == 217 && b.Get(1,2).hp == 195);
+        CHECK(rng.Empty());
+    }
+    { // Dazzling Gleam edge
+        ScriptedRng rng({0,0,0,0,0, 0,0, 15,15, 15,15});
+        Battle b(d, Format::Triples, TTeam({Mon("mew", 50, {"dazzlinggleam"}), Mon("pikachu", 50, {"splash"}), Mon("blastoise", 50, {"splash"})}),
+                 TTeam({Mon("pidgeot", 50, {"splash"}), Mon("blissey", 50, {"splash"}), Mon("snorlax", 50, {"splash"})}), rng);
+        b.Start();
+        for (int s = 0; s < 2; ++s) for (int sl = 0; sl < 3; ++sl) CHECK(b.ChooseMove(s, sl, 0));
+        b.ChooseMove(0,0,0);
+        b.Step();
+        CHECK(b.Get(1,0).hp == 158 && b.Get(1,1).hp == 312 && b.Get(1,2).hp == 214);
+        CHECK(rng.Empty());
+    }
+    { // Shift p1a Mew -> center
+        ScriptedRng rng({});
+        Battle b(d, Format::Triples, TTeam({Mon("mew", 50, {"splash"}), Mon("pikachu", 50, {"splash"}), Mon("blastoise", 50, {"splash"})}),
+                 TTeam({Mon("talonflame", 50, {"splash"}), Mon("blissey", 50, {"splash"}), Mon("snorlax", 50, {"splash"})}), rng);
+        b.Start();
+        for (int sl = 0; sl < 3; ++sl) CHECK(b.ChooseMove(1, sl, 0));
+        CHECK(b.ChooseShift(0, 0));
+        CHECK(!b.ChooseShift(0, 1));
+        for (int sl = 1; sl < 3; ++sl) CHECK(b.ChooseMove(0, sl, 0));
+        CHECK(b.AllChosen());
+        b.Step();
+        CHECK(b.Get(0,0).speciesId == "pikachu" && b.Get(0,1).speciesId == "mew");
+        CHECK(b.FindEvent(EventType::Swapped) != nullptr);
+        CHECK(rng.Empty());
+    }
+}
+
+TEST(target_tables_and_random_target) {
+    CcData& d = D();
+    // Tabla §2.2 dobles: p1a normal/adjacentFoe/adjacentAlly/adjacentAllyOrSelf/any
+    {
+        ScriptedRng rng({});
+        Battle b(d, Format::Doubles, DTeam({Mon("mew", 50, {"tackle"})}), DTeam({Mon("snorlax", 50, {"splash"})}), rng);
+        CHECK(b.GetFormat() == Format::Doubles);
+        // p1a (side0 slot0): normal -2,-1? en dobles: aliado -2 (slot1) y rivales +1,+2
+        CHECK(b.IsValidTargetLoc(0,0, 0,1, "normal"));
+        CHECK(b.IsValidTargetLoc(0,0, 1,0, "normal") && b.IsValidTargetLoc(0,0, 1,1, "normal"));
+        CHECK(!b.IsValidTargetLoc(0,0, 0,0, "normal"));
+        CHECK(b.IsValidTargetLoc(0,0, 0,1, "adjacentAlly"));
+        CHECK(!b.IsValidTargetLoc(0,0, 1,0, "adjacentAlly"));
+        CHECK(b.IsValidTargetLoc(0,0, 0,0, "adjacentAllyOrSelf"));
+        CHECK(b.IsValidTargetLoc(0,0, 0,1, "adjacentAllyOrSelf"));
+        CHECK(!b.IsValidTargetLoc(0,0, 1,0, "adjacentAllyOrSelf"));
+        CHECK(b.IsValidTargetLoc(0,0, 1,0, "adjacentFoe") && !b.IsValidTargetLoc(0,0, 0,1, "adjacentFoe"));
+        CHECK(b.IsValidTargetLoc(0,0, 0,1, "any") && b.IsValidTargetLoc(0,0, 1,0, "any") && !b.IsValidTargetLoc(0,0, 0,0, "any"));
+    }
+    { // Triples tabla
+        ScriptedRng rng({});
+        Battle b(d, Format::Triples, TTeam({Mon("mew", 50, {"tackle"})}), TTeam({Mon("snorlax", 50, {"splash"})}), rng);
+        // p1a (loc -1): normal {-2, +2, +3}; no -3, no +1
+        CHECK(b.IsValidTargetLoc(0,0, 0,1, "normal"));
+        CHECK(b.IsValidTargetLoc(0,0, 1,1, "normal"));
+        CHECK(b.IsValidTargetLoc(0,0, 1,2, "normal"));
+        CHECK(!b.IsValidTargetLoc(0,0, 0,2, "normal"));
+        CHECK(!b.IsValidTargetLoc(0,0, 1,0, "normal"));
+        // p1b centro (loc -2): normal {-3,-1,+1,+2,+3}
+        CHECK(b.IsValidTargetLoc(0,1, 0,0, "normal") && b.IsValidTargetLoc(0,1, 0,2, "normal"));
+        CHECK(b.IsValidTargetLoc(0,1, 1,0, "normal") && b.IsValidTargetLoc(0,1, 1,1, "normal") && b.IsValidTargetLoc(0,1, 1,2, "normal"));
+        CHECK(!b.IsValidTargetLoc(0,1, 0,1, "normal"));
+        // p1c extremo (loc -3): normal {-2, +1, +2}; no +3
+        CHECK(!b.IsValidTargetLoc(0,2, 1,2, "normal"));
+        CHECK(b.IsValidTargetLoc(0,2, 1,0, "normal") && b.IsValidTargetLoc(0,2, 1,1, "normal") && b.IsValidTargetLoc(0,2, 0,1, "normal"));
+        // any sin adyacencia: p1a -> p1c (-3) y p2a (+1)
+        CHECK(b.IsValidTargetLoc(0,0, 0,2, "any") && b.IsValidTargetLoc(0,0, 1,0, "any"));
+        CHECK(!b.IsValidTargetLoc(0,0, 0,0, "any"));
+        // adjacentFoe p1a: p2b,p2c (no p2a); p1b: p2a,p2b,p2c; p1c: p2a,p2b
+        CHECK(!b.IsValidTargetLoc(0,0, 1,0, "adjacentFoe") && b.IsValidTargetLoc(0,0, 1,1, "adjacentFoe") && b.IsValidTargetLoc(0,0, 1,2, "adjacentFoe"));
+        CHECK(b.IsValidTargetLoc(0,1, 1,0, "adjacentFoe") && b.IsValidTargetLoc(0,1, 1,1, "adjacentFoe") && b.IsValidTargetLoc(0,1, 1,2, "adjacentFoe"));
+        CHECK(b.IsValidTargetLoc(0,2, 1,0, "adjacentFoe") && b.IsValidTargetLoc(0,2, 1,1, "adjacentFoe") && !b.IsValidTargetLoc(0,2, 1,2, "adjacentFoe"));
+    }
+}
+
+TEST(doubles_more_goldens) {
+    CcData& d = D();
+    { // Telepathy ally ignored, still spread
+        ScriptedRng rng({0,0,0,0, 0,0, 23,15, 23,15});
+        Battle b(d, Format::Doubles, DTeam({Mon("mew", 50, {"surf"}), MonAb("gardevoir", 50, "telepathy", {"splash"})}),
+                 DTeam({Mon("pikachu", 50, {"splash"}), Mon("blastoise", 50, {"splash"})}), rng);
+        b.Start(); BothSplash(b); b.ChooseMove(0,0,0); b.Step();
+        CHECK(b.Get(0,1).hp == 143 && b.Get(1,0).hp == 66 && b.Get(1,1).hp == 142);
+        CHECK(rng.Empty());
+    }
+    { // Life Dew 2 turns
+        ScriptedRng rng({0,23,15, 0,0,0,0});
+        Battle b(d, Format::Doubles, DTeam({Mon("mew", 50, {"splash", "lifedew"}), Mon("pikachu", 50, {"splash"})}),
+                 DTeam({Mon("blastoise", 50, {"hydropump", "splash"}), Mon("blissey", 50, {"splash"})}), rng);
+        b.Start(); BothSplash(b); b.ChooseMove(1,0,0, 0,0); b.Step();
+        CHECK(b.Get(0,0).hp == 120);
+        BothSplash(b); b.ChooseMove(0,0,1); b.ChooseMove(1,0,1); b.Step();
+        CHECK(b.Get(0,0).hp == 164 && b.Get(0,1).hp == 110);
+        CHECK(rng.Empty());
+    }
+    { // Diamond Storm self/selfsecondaries
+        ScriptedRng rng({0,0,0,0, 0,0, 23,15, 23,15, 0,0,0});
+        Battle b(d, Format::Doubles, DTeam({Mon("mew", 50, {"diamondstorm"}), Mon("snorlax", 50, {"splash"})}),
+                 DTeam({Mon("blissey", 50, {"splash"}), Mon("blastoise", 50, {"splash"})}), rng);
+        b.Start(); BothSplash(b); b.ChooseMove(0,0,0); b.Step();
+        CHECK(b.Get(0,0).boosts[StatDef] == 2);
+        CHECK(b.Get(1,0).hp == 217 && b.Get(1,1).hp == 126);
+        CHECK(rng.Empty());
+    }
+    { // Dragon Darts smartTarget: 2 hits, 2 targets, no spread
+        ScriptedRng rng({0,0, 23,15, 23,15});
+        Battle b(d, Format::Doubles, DTeam({Mon("mew", 50, {"dragondarts"}), Mon("snorlax", 50, {"splash"})}),
+                 DTeam({Mon("blastoise", 50, {"splash"}), Mon("blissey", 50, {"splash"})}), rng);
+        b.Start(); BothSplash(b); b.ChooseMove(0,0,0, 1,0); b.Step();
+        CHECK(b.Get(1,0).hp == 134 && b.Get(1,1).hp == 254);
+        CHECK(rng.Empty());
+    }
+    { // Snipe Shot ignores Follow Me
+        ScriptedRng rng({0,23,15});
+        Battle b(d, Format::Doubles, DTeam({Mon("mew", 50, {"snipeshot"}), Mon("snorlax", 50, {"splash"})}),
+                 DTeam({Mon("clefable", 50, {"followme"}), Mon("blastoise", 50, {"splash"})}), rng);
+        b.Start(); BothSplash(b); b.ChooseMove(0,0,0, 1,1); b.ChooseMove(1,0,0); b.Step();
+        CHECK(b.Get(1,0).hp == 170 && b.Get(1,1).hp == 140);
+        CHECK(rng.Empty());
+    }
+    { // Hospitality on switch in
+        ScriptedRng rng({0,23,15});
+        Battle b(d, Format::Doubles, DTeam({Mon("mew", 50, {"splash"}), Mon("snorlax", 50, {"splash"}), MonAb("clefairy", 50, "hospitality", {"splash"})}),
+                 DTeam({Mon("blastoise", 50, {"hydropump", "splash"}), Mon("blissey", 50, {"splash"})}), rng);
+        b.Start(); BothSplash(b); b.ChooseMove(1,0,0, 0,0); b.Step();
+        CHECK(b.Get(0,0).hp == 120);
+        BothSplash(b); b.ChooseSwitch(0,1,2); b.ChooseMove(1,0,1); b.Step();
+        CHECK(b.Get(0,0).hp == 163 && b.Get(0,1).speciesId == "clefairy" && b.Get(0,1).hp == 145);
+        CHECK(rng.Empty());
+    }
+    { // Plus/Minus
+        ScriptedRng rng({0,23,15,99});
+        Battle b(d, Format::Doubles, DTeam({MonAb("mew", 50, "plus", {"thunderbolt"}), MonAb("charmander", 50, "plus", {"splash"})}),
+                 DTeam({Mon("snorlax", 50, {"splash"}), Mon("blastoise", 50, {"splash"})}), rng);
+        b.Start(); BothSplash(b); b.ChooseMove(0,0,0, 1,0); b.Step();
+        CHECK(b.Get(1,0).hp == 188);
+        CHECK(rng.Empty());
+    }
+    { // single foe Dazzling Gleam no spread
+        ScriptedRng rng({0,23,15,99, 0,0,0,0, 0,23,15});
+        std::vector<BattlePokemon> p2 = {Mon("blastoise", 5, {"splash"}), Mon("blissey", 50, {"splash"})};
+        Battle b(d, Format::Doubles, DTeam({Mon("mew", 50, {"psychic", "dazzlinggleam"}), Mon("snorlax", 50, {"splash"})}), p2, rng);
+        b.Start(); BothSplash(b); b.ChooseMove(0,0,0, 1,0); b.Step();
+        CHECK(b.Get(1,0).fainted);
+        // T2: solo el slot vivo de p2 elige
+        b.ChooseMove(0,0,1); b.ChooseMove(0,1,0); b.ChooseMove(1,1,0); b.Step();
+        CHECK(b.Get(1,1).hp == 306);
+        CHECK(rng.Empty());
+    }
+    { // ally immune (Pidgeot) still spreads EQ; Pidgeot acts first (re-sort extra noise)
+        ScriptedRng rng({0,23,15,99, 0,0,0,0,0, 0,23,15});
+        std::vector<BattlePokemon> p2 = {Mon("blastoise", 5, {"splash"}), Mon("snorlax", 50, {"splash"})};
+        Battle b(d, Format::Doubles, DTeam({Mon("mew", 50, {"psychic", "earthquake"}), Mon("pidgeot", 50, {"splash"})}), p2, rng);
+        b.Start(); BothSplash(b); b.ChooseMove(0,0,0, 1,0); b.Step();
+        CHECK(b.Get(1,0).fainted);
+        b.ChooseMove(0,0,1); b.ChooseMove(0,1,0); b.ChooseMove(1,1,0); b.Step();
+        CHECK(b.Get(0,1).hp == 158 && b.Get(1,1).hp == 195);
+        CHECK(rng.Empty());
+    }
+    { // Surf ignores Follow Me but Follow Me acts first => extra re-sort noise
+        ScriptedRng rng({0,0,0,0,0, 0,0,0, 23,15, 23,15, 23,15});
+        Battle b(d, Format::Doubles, DTeam({Mon("mew", 50, {"surf"}), Mon("snorlax", 50, {"splash"})}),
+                 DTeam({Mon("clefable", 50, {"followme"}), Mon("blastoise", 50, {"splash"})}), rng);
+        b.Start(); BothSplash(b); b.ChooseMove(0,0,0); b.ChooseMove(1,0,0); b.Step();
+        CHECK(b.Get(0,1).hp == 212 && b.Get(1,0).hp == 142 && b.Get(1,1).hp == 142);
+        CHECK(rng.Empty());
+    }
+    { // Rage Powder + Safety Goggles; Coaching
+        ScriptedRng rng({0,23,15});
+        Battle b(d, Format::Doubles, DTeam({MonIt("venusaur", 50, "", "safetygoggles", {"tackle"}), Mon("charmander", 50, {"splash"})}),
+                 DTeam({Mon("amoonguss", 50, {"ragepowder"}), Mon("blastoise", 50, {"splash"})}), rng);
+        b.Start(); BothSplash(b); b.ChooseMove(0,0,0, 1,1); b.ChooseMove(1,0,0); b.Step();
+        CHECK(b.Get(1,1).hp == 141);
+        CHECK(rng.Empty());
+    }
+    {
+        ScriptedRng rng({});
+        Battle b(d, Format::Doubles, DTeam({Mon("mew", 50, {"coaching"}), Mon("pikachu", 50, {"splash"})}),
+                 DTeam({Mon("snorlax", 50, {"splash"}), Mon("blastoise", 50, {"splash"})}), rng);
+        b.Start(); BothSplash(b); b.ChooseMove(0,0,0, 0,1); b.Step();
+        CHECK(b.Get(0,1).boosts[StatAtk] == 1 && b.Get(0,1).boosts[StatDef] == 1);
+        CHECK(rng.Empty());
+    }
+}
+
+TEST(triples_center_dgleam_and_autocenter) {
+    CcData& d = D();
+    { // Dazzling Gleam desde centro (Gen9: 5 llamadas objetivo por re-sort dinamico vs 3 en gen6)
+        ScriptedRng rng({0,0,0,0,0, 0,0,0, 15,15, 15,15, 15,15});
+        Battle b(d, Format::Triples, TTeam({Mon("pikachu", 50, {"splash"}), Mon("mew", 50, {"dazzlinggleam"}), Mon("blastoise", 50, {"splash"})}),
+                 TTeam({Mon("pidgeot", 50, {"splash"}), Mon("blissey", 50, {"splash"}), Mon("snorlax", 50, {"splash"})}), rng);
+        b.Start();
+        for (int s = 0; s < 2; ++s) for (int sl = 0; sl < 3; ++sl) CHECK(b.ChooseMove(s, sl, 0));
+        b.ChooseMove(0,1,0);
+        b.Step();
+        CHECK(b.Get(1,0).hp == 128 && b.Get(1,1).hp == 312 && b.Get(1,2).hp == 214);
+        CHECK(rng.Empty());
+    }
+    { // Auto-centro en triples: ambos bandos con 1 vivo en el extremo -> ambos al centro
+        std::vector<int> q;
+        for (int i = 0; i < 9; ++i) q.push_back(0);          // 9 llamadas random(3) de objetivo
+        for (int i = 0; i < 4; ++i) q.push_back(0);          // 4 precisiones random(100): 2 de DG + 2 de Surf
+        for (int i = 0; i < 4; ++i) { q.push_back(23); q.push_back(15); } // 4 (crit,dmg)
+        ScriptedRng rng(q);
+        Battle b(d, Format::Triples, TTeam({Mon("mew", 50, {"surf"}), Mon("pikachu", 50, {"splash"}), Mon("blastoise", 50, {"splash"})}),
+                 TTeam({Mon("pidgeot", 50, {"dazzlinggleam"}), Mon("blissey", 50, {"splash"}), Mon("snorlax", 50, {"splash"})}), rng);
+        b.Start();
+        b.Mutable(0,1).hp = 1;   // Pikachu
+        b.Mutable(0,2).hp = 1;   // Blastoise
+        b.Mutable(1,1).hp = 1;   // Blissey
+        b.Mutable(1,2).hp = 1;   // Snorlax
+        for (int s = 0; s < 2; ++s) for (int sl = 0; sl < 3; ++sl) CHECK(b.ChooseMove(s, sl, 0));
+        b.ChooseMove(0,0,0); // Mew Surf
+        b.ChooseMove(1,0,0); // Pidgeot Dazzling Gleam
+        b.Step();
+        CHECK(b.Get(0,0).fainted && b.Get(0,1).speciesId == "mew" && !b.Get(0,1).fainted);
+        CHECK(b.Get(0,2).fainted);
+        CHECK(b.Get(1,0).fainted && b.Get(1,1).speciesId == "pidgeot" && !b.Get(1,1).fainted);
+        CHECK(b.Get(1,2).fainted);
+        CHECK(b.Get(0,1).hp > 0 && b.Get(1,1).hp > 0);
+        CHECK(b.Winner() == -1);
+        CHECK(rng.Empty());
+    }
+}
+
+TEST(doubles_partial_replacement) {
+    CcData& d = D();
+    ScriptedRng rng({0,0,0,0, 0,0, 23,15, 23,15});
+    std::vector<BattlePokemon> p2 = {Mon("blastoise", 5, {"splash"}), Mon("pikachu", 5, {"splash"}), Mon("pidgeot", 50, {"splash"})};
+    Battle b(d, Format::Doubles, DTeam({Mon("mew", 50, {"dazzlinggleam", "splash"})}), p2, rng);
+    b.Start(); BothSplash(b); b.Step();
+    CHECK(b.Get(1,0).fainted && b.Get(1,1).fainted);
+    CHECK(b.NeedsReplacement(1) && b.NeedsReplacement(1,0) && b.NeedsReplacement(1,1));
+    const int turn = b.TurnCount();
+    // Solo hay 1 banca viva: se puede cubrir una de las dos ranuras; la otra queda faida.
+    CHECK(b.ChooseReplacement(1, 1, 2));
+    CHECK(b.AllChosen());
+    b.Step();
+    CHECK(b.Get(1,0).fainted && b.Get(1,1).speciesId == "pidgeot" && !b.Get(1,1).fainted);
+    CHECK(!b.NeedsReplacement(1));
+    CHECK(b.TurnCount() == turn);
+    CHECK(rng.Empty());
+    // Siguiente turno: solo el slot vivo elige.
+    b.ChooseMove(0,0,1); b.ChooseMove(0,1,0); b.ChooseMove(1,1,0);
+    CHECK(b.AllChosen());
+    b.Step();
+    CHECK(b.TurnCount() == turn + 1);
+    CHECK(rng.Empty());
+}
+
+
+TEST(m1m_api_validation_and_switch_order) {
+    CcData& d = D();
+    { // validacion de elecciones y objetivos
+        ScriptedRng rng({});
+        Battle b(d, Format::Doubles, DTeam({Mon("mew", 50, {"tackle", "surf"}), Mon("snorlax", 50, {"splash"})}),
+                 DTeam({Mon("pikachu", 50, {"splash"}), Mon("blastoise", 50, {"splash"})}), rng);
+        b.Start();
+        // Tackle (normal) exige objetivo valido en dobles; Surf (allAdjacent) lo rechaza.
+        CHECK(!b.ChooseMove(0, 0, 0));
+        CHECK(!b.ChooseMove(0, 0, 0, 0, 0)); // no puede apuntarse a si mismo
+        CHECK(b.ChooseMove(0, 0, 0, 1, 1));
+        CHECK(!b.ChooseMove(0, 0, 1, 1, 1));
+        CHECK(b.ChooseMove(0, 0, 1));
+        CHECK(b.IsValidMoveChoice(0, 0, 1, -1, -1));
+        CHECK(!b.IsValidSwitchChoice(0, 0, 0)); // activo
+        CHECK(b.IsValidSwitchChoice(0, 0, 2));  // banca viva
+        CHECK(!b.ChooseSwitch(0, 1, 1));        // ya activo
+    }
+    { // Triples: adyacencia estricta y any sin adyacencia
+        ScriptedRng rng({});
+        Battle b(d, Format::Triples, TTeam({Mon("mew", 50, {"tackle", "healpulse"}), Mon("pikachu", 50, {"splash"}), Mon("blastoise", 50, {"splash"})}),
+                 TTeam({Mon("pidgeot", 50, {"splash"}), Mon("blissey", 50, {"splash"}), Mon("snorlax", 50, {"splash"})}), rng);
+        b.Start();
+        CHECK(b.IsValidMoveChoice(0, 0, 0, 0, 1));  // aliado adyacente
+        CHECK(!b.IsValidMoveChoice(0, 0, 0, 0, 2)); // aliado lejano no adyacente
+        CHECK(b.IsValidMoveChoice(0, 0, 0, 1, 1));  // rival adyacente (p2b)
+        CHECK(b.IsValidMoveChoice(0, 0, 0, 1, 2));  // rival adyacente (p2c)
+        CHECK(!b.IsValidMoveChoice(0, 0, 0, 1, 0)); // rival extremo opuesto no adyacente
+        CHECK(b.IsValidMoveChoice(0, 0, 1, 0, 2));  // Heal Pulse (any) alcanza al aliado lejano
+        CHECK(!b.IsValidMoveChoice(0, 0, 1, 0, 0)); // any no permite apuntarse a si mismo
+        CHECK(!b.IsValidShift(0, 1));               // centro no puede shift
+        CHECK(b.IsValidShift(0, 0) && b.IsValidShift(0, 2));
+    }
+    { // Reemplazos: dos caidos, no se puede repetir banca
+        ScriptedRng rng({});
+        Battle b(d, Format::Doubles, DTeam({Mon("mew", 50, {"splash"})}), DTeam({Mon("snorlax", 50, {"splash"})}), rng);
+        b.Start();
+        b.Mutable(0, 0).fainted = true; b.Mutable(0, 0).hp = 0;
+        b.Mutable(0, 1).fainted = true; b.Mutable(0, 1).hp = 0;
+        CHECK(b.ChooseReplacement(0, 0, 2));
+        CHECK(!b.ChooseReplacement(0, 1, 2)); // banca repetida
+        CHECK(!b.ChooseReplacement(0, 1, 0)); // activo
+        CHECK(b.ChooseReplacement(0, 1, 3));
+        CHECK(b.AllChosen());
+        CHECK(!b.ChooseReplacement(0, 0, 3)); // banca ya asignada a la otra ranura
+    }
+    { // Cambio voluntario (order 103) antes que Quick Attack (+1); el atacante golpea al entrante
+        ScriptedRng rng({0, 23, 15});
+        Battle b(d, Format::Doubles,
+                 DTeam({Mon("mew", 50, {"splash"}), Mon("snorlax", 50, {"splash"}), Mon("pidgeot", 50, {"splash"})}),
+                 DTeam({Mon("pikachu", 50, {"quickattack"}), Mon("blastoise", 50, {"splash"})}), rng);
+        b.Start();
+        CHECK(b.ChooseSwitch(0, 0, 2));
+        CHECK(b.ChooseMove(0, 1, 0));
+        CHECK(b.ChooseMove(1, 0, 0, 0, 0));
+        CHECK(b.ChooseMove(1, 1, 0));
+        CHECK(b.AllChosen());
+        b.Step();
+        CHECK(b.ActiveIndex(0, 0) == 2 && b.Get(0, 0).speciesId == "pidgeot");
+        CHECK(b.Get(0, 0).hp < 158 && b.Get(0, 0).hp > 0);
+        CHECK(!b.Get(0, 0).newlySwitched); // el cambio voluntario entra newlySwitched=true y se limpia al final del turno
+        CHECK(rng.Empty());
+    }
+}
+
+
+
+// ---------------------------------------------------------------- M1m x M1l-b/M1l-d/M1n-a: interacciones multi-ranura
+
+TEST(m1m_doubles_m1lb_volatiles_by_slot) {
+    CcData& d = D();
+    // Leech Seed desde la ranura 0 al rival de la ranura 1: drena 11 (95->84) y cura a la ranura 0 (50->61),
+    // no a la ranura aliada 1. Showdown: p2b Magikarp 84/95, p1a Mew 61/175.
+    {
+        ScriptedRng rng(std::vector<int>(80, 0));
+        Battle b(d, Format::Doubles,
+                 DTeam({Mon("mew", 50, {"leechseed", "taunt", "splash"}), Mon("snorlax", 50, {"splash"})}),
+                 DTeam({Mon("snorlax", 50, {"splash"}), Mon("magikarp", 50, {"splash"})}), rng);
+        b.Start();
+        b.Mutable(0, 0).hp = 50;
+        CHECK(b.ChooseMove(0, 0, 0, 1, 1));
+        CHECK(b.ChooseMove(0, 1, 0));
+        CHECK(b.ChooseMove(1, 0, 0));
+        CHECK(b.ChooseMove(1, 1, 0));
+        b.Step();
+        CHECK(b.Get(1, 1).hp == 84 && b.Get(1, 1).leechSeed && b.IsSeeded(1, 1) && !b.IsSeeded(1, 0));
+        CHECK(b.Get(1, 0).hp == 235 && b.Get(0, 1).hp == 235);
+        CHECK(b.Get(0, 0).hp == 61);
+        CHECK(b.Get(1, 1).leechSeedSourceSide == 0 && b.Get(1, 1).leechSeedSourceSlot == 0);
+        bool drainOk = false, healOk = false;
+        for (const Event& e : b.Events()) {
+            if (e.type == EventType::Damage && e.text == "leechseed") {
+                drainOk = e.side == 1 && e.slot == 1 && e.otherSide == 0 && e.otherSlot == 0 && e.value == 11;
+            }
+            if (e.type == EventType::Heal && e.text == "leechseed") {
+                healOk = e.side == 0 && e.slot == 0 && e.otherSide == 1 && e.otherSlot == 1 && e.value == 11;
+            }
+        }
+        CHECK(drainOk && healOk);
+        CHECK(rng.Overdraws() == 0);
+    }
+    // Taunt por ranura: solo p2b Magikarp queda taunteado; su Splash se bloquea y su lastTurnMoveSucceeded=false,
+    // mientras p2a Snorlax (sin taunt) termina con exito.
+    {
+        ScriptedRng rng(std::vector<int>(80, 0));
+        Battle b(d, Format::Doubles,
+                 DTeam({Mon("mew", 50, {"taunt", "splash"}), Mon("snorlax", 50, {"growl", "splash"})}),
+                 DTeam({Mon("snorlax", 50, {"splash", "tackle"}), Mon("magikarp", 50, {"splash", "tackle"})}), rng);
+        b.Start();
+        CHECK(b.ChooseMove(0, 0, 0, 1, 1));
+        CHECK(b.ChooseMove(0, 1, 0));
+        CHECK(b.ChooseMove(1, 0, 0));
+        CHECK(b.ChooseMove(1, 1, 0));
+        b.Step();
+        CHECK(b.IsTaunted(1, 1) && b.TauntTurns(1, 1) > 0 && !b.IsTaunted(1, 0));
+        CHECK(!b.IsValidMoveChoice(1, 1, 0, -1, -1)); // Splash (estado) bloqueado en la ranura 1
+        CHECK(b.IsValidMoveChoice(1, 0, 0, -1, -1));  // Splash legal en la ranura 0
+        CHECK(b.Get(1, 0).boosts[StatAtk] == -1 && b.Get(1, 1).boosts[StatAtk] == -1);
+        CHECK(b.Get(1, 1).lastTurnMoveSucceeded == false && b.Get(1, 1).lastTurnMoveFailed == true);
+        CHECK(b.Get(1, 0).lastTurnMoveSucceeded == true && !b.Get(1, 0).lastTurnMoveFailed);
+        const Event* f = b.FindEvent(EventType::Failed, 1, 1);
+        CHECK(f != nullptr && f->text == "taunt");
+        CHECK(rng.Overdraws() == 0);
+    }
+    // Encore por ranura: Mew fuerza Splash en p2b; Magikarp habia elegido Tackle y acaba usando Splash (no daña).
+    {
+        ScriptedRng rng(std::vector<int>(100, 0));
+        Battle b(d, Format::Doubles,
+                 DTeam({Mon("mew", 50, {"encore", "splash"}), Mon("snorlax", 50, {"splash"})}),
+                 DTeam({Mon("snorlax", 50, {"splash", "tackle"}), Mon("magikarp", 50, {"splash", "tackle"})}), rng);
+        b.Start();
+        CHECK(b.ChooseMove(0, 0, 1));
+        CHECK(b.ChooseMove(0, 1, 0));
+        CHECK(b.ChooseMove(1, 0, 0));
+        CHECK(b.ChooseMove(1, 1, 0));
+        b.Step();
+        CHECK(b.ChooseMove(0, 0, 0, 1, 1));
+        CHECK(b.ChooseMove(0, 1, 0));
+        CHECK(b.ChooseMove(1, 0, 0));
+        CHECK(b.ChooseMove(1, 1, 1, 0, 0)); // Tackle elegido antes del Encore
+        b.Step();
+        CHECK(b.Get(1, 1).encoreTurns > 0 && b.Get(1, 1).encoreMoveId == "splash");
+        CHECK(b.Get(1, 0).encoreTurns == 0 && b.Get(1, 0).encoreMoveId.empty());
+        CHECK(b.Get(1, 1).lastMoveId == "splash" && b.Get(1, 0).lastMoveId == "splash");
+        CHECK(b.Get(0, 0).hp == 175 && b.Get(0, 1).hp == 235 && b.Get(1, 1).hp == 95);
+        CHECK(rng.Overdraws() == 0);
+    }
+    // Disable de un movimiento spread (Earthquake) por ranura: en el turno 1 golpea a los 3 adyacentes con criticos
+    // (Showdown con cola a 0: p1a 120, p1b 157, p2b 99); en el turno 2 BeforeMoveChecksMulti bloquea Earthquake.
+    {
+        ScriptedRng rng(std::vector<int>(200, 0));
+        Battle b(d, Format::Doubles,
+                 DTeam({Mon("mew", 50, {"disable", "splash"}), Mon("snorlax", 50, {"splash"})}),
+                 DTeam({Mon("snorlax", 50, {"earthquake", "splash"}), Mon("blastoise", 50, {"splash"})}), rng);
+        b.Start();
+        CHECK(b.ChooseMove(0, 0, 1));
+        CHECK(b.ChooseMove(0, 1, 0));
+        CHECK(b.ChooseMove(1, 0, 0));
+        CHECK(b.ChooseMove(1, 1, 0));
+        b.Step();
+        CHECK(b.Get(0, 0).hp == 120 && b.Get(0, 1).hp == 157 && b.Get(1, 0).hp == 235 && b.Get(1, 1).hp == 99);
+        CHECK(b.ChooseMove(0, 0, 0, 1, 0)); // Disable a p2a Snorlax
+        CHECK(b.ChooseMove(0, 1, 0));
+        CHECK(b.ChooseMove(1, 0, 0)); // Earthquake elegido antes del Disable
+        CHECK(b.ChooseMove(1, 1, 0));
+        b.Step();
+        CHECK(b.Get(1, 0).disableMoveId == "earthquake" && b.IsDisabled(1, 0));
+        CHECK(!b.IsDisabled(1, 1));
+        CHECK(b.Get(0, 0).hp == 120 && b.Get(0, 1).hp == 157 && b.Get(1, 1).hp == 99);
+        const Event* f = b.FindEvent(EventType::Failed, 1, 0);
+        CHECK(f != nullptr && f->text == "disable");
+        CHECK(rng.Overdraws() == 0);
+    }
+    // Trampas parciales por ranura: Fire Spin de p1a a p2b (95->59->48 con residual); al salir la fuente,
+    // el residual del turno 2 limpia partiallytrapped sin dañar (48 sigue igual) y no afecta a p2a.
+    {
+        ScriptedRng rng(std::vector<int>(150, 0));
+        Battle b(d, Format::Doubles,
+                 DTeam({Mon("mew", 50, {"firespin", "splash"}), Mon("snorlax", 50, {"splash"}), Mon("pikachu", 50, {"splash"})}),
+                 DTeam({Mon("snorlax", 50, {"splash"}), Mon("magikarp", 50, {"splash"})}), rng);
+        b.Start();
+        CHECK(b.ChooseMove(0, 0, 0, 1, 1));
+        CHECK(b.ChooseMove(0, 1, 0));
+        CHECK(b.ChooseMove(1, 0, 0));
+        CHECK(b.ChooseMove(1, 1, 0));
+        b.Step();
+        CHECK(b.Get(1, 1).hp == 48 && b.Get(1, 0).hp == 235);
+        CHECK(b.PartialTrapTurns(1, 1) == 4 && b.PartialTrapMove(1, 1) == "firespin");
+        CHECK(b.ChooseSwitch(0, 0, 2)); // Mew -> Pikachu
+        CHECK(b.ChooseMove(0, 1, 0));
+        CHECK(b.ChooseMove(1, 0, 0));
+        CHECK(b.ChooseMove(1, 1, 0));
+        b.Step();
+        CHECK(b.Get(0, 0).speciesId == "pikachu");
+        CHECK(b.Get(1, 1).hp == 48 && b.PartialTrapTurns(1, 1) == 0 && b.Get(1, 1).partialTrapMove.empty());
+        CHECK(rng.Overdraws() == 0);
+    }
+    // Perish Song residual por ranura: solo la ranura marcada (p2b) cae; el resto sigue vivo.
+    {
+        ScriptedRng rng(std::vector<int>(60, 0));
+        Battle b(d, Format::Doubles,
+                 DTeam({Mon("mew", 50, {"splash"}), Mon("snorlax", 50, {"splash"})}),
+                 DTeam({Mon("snorlax", 50, {"splash"}), Mon("magikarp", 50, {"splash"})}), rng);
+        b.Start();
+        BothSplash(b);
+        b.Mutable(1, 1).perishTurns = 1;
+        b.Step();
+        CHECK(b.Get(1, 1).fainted && b.Get(1, 1).hp == 0);
+        CHECK(!b.Get(1, 0).fainted && !b.Get(0, 0).fainted && !b.Get(0, 1).fainted);
+        CHECK(b.Winner() == -1);
+        CHECK(rng.Overdraws() == 0);
+    }
+}
+
+TEST(m1m_doubles_m1ld_counter_and_spread_destinybond) {
+    CcData& d = D();
+    // Counter en dobles: p2b Magikarp Tackle a p1a Mew (crit 9: 175->166); Counter (prioridad -5) devuelve 18
+    // al ultimo atacante real (p2b 95->77), no a p2a Snorlax (235).
+    {
+        ScriptedRng rng(std::vector<int>(120, 0));
+        Battle b(d, Format::Doubles,
+                 DTeam({Mon("mew", 50, {"counter", "splash"}), Mon("snorlax", 50, {"splash"})}),
+                 DTeam({Mon("snorlax", 50, {"splash"}), Mon("magikarp", 50, {"splash", "tackle"})}), rng);
+        b.Start();
+        CHECK(b.ChooseMove(0, 0, 1));
+        CHECK(b.ChooseMove(0, 1, 0));
+        CHECK(b.ChooseMove(1, 0, 0));
+        CHECK(b.ChooseMove(1, 1, 0));
+        b.Step();
+        CHECK(b.Get(0, 0).hp == 175 && b.Get(1, 1).hp == 95);
+        CHECK(b.ChooseMove(0, 0, 0)); // Counter (objetivo scripted)
+        CHECK(b.ChooseMove(0, 1, 0));
+        CHECK(b.ChooseMove(1, 0, 0));
+        CHECK(b.ChooseMove(1, 1, 1, 0, 0)); // Tackle -> p1a Mew
+        b.Step();
+        CHECK(b.Get(0, 0).hp == 166 && b.Get(1, 1).hp == 77 && b.Get(1, 0).hp == 235);
+        const Event* dmg = b.FindEvent(EventType::Damage, 1, 1);
+        CHECK(dmg != nullptr && dmg->moveId == "counter" && dmg->value == 18);
+        CHECK(!b.Get(0, 0).counterArmed && b.Get(0, 0).lastFoeAttackerSide == -1);
+        CHECK(rng.Overdraws() == 0);
+    }
+    // Mirror Coat en dobles: Water Gun de p2b (15: 175->160) devuelve 30 a p2b (95->65).
+    {
+        ScriptedRng rng(std::vector<int>(120, 0));
+        Battle b(d, Format::Doubles,
+                 DTeam({Mon("mew", 50, {"mirrorcoat", "splash"}), Mon("snorlax", 50, {"splash"})}),
+                 DTeam({Mon("snorlax", 50, {"splash"}), Mon("magikarp", 50, {"splash", "watergun"})}), rng);
+        b.Start();
+        CHECK(b.ChooseMove(0, 0, 1));
+        CHECK(b.ChooseMove(0, 1, 0));
+        CHECK(b.ChooseMove(1, 0, 0));
+        CHECK(b.ChooseMove(1, 1, 0));
+        b.Step();
+        CHECK(b.ChooseMove(0, 0, 0));
+        CHECK(b.ChooseMove(0, 1, 0));
+        CHECK(b.ChooseMove(1, 0, 0));
+        CHECK(b.ChooseMove(1, 1, 1, 0, 0));
+        b.Step();
+        CHECK(b.Get(0, 0).hp == 160 && b.Get(1, 1).hp == 65 && b.Get(1, 0).hp == 235);
+        const Event* dmg = b.FindEvent(EventType::Damage, 1, 1);
+        CHECK(dmg != nullptr && dmg->moveId == "mirrorcoat" && dmg->value == 30);
+        CHECK(rng.Overdraws() == 0);
+    }
+    // Explosion spread: el usuario cae (selfdestruct always) y el daño sigue resolviendose a todos los adyacentes:
+    // aliado p1b Snorlax 58, p2a Blastoise 28, p2b Snorlax 58 (Showdown con cola a 0, criticos).
+    {
+        ScriptedRng rng(std::vector<int>(150, 0));
+        Battle b(d, Format::Doubles,
+                 DTeam({Mon("mew", 50, {"explosion", "splash"}), Mon("snorlax", 50, {"splash"})}),
+                 DTeam({Mon("blastoise", 50, {"splash"}), Mon("snorlax", 50, {"splash"})}), rng);
+        b.Start();
+        CHECK(b.ChooseMove(0, 0, 0));
+        CHECK(b.ChooseMove(0, 1, 0));
+        CHECK(b.ChooseMove(1, 0, 0));
+        CHECK(b.ChooseMove(1, 1, 0));
+        b.Step();
+        CHECK(b.Get(0, 0).fainted && b.Get(0, 0).hp == 0);
+        CHECK(b.Get(0, 1).hp == 58 && b.Get(1, 0).hp == 28 && b.Get(1, 1).hp == 58);
+        CHECK(b.Winner() == -1);
+        CHECK(b.FindEvent(EventType::Faint, 0, 0) != nullptr);
+        bool allyHit = false, foe0Hit = false, foe1Hit = false;
+        for (const Event& e : b.Events()) {
+            if (e.type == EventType::Damage && e.moveId == "explosion") {
+                if (e.side == 0 && e.slot == 1 && e.value == 177) allyHit = true;
+                if (e.side == 1 && e.slot == 0 && e.value == 126) foe0Hit = true;
+                if (e.side == 1 && e.slot == 1 && e.value == 177) foe1Hit = true;
+            }
+        }
+        CHECK(allyHit && foe0Hit && foe1Hit);
+        CHECK(rng.Overdraws() == 0);
+    }
+    // Destiny Bond contra dano spread no selfdestruct: Dazzling Gleam de Mew debilita a p2a Snorlax (20 PS)
+    // con Destiny Bond activo; se activa y Mew cae tambien (0), mientras p2b Blastoise baja a 115.
+    {
+        ScriptedRng rng(std::vector<int>(180, 0));
+        Battle b(d, Format::Doubles,
+                 DTeam({Mon("mew", 50, {"splash", "dazzlinggleam"}), Mon("snorlax", 50, {"splash"})}),
+                 DTeam({Mon("snorlax", 50, {"destinybond", "splash"}), Mon("blastoise", 50, {"splash"})}), rng);
+        b.Start();
+        CHECK(b.ChooseMove(0, 0, 0));
+        CHECK(b.ChooseMove(0, 1, 0));
+        CHECK(b.ChooseMove(1, 0, 0)); // Destiny Bond
+        CHECK(b.ChooseMove(1, 1, 0));
+        b.Step();
+        CHECK(b.Get(1, 0).destinyBond && b.Get(1, 0).hp == 235 && b.Get(1, 1).hp == 154);
+        b.Mutable(1, 0).hp = 20;
+        CHECK(b.ChooseMove(0, 0, 1)); // Dazzling Gleam
+        CHECK(b.ChooseMove(0, 1, 0));
+        CHECK(b.ChooseMove(1, 0, 1)); // Splash
+        CHECK(b.ChooseMove(1, 1, 0));
+        b.Step();
+        CHECK(b.Get(1, 0).fainted && b.Get(1, 0).hp == 0);
+        CHECK(b.Get(0, 0).fainted && b.Get(0, 0).hp == 0);
+        CHECK(b.Get(0, 1).hp == 235 && b.Get(1, 1).hp == 115);
+        CHECK(b.Winner() == -1);
+        bool dbAct = false;
+        for (const Event& e : b.Events()) {
+            if (e.type == EventType::Activate && e.text == "destinybond" && e.side == 1 && e.slot == 0 &&
+                e.otherSide == 0 && e.otherSlot == 0) dbAct = true;
+        }
+        CHECK(dbAct);
+        CHECK(rng.Overdraws() == 0);
+    }
+}
+
+TEST(m1m_doubles_be5ea74_intimidate_sub_and_subhits) {
+    CcData& d = D();
+    // Intimidate al entrar (cambio de p1a Mew -> Arcanine) contra p2a Mew con sustituto activo:
+    // p2a no pierde Atk (Failed "immune"), p2b Snorlax si baja Atk -1.
+    // Ademas el Tackle de p1b Snorlax al sustituto pincha el Globo Helio de p2a.
+    {
+        ScriptedRng rng(std::vector<int>(200, 0));
+        Battle b(d, Format::Doubles,
+                 DTeam({Mon("mew", 50, {"splash"}), Mon("snorlax", 50, {"splash", "tackle"}),
+                        MonAb("arcanine", 50, "intimidate", {"splash"})}),
+                 DTeam({MonIt("mew", 50, "runaway", "airballoon", {"substitute", "splash"}), Mon("snorlax", 50, {"splash"})}),
+                 rng);
+        b.Start();
+        CHECK(b.ChooseMove(0, 0, 0));
+        CHECK(b.ChooseMove(0, 1, 0));
+        CHECK(b.ChooseMove(1, 0, 0)); // Substitute
+        CHECK(b.ChooseMove(1, 1, 0));
+        b.Step();
+        CHECK(b.Get(1, 0).hp == 132 && b.Get(1, 0).subHp == 43);
+        CHECK(b.ChooseSwitch(0, 0, 2)); // Arcanine
+        CHECK(b.ChooseMove(0, 1, 1, 1, 0)); // Snorlax Tackle -> sub de p2a Mew
+        CHECK(b.ChooseMove(1, 0, 1));
+        CHECK(b.ChooseMove(1, 1, 0));
+        b.Step();
+        CHECK(b.Get(0, 0).speciesId == "arcanine" && b.Get(0, 0).hp == 165);
+        CHECK(b.Get(1, 0).boosts[StatAtk] == 0 && b.Get(1, 1).boosts[StatAtk] == -1);
+        CHECK(b.Get(1, 0).subHp < 43 && b.Get(1, 0).hp == 132);
+        CHECK(b.Get(1, 0).itemId.empty()); // Globo Helio pinchado por onAfterSubDamage
+        bool immune = false;
+        for (const Event& e : b.Events()) {
+            if (e.type == EventType::Failed && e.moveId == "intimidate" && e.text == "immune" &&
+                e.side == 1 && e.slot == 0 && e.otherSide == 0 && e.otherSlot == 0) immune = true;
+        }
+        CHECK(immune);
+        CHECK(rng.Overdraws() == 0);
+    }
+    // lastTurnMoveSucceeded (Metronome) por ranura: el bloqueo de Disable en p2a deja false; el Splash de p2b
+    // termina true.
+    {
+        ScriptedRng rng(std::vector<int>(160, 0));
+        Battle b(d, Format::Doubles,
+                 DTeam({Mon("mew", 50, {"disable", "splash"}), Mon("snorlax", 50, {"splash"})}),
+                 DTeam({Mon("snorlax", 50, {"tackle", "splash"}), Mon("magikarp", 50, {"splash"})}), rng);
+        b.Start();
+        CHECK(b.ChooseMove(0, 0, 1));
+        CHECK(b.ChooseMove(0, 1, 0));
+        CHECK(b.ChooseMove(1, 0, 1)); // Splash (p2a)
+        CHECK(b.ChooseMove(1, 1, 0));
+        b.Step();
+        CHECK(b.ChooseMove(0, 0, 0, 1, 0)); // Disable a p2a Snorlax (ultimo movimiento Splash)
+        CHECK(b.ChooseMove(0, 1, 0));
+        CHECK(b.ChooseMove(1, 0, 1)); // Splash elegido antes de Disable
+        CHECK(b.ChooseMove(1, 1, 0));
+        b.Step();
+        CHECK(b.Get(1, 0).lastTurnMoveSucceeded == false && b.Get(1, 0).lastTurnMoveFailed == true);
+        CHECK(b.Get(1, 1).lastTurnMoveSucceeded == true && !b.Get(1, 1).lastTurnMoveFailed);
+        CHECK(b.Get(0, 0).lastTurnMoveSucceeded == true && b.Get(0, 1).lastTurnMoveSucceeded == true);
+        CHECK(rng.Overdraws() == 0);
+    }
+}
+
+TEST(m1m_doubles_serialization_roundtrip) {
+    CcData& d = D();
+    // (a) Pivote a mitad de turno en dobles (Chilly Reception): Magikarp ya golpeo a Blastoise (lastFoeAttacker /
+    // lastDamagedBy persistidos porque FinishTurn aun no corrio), la cola pendiente (pivotQueue) queda en "multi";
+    // restaurar y reanudar produce los mismos eventos/estado.
+    {
+        ScriptedRng rng(std::vector<int>(140, 0));
+        Battle b(d, Format::Doubles,
+                 DTeam({Mon("blastoise", 50, {"chillyreception", "splash"}), Mon("snorlax", 50, {"splash"}),
+                        Mon("pikachu", 50, {"splash"})}),
+                 DTeam({Mon("pikachu", 50, {"splash"}), Mon("magikarp", 50, {"tackle", "splash"})}), rng);
+        b.Start();
+        CHECK(b.ChooseMove(0, 0, 0));
+        CHECK(b.ChooseMove(0, 1, 0));
+        CHECK(b.ChooseMove(1, 0, 0));
+        CHECK(b.ChooseMove(1, 1, 0, 0, 0)); // Magikarp Tackle -> p1a Blastoise (antes del pivote)
+        b.Step();
+        CHECK(b.NeedsPivotSwitch(0) && !b.NeedsPivotSwitch(1));
+        CHECK(b.TurnCount() == 0 && b.CurrentWeather() == Weather::Snow && b.WeatherTurnsLeft() == 5);
+        CHECK(b.Get(0, 0).hp < 154 && b.Get(0, 0).hp > 0);
+        CHECK(b.Get(0, 0).lastFoeAttackerSide == 1 && b.Get(0, 0).lastFoeAttackerSlot == 1);
+        CHECK(b.Get(0, 0).lastDamagedByThisTurn && b.Get(0, 0).lastDamagedByDamage > 0);
+        const std::string snap = b.Serialize();
+        const Json root = ParseJson(snap);
+        CHECK(root.Has("multi"));
+        CHECK(root.At("multi").At("activePerHalf").AsInt() == 2);
+        CHECK(root.At("multi").At("pivotQueue").AsArray().size() == 1);
+        CHECK(root.At("multi").At("queue").AsArray().empty());
+        CHECK(root.At("pivot").At("pending").AsBool() && root.At("pivot").At("side").AsInt() == 0);
+        CHECK(root.At("team").AsArray()[0].AsArray()[0].At("lastFoeAttackerSide").AsInt() == 1);
+        CHECK(root.At("team").AsArray()[0].AsArray()[0].At("lastFoeAttackerSlot").AsInt() == 1);
+        CHECK(root.At("team").AsArray()[0].AsArray()[0].At("lastDamagedByThisTurn").AsBool());
+        ScriptedRng rngR({});
+        Battle r = Battle::Restore(d, snap, rngR);
+        CHECK(r.Serialize() == snap);
+        CHECK(r.GetFormat() == Format::Doubles && r.ActivePerHalf() == 2);
+        CHECK(r.NeedsPivotSwitch(0) && !r.NeedsPivotSwitch(1));
+        CHECK(r.TurnCount() == 0 && r.CurrentWeather() == Weather::Snow && r.WeatherTurnsLeft() == 5);
+        CHECK(r.Get(0, 0).hp == b.Get(0, 0).hp);
+        CHECK(r.Get(0, 0).lastFoeAttackerSide == 1 && r.Get(0, 0).lastFoeAttackerSlot == 1);
+        CHECK(r.Get(0, 0).lastDamagedByThisTurn && r.Get(0, 0).lastDamagedByDamage == b.Get(0, 0).lastDamagedByDamage);
+        b.ChooseSwitch(0, 0, 2);
+        r.ChooseSwitch(0, 0, 2);
+        CHECK(b.BothChosen() && r.BothChosen());
+        b.Step();
+        r.Step();
+        CHECK(SameEvents(b.Events(), r.Events()));
+        CHECK(r.Serialize() == b.Serialize());
+        CHECK(b.Get(0, 0).speciesId == "pikachu" && r.Get(0, 0).speciesId == "pikachu");
+        CHECK(b.TurnCount() == 1 && r.TurnCount() == 1);
+        CHECK(rng.Overdraws() == 0 && rngR.Overdraws() == 0);
+    }
+    // (b) Gimmick Mega por ranura + Tera pendiente, volatiles M1l-b/M1l-d persistentes y lastMoveTarget;
+    // snapshot tras el turno 1, restaurar, elegir turno 2 (con Tera), snapshot intermedio, restaurar de nuevo
+    // y continuar: eventos y Serialize identicos en los tres.
+    {
+        ScriptedRng rng(std::vector<int>(400, 0));
+        Battle b(d, Format::Doubles,
+                 DTeam({MK("garchomp", "runaway", "garchompite", {"dragonclaw", "splash"}),
+                        Mon("mew", 50, {"leechseed", "splash"}), Mon("pikachu", 50, {"splash"})}),
+                 DTeam({Mon("snorlax", 50, {"stockpile", "spitup", "splash"}), Mon("blastoise", 50, {"splash", "tackle"})}), rng);
+        b.Start();
+        CHECK(b.SetMegaChoice(0, 0));
+        CHECK(b.ChooseMove(0, 0, 0, 1, 1)); // Dragon Claw -> p2b Blastoise
+        CHECK(b.ChooseMove(0, 1, 0, 1, 0)); // Leech Seed -> p2a Snorlax
+        CHECK(b.ChooseMove(1, 0, 0));       // Stockpile
+        CHECK(b.ChooseMove(1, 1, 0));       // Splash
+        b.Step();
+        CHECK(b.Get(0, 0).speciesId == "garchompmega" && b.Get(0, 0).megad && b.MegaUsed(0));
+        CHECK(b.Get(1, 0).leechSeed && b.Get(1, 0).leechSeedSourceSide == 0 && b.Get(1, 0).leechSeedSourceSlot == 1);
+        CHECK(b.Get(1, 0).hp == 206 && b.Get(1, 0).stockpileLayers == 1);
+        CHECK(b.Get(1, 0).boosts[StatDef] == 1 && b.Get(1, 0).boosts[StatSpd] == 1);
+        CHECK(b.Get(1, 0).stockpileDefDebt == -1 && b.Get(1, 0).stockpileSpdDebt == -1);
+        CHECK(b.Get(1, 1).hp < 154 && b.Get(1, 1).hp > 0);
+        CHECK(b.Get(0, 1).lastMoveTargetSide == 1 && b.Get(0, 1).lastMoveTargetSlot == 0);
+        CHECK(b.Get(0, 0).lastMoveTargetSide == 1 && b.Get(0, 0).lastMoveTargetSlot == 1);
+        CHECK(b.SetTeraChoice(0, 1, "fire"));
+        const std::string snap = b.Serialize();
+        const Json root = ParseJson(snap);
+        CHECK(root.Has("multi"));
+        const Json& m = root.At("multi");
+        CHECK(m.At("activePerHalf").AsInt() == 2);
+        CHECK(m.At("active").AsArray()[0].AsArray().size() == 2 && m.At("active").AsArray()[0].AsArray()[1].AsInt() == 1);
+        CHECK(m.At("chosen").AsArray()[0].AsArray()[1].At("kind").AsString() == "none");
+        CHECK(!m.At("pendingGimmick").AsArray()[0].AsArray()[0].At("mega").AsBool()); // consumido en Step
+        CHECK(m.At("pendingGimmick").AsArray()[0].AsArray()[1].At("tera").AsBool());
+        CHECK(m.At("pendingGimmick").AsArray()[0].AsArray()[1].At("teraType").AsString() == "fire");
+        CHECK(m.At("partyOrder").AsArray()[0].AsArray().size() == 4);
+        CHECK(root.At("team").AsArray()[1].AsArray()[0].At("leechSeedSourceSide").AsInt() == 0);
+        CHECK(root.At("team").AsArray()[1].AsArray()[0].At("leechSeedSourceSlot").AsInt() == 1);
+        CHECK(root.At("team").AsArray()[1].AsArray()[0].At("stockpileLayers").AsInt() == 1);
+        CHECK(root.At("team").AsArray()[1].AsArray()[0].At("stockpileDefDebt").AsInt() == -1);
+        CHECK(root.At("team").AsArray()[0].AsArray()[0].At("megad").AsBool());
+        ScriptedRng rngR({});
+        Battle r = Battle::Restore(d, snap, rngR);
+        CHECK(r.Serialize() == snap);
+        CHECK(r.GetFormat() == Format::Doubles && r.ActivePerHalf() == 2);
+        CHECK(r.Get(0, 0).megad && r.Get(0, 0).speciesId == "garchompmega" && r.MegaUsed(0));
+        CHECK(r.Get(1, 0).leechSeed && r.Get(1, 0).leechSeedSourceSide == 0 && r.Get(1, 0).leechSeedSourceSlot == 1);
+        CHECK(r.Get(1, 0).stockpileLayers == 1 && r.Get(1, 0).stockpileDefDebt == -1 && r.Get(1, 0).stockpileSpdDebt == -1);
+        CHECK(r.Get(1, 1).hp == b.Get(1, 1).hp);
+        CHECK(r.Get(0, 1).lastMoveTargetSide == 1 && r.Get(0, 1).lastMoveTargetSlot == 0);
+        // Turno 2: Mew usa Splash con la Tera pendiente (fuego) en ambos; el resto Splash.
+        for (Battle* pb : {&b, &r}) {
+            CHECK(pb->ChooseMove(0, 0, 1));
+            CHECK(pb->ChooseMove(0, 1, 1));
+            CHECK(pb->ChooseMove(1, 0, 2));
+            CHECK(pb->ChooseMove(1, 1, 0));
+        }
+        const std::string snap2 = b.Serialize();
+        const Json root2 = ParseJson(snap2);
+        CHECK(root2.At("multi").At("chosen").AsArray()[0].AsArray()[1].At("tera").AsBool());
+        CHECK(root2.At("multi").At("chosen").AsArray()[0].AsArray()[1].At("teraType").AsString() == "fire");
+        ScriptedRng rngR2({});
+        Battle r2 = Battle::Restore(d, snap2, rngR2);
+        CHECK(r2.Serialize() == snap2);
+        for (Battle* pb : {&b, &r, &r2}) pb->Step();
+        CHECK(SameEvents(b.Events(), r.Events()));
+        CHECK(SameEvents(b.Events(), r2.Events()));
+        CHECK(r.Serialize() == b.Serialize() && r2.Serialize() == b.Serialize());
+        CHECK(b.Get(0, 1).terastallized && b.Get(0, 1).teraTypeActive == "fire" && b.TeraUsed(0));
+        CHECK(!b.Get(0, 0).terastallized && b.MegaUsed(0) && b.TeraUsed(0));
+        CHECK(rng.Overdraws() == 0 && rngR.Overdraws() == 0 && rngR2.Overdraws() == 0);
+    }
+}
+
+TEST(m1m_triples_serialization_roundtrip) {
+    CcData& d = D();
+    ScriptedRng rng(std::vector<int>(400, 0));
+    Battle b(d, Format::Triples,
+             TTeam({Mon("pikachu", 50, {"splash"}), Mon("mew", 50, {"splash", "dazzlinggleam"}), Mon("blastoise", 50, {"splash"})}),
+             TTeam({Mon("pidgeot", 50, {"splash"}), Mon("blissey", 50, {"splash"}), Mon("snorlax", 50, {"splash"})}), rng);
+    b.Start();
+    CHECK(b.GetFormat() == Format::Triples && b.ActivePerHalf() == 3);
+    for (int s = 0; s < 2; ++s)
+        for (int sl = 0; sl < 3; ++sl) CHECK(b.ChooseMove(s, sl, 0));
+    CHECK(b.ChooseMove(0, 1, 1)); // Dazzling Gleam desde el centro
+    b.Step();
+    CHECK(b.Get(1, 0).hp < b.Get(1, 0).stats[StatHp] && b.Get(1, 0).hp > 0);
+    CHECK(b.Get(1, 1).hp < b.Get(1, 1).stats[StatHp] && b.Get(1, 1).hp > 0);
+    CHECK(b.Get(1, 2).hp < b.Get(1, 2).stats[StatHp] && b.Get(1, 2).hp > 0);
+    CHECK(b.Get(0, 0).hp == b.Get(0, 0).stats[StatHp] && b.Get(0, 1).hp == b.Get(0, 1).stats[StatHp] &&
+          b.Get(0, 2).hp == b.Get(0, 2).stats[StatHp]);
+    const std::string snap = b.Serialize();
+    const Json root = ParseJson(snap);
+    CHECK(root.Has("multi"));
+    CHECK(root.At("multi").At("activePerHalf").AsInt() == 3);
+    CHECK(root.At("multi").At("active").AsArray()[0].AsArray().size() == 3);
+    CHECK(root.At("multi").At("active").AsArray()[1].AsArray().size() == 3);
+    CHECK(root.At("multi").At("partyOrder").AsArray()[0].AsArray().size() == 6);
+    CHECK(root.At("multi").At("partyOrder").AsArray()[1].AsArray().size() == 6);
+    ScriptedRng rngR({});
+    Battle r = Battle::Restore(d, snap, rngR);
+    CHECK(r.Serialize() == snap);
+    CHECK(r.GetFormat() == Format::Triples && r.ActivePerHalf() == 3);
+    CHECK(r.Get(1, 0).hp == b.Get(1, 0).hp && r.Get(1, 1).hp == b.Get(1, 1).hp && r.Get(1, 2).hp == b.Get(1, 2).hp);
+    for (int s = 0; s < 2; ++s) {
+        for (int sl = 0; sl < 3; ++sl) {
+            CHECK(b.ChooseMove(s, sl, 0));
+            CHECK(r.ChooseMove(s, sl, 0));
+        }
+    }
+    b.Step();
+    r.Step();
+    CHECK(SameEvents(b.Events(), r.Events()));
+    CHECK(r.Serialize() == b.Serialize());
+    CHECK(b.TurnCount() == 2 && r.TurnCount() == 2);
+    CHECK(rng.Overdraws() == 0 && rngR.Overdraws() == 0);
+}
+
+
+
+TEST(m1m_doubles_m1le_priority_pending_matblock_phazing) {
+    CcData& d = D();
+    // Sucker Punch contra Tackle pendiente en dobles: acierta al rival lento que aun no actuo.
+    {
+        ScriptedRng rng(std::vector<int>(200, 0));
+        Battle b(d, Format::Doubles,
+                 DTeam({MonAb("mew", 50, "runaway", {"suckerpunch", "splash"}), MonAb("snorlax", 50, "runaway", {"splash"})}),
+                 DTeam({MonAb("snorlax", 50, "runaway", {"tackle", "splash"}), MonAb("blastoise", 50, "runaway", {"splash"})}), rng);
+        b.Start();
+        CHECK(b.ChooseMove(0, 0, 0, 1, 0));
+        CHECK(b.ChooseMove(0, 1, 0));
+        CHECK(b.ChooseMove(1, 0, 0, 0, 0));
+        CHECK(b.ChooseMove(1, 1, 0));
+        b.Step();
+        CHECK(b.Get(1, 0).hp < 235 && b.Get(0, 0).hp < 175);
+        CHECK(b.Get(1, 0).lastTurnMoveSucceeded && b.Get(0, 0).lastTurnMoveSucceeded);
+        CHECK(rng.Overdraws() == 0);
+    }
+    // Sucker Punch falla noeffect si el rival pendiente eligio Splash (estado).
+    {
+        ScriptedRng rng(std::vector<int>(200, 0));
+        Battle b(d, Format::Doubles,
+                 DTeam({MonAb("mew", 50, "runaway", {"suckerpunch", "splash"}), MonAb("snorlax", 50, "runaway", {"splash"})}),
+                 DTeam({MonAb("snorlax", 50, "runaway", {"splash", "tackle"}), MonAb("blastoise", 50, "runaway", {"splash"})}), rng);
+        b.Start();
+        CHECK(b.ChooseMove(0, 0, 0, 1, 0));
+        CHECK(b.ChooseMove(0, 1, 0));
+        CHECK(b.ChooseMove(1, 0, 0));
+        CHECK(b.ChooseMove(1, 1, 0));
+        b.Step();
+        CHECK(b.Get(1, 0).hp == 235 && HasFailedText(b, 0, "noeffect"));
+        CHECK(b.Get(0, 0).lastTurnMoveFailed);
+    }
+    // Focus Punch en dobles: priorityCharge emite Prepare y un Tackle mas rapido rompe el foco.
+    {
+        ScriptedRng rng(std::vector<int>(200, 0));
+        Battle b(d, Format::Doubles,
+                 DTeam({MonAb("snorlax", 50, "runaway", {"focuspunch", "splash"}), MonAb("mew", 50, "runaway", {"splash"})}),
+                 DTeam({MonAb("pikachu", 50, "runaway", {"tackle", "splash"}), MonAb("blastoise", 50, "runaway", {"splash"})}), rng);
+        b.Start();
+        CHECK(b.ChooseMove(0, 0, 0, 1, 0));
+        CHECK(b.ChooseMove(0, 1, 0));
+        CHECK(b.ChooseMove(1, 0, 0, 0, 0));
+        CHECK(b.ChooseMove(1, 1, 0));
+        b.Step();
+        bool prepare = false;
+        for (const Event& e : b.Events()) {
+            if (e.type == EventType::Prepare && e.side == 0 && e.slot == 0 && e.text == "focuspunch") prepare = true;
+        }
+        CHECK(prepare && HasFailedText(b, 0, "focuspunch"));
+        CHECK(b.Get(1, 0).hp == 110 && b.Get(0, 0).hp < 235);
+    }
+    // Mat Block en dobles: bloquea el Tackle rival contra el lado 0 (NOT_FAIL), pero el Tackle aliado golpea al lado 1.
+    {
+        ScriptedRng rng(std::vector<int>(200, 0));
+        Battle b(d, Format::Doubles,
+                 DTeam({MonAb("mew", 50, "runaway", {"matblock", "splash"}), MonAb("snorlax", 50, "runaway", {"tackle", "splash"})}),
+                 DTeam({MonAb("blastoise", 50, "runaway", {"tackle", "splash"}), MonAb("pikachu", 50, "runaway", {"splash"})}), rng);
+        b.Start();
+        CHECK(b.ChooseMove(0, 0, 0));
+        CHECK(b.ChooseMove(0, 1, 0, 1, 0));
+        CHECK(b.ChooseMove(1, 0, 0, 0, 0));
+        CHECK(b.ChooseMove(1, 1, 0));
+        b.Step();
+        CHECK(b.Get(0, 0).hp == 175);
+        CHECK(b.Get(1, 0).hp < 154);
+        CHECK(HasFailedText(b, 1, "matblock") && !b.Get(1, 0).lastTurnMoveFailed);
+    }
+    // Roar en dobles arrastra solo la ranura objetivo (Random(2) raw 0 -> Pikachu de la banca).
+    {
+        ScriptedRng rng({0});
+        Battle b(d, Format::Doubles,
+                 DTeam({MonAb("mew", 50, "runaway", {"roar", "splash"}), MonAb("snorlax", 50, "runaway", {"splash"})}),
+                 DTeam({MonAb("blastoise", 50, "runaway", {"splash"}), MonAb("snorlax", 50, "runaway", {"splash"}),
+                        MonAb("pikachu", 50, "runaway", {"splash"}), MonAb("magikarp", 50, "runaway", {"splash"})}), rng);
+        b.Start();
+        CHECK(b.ChooseMove(0, 0, 0, 1, 1));
+        CHECK(b.ChooseMove(0, 1, 0));
+        CHECK(b.ChooseMove(1, 0, 0));
+        CHECK(b.ChooseMove(1, 1, 0));
+        b.Step();
+        CHECK(b.Get(1, 0).speciesId == "blastoise");
+        CHECK(b.Get(1, 1).speciesId == "pikachu" && b.Get(1, 1).hp == 110);
+        CHECK(HasSwitchedFrom(b, 1, "drag", 2, "pikachu"));
+    }
+    // U-turn pausa el pivote en dobles: el Tackle pendiente del aliado se resuelve al reanudar.
+    {
+        ScriptedRng rng(std::vector<int>(200, 0));
+        Battle b(d, Format::Doubles,
+                 DTeam({MonAb("mew", 50, "runaway", {"uturn", "splash"}), MonAb("snorlax", 50, "runaway", {"tackle", "splash"}),
+                        MonAb("pikachu", 50, "runaway", {"splash"})}),
+                 DTeam({MonAb("blastoise", 50, "runaway", {"splash"}), MonAb("snorlax", 50, "runaway", {"splash"})}), rng);
+        b.Start();
+        CHECK(b.ChooseMove(0, 0, 0, 1, 0));
+        CHECK(b.ChooseMove(0, 1, 0, 1, 1));
+        CHECK(b.ChooseMove(1, 0, 0));
+        CHECK(b.ChooseMove(1, 1, 0));
+        b.Step();
+        CHECK(b.NeedsPivotSwitch(0) && !b.NeedsPivotSwitch(1));
+        CHECK(b.Get(1, 0).hp < 154 && b.Get(1, 1).hp == 235);
+        CHECK(b.ChooseSwitch(0, 0, 2));
+        b.Step();
+        CHECK(b.Get(0, 0).speciesId == "pikachu" && b.TurnCount() == 1);
+        CHECK(HasSwitchedFrom(b, 0, "uturn", 2, "pikachu"));
+        CHECK(b.Get(1, 1).hp < 235);
+        CHECK(rng.Overdraws() == 0);
+    }
+    // Revival Blessing en dobles: pausa, revive un debilitado de la banca y sigue la accion pendiente.
+    {
+        ScriptedRng rng(std::vector<int>(200, 0));
+        Battle b(d, Format::Doubles,
+                 DTeam({MonAb("mew", 50, "runaway", {"revivalblessing", "splash"}), MonAb("snorlax", 50, "runaway", {"tackle", "splash"}),
+                        MonAb("pikachu", 5, "runaway", {"splash"})}),
+                 DTeam({MonAb("snorlax", 50, "runaway", {"splash"}), MonAb("blastoise", 50, "runaway", {"splash"})}), rng);
+        b.Start();
+        b.MutableTeamMember(0, 2).fainted = true;
+        b.MutableTeamMember(0, 2).hp = 0;
+        CHECK(!b.NeedsRevivalChoice(0));
+        CHECK(b.ChooseMove(0, 0, 0));
+        CHECK(b.ChooseMove(0, 1, 0, 1, 0));
+        CHECK(b.ChooseMove(1, 0, 0));
+        CHECK(b.ChooseMove(1, 1, 0));
+        b.Step();
+        CHECK(b.NeedsPivotSwitch(0) && b.NeedsRevivalChoice(0) && b.TurnCount() == 0);
+        CHECK(b.Get(1, 0).hp == 235);
+        CHECK(!b.IsValidSwitchChoice(0, 0, 0) && !b.IsValidSwitchChoice(0, 0, 1));
+        CHECK(b.IsValidSwitchChoice(0, 0, 2));
+        CHECK(b.ChooseSwitch(0, 0, 2));
+        b.Step();
+        CHECK(b.Get(0, 0).speciesId == "mew" && b.Get(0, 0).hp == 175);
+        CHECK(!b.MutableTeamMember(0, 2).fainted && b.MutableTeamMember(0, 2).hp > 0 &&
+              b.MutableTeamMember(0, 2).hp <= b.MutableTeamMember(0, 2).stats[StatHp]);
+        CHECK(b.Get(1, 0).hp < 235);
+        CHECK(b.TurnCount() == 1 && !b.NeedsPivotSwitch(0));
+        bool healOk = false;
+        for (const Event& e : b.Events()) {
+            if (e.type == EventType::Heal && e.side == 0 && e.moveId == "revivalblessing") healOk = true;
+        }
+        CHECK(healOk);
+        CHECK(rng.Overdraws() == 0);
+    }
+}
+
+TEST(m1m_doubles_m1lc_wish_sleep_and_sleeptalk) {
+    CcData& d = D();
+    // Wish en ranura 1: fija slotCondition en [0][1], no cura en T1, cura 117 al final del residual de T2.
+    {
+        ScriptedRng rng(std::vector<int>(1000, 0));
+        Battle b(d, Format::Doubles,
+                 DTeam({MonAb("mew", 50, "runaway", {"splash"}), MonAb("snorlax", 50, "runaway", {"wish", "splash"})}),
+                 DTeam({MonAb("snorlax", 50, "runaway", {"splash"}), MonAb("blastoise", 50, "runaway", {"splash"})}), rng);
+        b.Start();
+        b.Mutable(0, 1).hp = 100;
+        b.Mutable(1, 0).hp = 100;
+        CHECK(b.ChooseMove(0, 0, 0));
+        CHECK(b.ChooseMove(0, 1, 0));
+        CHECK(b.ChooseMove(1, 0, 0));
+        CHECK(b.ChooseMove(1, 1, 0));
+        b.Step();
+        CHECK(b.Get(0, 1).hp == 100 && b.Get(1, 0).hp == 100);
+        const std::string snap = b.Serialize();
+        const Json root = ParseJson(snap);
+        const Json& sc1 = root.obj.at("multi").obj.at("slotConditions").arr[0].arr[1];
+        CHECK(sc1.obj.at("wish").obj.at("active").AsBool());
+        CHECK(sc1.obj.at("wish").obj.at("heal").AsInt() == 117);
+        CHECK(!root.obj.at("multi").obj.at("slotConditions").arr[0].arr[0].obj.at("wish").obj.at("active").AsBool());
+        ScriptedRng rngR(std::vector<int>(1000, 0));
+        Battle r = Battle::Restore(d, snap, rngR);
+        CHECK(r.Serialize() == snap);
+        for (Battle* pb : {&b, &r}) {
+            CHECK(pb->ChooseMove(0, 0, 0));
+            CHECK(pb->ChooseMove(0, 1, 1));
+            CHECK(pb->ChooseMove(1, 0, 0));
+            CHECK(pb->ChooseMove(1, 1, 0));
+        }
+        b.Step();
+        r.Step();
+        CHECK(SameEvents(b.Events(), r.Events()));
+        CHECK(r.Serialize() == b.Serialize());
+        CHECK(b.Get(0, 1).hp == 217 && r.Get(0, 1).hp == 217);
+        CHECK(b.Get(1, 0).hp == 100 && r.Get(1, 0).hp == 100);
+        CHECK(rng.Overdraws() == 0 && rngR.Overdraws() == 0);
+    }
+    // Rest + Sleep Talk en dobles: Rest cura/duerme; Sleep Talk llama Snore (unico elegible real) y daña a un rival.
+    {
+        ScriptedRng rng(std::vector<int>(200, 0));
+        Battle b(d, Format::Doubles,
+                 DTeam({MonAb("mew", 50, "runaway", {"splash"}), MonAb("snorlax", 50, "runaway", {"snore", "rest", "sleeptalk"})}),
+                 DTeam({MonAb("snorlax", 50, "runaway", {"splash"}), MonAb("blastoise", 50, "runaway", {"splash"})}), rng);
+        b.Start();
+        b.Mutable(0, 1).hp = 40;
+        CHECK(b.ChooseMove(0, 0, 0));
+        CHECK(b.ChooseMove(0, 1, 1));
+        CHECK(b.ChooseMove(1, 0, 0));
+        CHECK(b.ChooseMove(1, 1, 0));
+        b.Step();
+        CHECK(b.Get(0, 1).hp == 235 && b.Get(0, 1).status == Status::Sleep && b.Get(0, 1).statusCounter == 3);
+        CHECK(b.ChooseMove(0, 0, 0));
+        CHECK(b.ChooseMove(0, 1, 2));
+        CHECK(b.ChooseMove(1, 0, 0));
+        CHECK(b.ChooseMove(1, 1, 0));
+        b.Step();
+        bool snoreUsed = false;
+        for (const Event& e : b.Events()) {
+            if (e.type == EventType::MoveUsed && e.moveId == "snore") snoreUsed = true;
+        }
+        CHECK(snoreUsed);
+        CHECK(b.Get(1, 0).hp < 235 || b.Get(1, 1).hp < 154);
+        CHECK(b.Get(0, 1).status == Status::Sleep && b.Get(0, 1).statusCounter == 2);
+        CHECK(rng.Overdraws() == 0);
+    }
+}
+
+TEST(m1m_doubles_m1lf_slots_and_roundtrip) {
+    CcData& d = D();
+    ScriptedRng rng(std::vector<int>(300, 0));
+    Battle b(d, Format::Doubles,
+             DTeam({MonAb("mew", 50, "runaway", {"gastroacid", "wish", "splash"}),
+                    MonAb("snorlax", 50, "runaway", {"meanlook", "octolock", "splash"})}),
+             DTeam({MonAb("blastoise", 50, "torrent", {"splash"}),
+                    MonAb("snorlax", 50, "immunity", {"splash"}),
+                    MonAb("pikachu", 50, "static", {"splash"}),
+                    MonAb("magikarp", 50, "swiftswim", {"splash"})}), rng);
+    b.Start();
+    // T1: Gastro Acid solo a p2a; Mean Look solo atrapa a p2b.
+    CHECK(b.ChooseMove(0, 0, 0, 1, 0));
+    CHECK(b.ChooseMove(0, 1, 0, 1, 1));
+    CHECK(b.ChooseMove(1, 0, 0));
+    CHECK(b.ChooseMove(1, 1, 0));
+    b.Step();
+    CHECK(b.Get(1, 0).gastroacid && !b.Get(1, 1).gastroacid);
+    CHECK(b.IsTrapped(1, 1) && !b.IsTrapped(1, 0));
+    CHECK(!b.IsValidSwitchChoice(1, 1, 2) && b.IsValidSwitchChoice(1, 0, 2));
+    const std::string snap = b.Serialize();
+    const Json root = ParseJson(snap);
+    CHECK(root.Has("multi"));
+    CHECK(root.obj.at("team").arr[1].arr[0].obj.at("gastroacid").AsBool());
+    CHECK(root.obj.at("team").arr[1].arr[1].obj.at("boundTrapMove").AsString() == "meanlook");
+    ScriptedRng rngR({});
+    Battle r = Battle::Restore(d, snap, rngR);
+    CHECK(r.Serialize() == snap);
+    CHECK(r.Get(1, 0).gastroacid && !r.Get(1, 1).gastroacid);
+    CHECK(r.IsTrapped(1, 1) && !r.IsTrapped(1, 0));
+    // T2: Wish de Mew (slotCondition [0][0]) + Octolock de Snorlax sobre p2b; roundtrip y corruptos.
+    for (Battle* pb : {&b, &r}) {
+        CHECK(pb->ChooseMove(0, 0, 1));
+        CHECK(pb->ChooseMove(0, 1, 1, 1, 1));
+        CHECK(pb->ChooseMove(1, 0, 0));
+        CHECK(pb->ChooseMove(1, 1, 0));
+    }
+    b.Step();
+    r.Step();
+    CHECK(SameEvents(b.Events(), r.Events()));
+    CHECK(r.Serialize() == b.Serialize());
+    CHECK(b.Get(1, 1).octolockMove == "octolock" && b.Get(1, 1).octolockSourceSide == 0 &&
+          b.Get(1, 1).octolockSourceTeam == 1);
+    const std::string snap2 = b.Serialize();
+    const Json root2 = ParseJson(snap2);
+    CHECK(root2.obj.at("multi").obj.at("slotConditions").arr[0].arr[0].obj.at("wish").obj.at("active").AsBool());
+    CHECK(root2.obj.at("team").arr[1].arr[1].obj.at("octolockMove").AsString() == "octolock");
+    ScriptedRng rngR2({});
+    Battle r2 = Battle::Restore(d, snap2, rngR2);
+    CHECK(r2.Serialize() == snap2);
+    CHECK(r2.Get(1, 1).octolockMove == "octolock" && r2.IsTrapped(1, 1));
+    // Corruptos multi: slotCondition desconocido y pendingMoveIdx incoherente.
+    {
+        Json bad = root2;
+        bad.obj.at("multi").obj.at("slotConditions").arr[0].arr[0].obj.at("order").arr.push_back(TStr("bogus"));
+        ScriptedRng rngB({});
+        CHECK(RestoreThrows(d, bad, rngB, "slotCondition"));
+    }
+    {
+        Json bad = root2;
+        bad.obj.at("multi").obj.at("pendingMoveIdx").arr[0].arr[0] = TNum(3);
+        ScriptedRng rngB({});
+        CHECK(RestoreThrows(d, bad, rngB));
+    }
+    CHECK(rng.Overdraws() == 0 && rngR.Overdraws() == 0 && rngR2.Overdraws() == 0);
+}
+
+
+// ================================================================ M1g3 x M1m: L2 en la ruta multi-ranura
+
+TEST(m1g3_m1m_spread_damage_abilities_items) {
+    CcData& d = D();
+    // Rock Slide (spread) con Sheer Force + Life Orb: +1.3 de Sheer Force (ctx.sheerForce via BuildActiveMove),
+    // sin secundario de flinch, sin retroceso de Vidafera; valores de Showdown 0.11.11 con cola de ceros.
+    {
+        ScriptedRng rng(std::vector<int>(1200, 0));
+        Battle b(d, Format::Doubles,
+                 DTeam({MonAb("mew", 50, "sheerforce", {"rockslide", "splash"}), Mon("snorlax", 50, {"splash"})}),
+                 DTeam({Mon("snorlax", 50, {"splash"}), Mon("blastoise", 50, {"splash"})}), rng);
+        // Vidafera del Mew: se asigna tras Start para no depender de MonIt.
+        b.Mutable(0, 0).itemId = "lifeorb";
+        b.Start();
+        CHECK(b.ChooseMove(0, 0, 0));
+        CHECK(b.ChooseMove(0, 1, 0));
+        CHECK(b.ChooseMove(1, 0, 0));
+        CHECK(b.ChooseMove(1, 1, 0));
+        b.Step();
+        CHECK(b.Get(0, 0).hp == 175); // sin retroceso de Vidafera (Sheer Force)
+        CHECK(b.Get(1, 0).hp == 145);
+        CHECK(b.Get(1, 1).hp == 88);
+        CHECK(!b.Get(1, 0).flinch && !b.Get(1, 1).flinch);
+        CHECK(rng.Overdraws() == 0);
+    }
+    // Breaking Swipe (spread de contacto) contra Rough Skin + Rocky Helmet y Weak Armor: el atacante recibe el
+    // dano de contacto por cada objetivo (Rough Skin 1/8 y Casco 1/6 del baseMaxHp) y Weak Armor sube Vel +2/Def -1.
+    {
+        ScriptedRng rng(std::vector<int>(1200, 0));
+        Battle b(d, Format::Doubles,
+                 DTeam({Mon("snorlax", 50, {"breakingswipe", "splash"}), Mon("mew", 50, {"splash"})}),
+                 DTeam({MonAb("snorlax", 50, "roughskin", {"splash"}), MonAb("blastoise", 50, "weakarmor", {"splash"})}), rng);
+        b.Mutable(1, 0).itemId = "rockyhelmet";
+        b.Start();
+        CHECK(b.ChooseMove(0, 0, 0));
+        CHECK(b.ChooseMove(0, 1, 0));
+        CHECK(b.ChooseMove(1, 0, 0));
+        CHECK(b.ChooseMove(1, 1, 0));
+        b.Step();
+        CHECK(b.Get(0, 0).hp == 167); // 235 - 29 (Rough Skin) - 39 (Rocky Helmet)
+        CHECK(b.Get(1, 0).hp == 189 && b.Get(1, 0).boosts[StatAtk] == -1);
+        CHECK(b.Get(1, 1).hp == 121 && b.Get(1, 1).boosts[StatAtk] == -1);
+        CHECK(b.Get(1, 1).boosts[StatDef] == -1 && b.Get(1, 1).boosts[StatSpe] == 2);
+        CHECK(rng.Overdraws() == 0);
+    }
+}
+
+TEST(m1g3_m1m_multi_status_ally_abilities) {
+    CcData& d = D();
+    // Growl (multi-estado) con Defiant: -1 Atk y +2 Atk de Defiant => +1 neto; el aliado baja -1.
+    {
+        ScriptedRng rng(std::vector<int>(1200, 0));
+        Battle b(d, Format::Doubles,
+                 DTeam({Mon("mew", 50, {"growl", "splash"}), Mon("snorlax", 50, {"splash"})}),
+                 DTeam({MonAb("snorlax", 50, "defiant", {"splash"}), Mon("magikarp", 50, {"splash"})}), rng);
+        b.Start();
+        CHECK(b.ChooseMove(0, 0, 0));
+        CHECK(b.ChooseMove(0, 1, 0));
+        CHECK(b.ChooseMove(1, 0, 0));
+        CHECK(b.ChooseMove(1, 1, 0));
+        b.Step();
+        CHECK(b.Get(1, 0).boosts[StatAtk] == 1);
+        CHECK(b.Get(1, 1).boosts[StatAtk] == -1);
+        CHECK(rng.Overdraws() == 0);
+    }
+    // Growl con Good as Gold: solo el objetivo sin la habilidad baja Atk; el otro queda inmune.
+    {
+        ScriptedRng rng(std::vector<int>(1200, 0));
+        Battle b(d, Format::Doubles,
+                 DTeam({Mon("mew", 50, {"growl", "splash"}), Mon("snorlax", 50, {"splash"})}),
+                 DTeam({MonAb("snorlax", 50, "goodasgold", {"splash"}), Mon("magikarp", 50, {"splash"})}), rng);
+        b.Start();
+        CHECK(b.ChooseMove(0, 0, 0));
+        CHECK(b.ChooseMove(0, 1, 0));
+        CHECK(b.ChooseMove(1, 0, 0));
+        CHECK(b.ChooseMove(1, 1, 0));
+        b.Step();
+        CHECK(b.Get(1, 0).boosts[StatAtk] == 0);
+        CHECK(b.Get(1, 1).boosts[StatAtk] == -1);
+        bool blocked = false;
+        for (const Event& e : b.Events()) {
+            if (e.type == EventType::Failed && e.text == "abilityimmune" && e.moveId == "growl" &&
+                e.side == 1 && e.slot == 0) blocked = true;
+        }
+        CHECK(blocked);
+        CHECK(rng.Overdraws() == 0);
+    }
+    // Growl con Flower Veil (Meganium + Bulbasaur): protege a ambos de la bajada de Atk.
+    {
+        ScriptedRng rng(std::vector<int>(1200, 0));
+        Battle b(d, Format::Doubles,
+                 DTeam({Mon("mew", 50, {"growl", "splash"}), Mon("snorlax", 50, {"splash"})}),
+                 DTeam({MonAb("meganium", 50, "flowerveil", {"splash"}), Mon("bulbasaur", 50, {"splash"})}), rng);
+        b.Start();
+        CHECK(b.ChooseMove(0, 0, 0));
+        CHECK(b.ChooseMove(0, 1, 0));
+        CHECK(b.ChooseMove(1, 0, 0));
+        CHECK(b.ChooseMove(1, 1, 0));
+        b.Step();
+        CHECK(b.Get(1, 0).boosts[StatAtk] == 0);
+        CHECK(b.Get(1, 1).boosts[StatAtk] == 0);
+        CHECK(rng.Overdraws() == 0);
+    }
+    // Growl con Mirror Armor: la bajada de Atk se refleja al Mew usuario; el aliado rival si baja.
+    {
+        ScriptedRng rng(std::vector<int>(1200, 0));
+        Battle b(d, Format::Doubles,
+                 DTeam({Mon("mew", 50, {"growl", "splash"}), Mon("snorlax", 50, {"splash"})}),
+                 DTeam({MonAb("snorlax", 50, "mirrorarmor", {"splash"}), Mon("magikarp", 50, {"splash"})}), rng);
+        b.Start();
+        CHECK(b.ChooseMove(0, 0, 0));
+        CHECK(b.ChooseMove(0, 1, 0));
+        CHECK(b.ChooseMove(1, 0, 0));
+        CHECK(b.ChooseMove(1, 1, 0));
+        b.Step();
+        CHECK(b.Get(0, 0).boosts[StatAtk] == -1);
+        CHECK(b.Get(1, 0).boosts[StatAtk] == 0);
+        CHECK(b.Get(1, 1).boosts[StatAtk] == -1);
+        CHECK(rng.Overdraws() == 0);
+    }
+    // Growl con Competitive: -1 Atk y +2 SpA; el aliado baja Atk.
+    {
+        ScriptedRng rng(std::vector<int>(1200, 0));
+        Battle b(d, Format::Doubles,
+                 DTeam({Mon("mew", 50, {"growl", "splash"}), Mon("snorlax", 50, {"splash"})}),
+                 DTeam({MonAb("snorlax", 50, "competitive", {"splash"}), Mon("magikarp", 50, {"splash"})}), rng);
+        b.Start();
+        CHECK(b.ChooseMove(0, 0, 0));
+        CHECK(b.ChooseMove(0, 1, 0));
+        CHECK(b.ChooseMove(1, 0, 0));
+        CHECK(b.ChooseMove(1, 1, 0));
+        b.Step();
+        CHECK(b.Get(1, 0).boosts[StatAtk] == -1 && b.Get(1, 0).boosts[StatSpa] == 2);
+        CHECK(b.Get(1, 1).boosts[StatAtk] == -1);
+        CHECK(rng.Overdraws() == 0);
+    }
+    // Sweet Veil en multi: Spore de p1 a p2a (aliado del Snorlax con Sweet Veil en p2b) queda bloqueado.
+    {
+        ScriptedRng rng(std::vector<int>(1200, 0));
+        Battle b(d, Format::Doubles,
+                 DTeam({Mon("mew", 50, {"spore", "splash"}), Mon("snorlax", 50, {"splash"})}),
+                 DTeam({Mon("mew", 50, {"splash"}), MonAb("snorlax", 50, "sweetveil", {"splash"})}), rng);
+        b.Start();
+        CHECK(b.ChooseMove(0, 0, 0, 1, 0));
+        CHECK(b.ChooseMove(0, 1, 0));
+        CHECK(b.ChooseMove(1, 0, 0));
+        CHECK(b.ChooseMove(1, 1, 0));
+        b.Step();
+        CHECK(b.Get(1, 0).status == Status::None);
+        CHECK(rng.Overdraws() == 0);
+    }
+}
+
+TEST(m1g3_m1m_damp_and_priority_multi) {
+    CcData& d = D();
+    // Explosion en dobles contra Damp: BeforeMoveChecksMulti cancela el movimiento antes de la auto-KO.
+    {
+        ScriptedRng rng(std::vector<int>(1200, 0));
+        Battle b(d, Format::Doubles,
+                 DTeam({Mon("mew", 50, {"explosion", "splash"}), Mon("snorlax", 50, {"splash"})}),
+                 DTeam({MonAb("snorlax", 50, "damp", {"splash"}), Mon("blastoise", 50, {"splash"})}), rng);
+        b.Start();
+        CHECK(b.ChooseMove(0, 0, 0));
+        CHECK(b.ChooseMove(0, 1, 0));
+        CHECK(b.ChooseMove(1, 0, 0));
+        CHECK(b.ChooseMove(1, 1, 0));
+        b.Step();
+        CHECK(!b.Get(0, 0).fainted && b.Get(0, 0).hp == 175);
+        CHECK(b.Get(0, 1).hp == 235);
+        CHECK(b.Get(1, 0).hp == 235);
+        CHECK(b.Get(1, 1).hp == 154);
+        CHECK(b.Winner() == -1);
+        CHECK(rng.Overdraws() == 0);
+    }
+    // Stall en dobles: Mew (Vel 100) con Stall actua despues del Snorlax rival (Vel 30) por FractionalPriority -0.1;
+    // el Rock Slide del Snorlax le hace flinch (cola de ceros), asi que Mew no llega a moverse.
+    {
+        ScriptedRng rng(std::vector<int>(1200, 0));
+        Battle b(d, Format::Doubles,
+                 DTeam({MonAb("mew", 50, "stall", {"rockslide", "splash"}), Mon("snorlax", 50, {"splash"})}),
+                 DTeam({Mon("snorlax", 50, {"rockslide", "splash"}), Mon("blastoise", 50, {"splash"})}), rng);
+        b.Start();
+        CHECK(b.ChooseMove(0, 0, 0));
+        CHECK(b.ChooseMove(0, 1, 0));
+        CHECK(b.ChooseMove(1, 0, 0));
+        CHECK(b.ChooseMove(1, 1, 0));
+        b.Step();
+        CHECK(b.Get(0, 0).hp == 133);
+        CHECK(b.Get(0, 1).hp == 177);
+        CHECK(b.Get(1, 0).hp == 235);
+        CHECK(b.Get(1, 1).hp == 154);
+        CHECK(rng.Overdraws() == 0);
+    }
+}
+
+TEST(m1g3_m1m_new_feature_interactions) {
+    CcData& d = D();
+    // Wind Rider + Tailwind (M1k): al iniciarse Tailwind en su lado, el portador sube Atk +1.
+    {
+        ScriptedRng rng(std::vector<int>(1200, 0));
+        Battle b(d, Format::Doubles,
+                 DTeam({Mon("mew", 50, {"tailwind", "splash"}), MonAb("snorlax", 50, "windrider", {"splash"})}),
+                 DTeam({Mon("snorlax", 50, {"splash"}), Mon("blastoise", 50, {"splash"})}), rng);
+        b.Start();
+        CHECK(b.ChooseMove(0, 0, 0));
+        CHECK(b.ChooseMove(0, 1, 0));
+        CHECK(b.ChooseMove(1, 0, 0));
+        CHECK(b.ChooseMove(1, 1, 0));
+        b.Step();
+        CHECK(b.Get(0, 0).tailwind);
+        CHECK(b.Get(0, 1).boosts[StatAtk] == 1);
+        CHECK(rng.Overdraws() == 0);
+    }
+    // Analytic en multi: p1 Snorlax (Analytic) golpea cuando el aliado p1b Mew (Stall) aun tiene Splash pendiente;
+    // Showdown exige que NINGUN otro activo (aliado o rival) tenga movimiento pendiente, asi que no hay boost.
+    {
+        ScriptedRng rng(std::vector<int>(1200, 0));
+        Battle b(d, Format::Doubles,
+                 DTeam({MonAb("snorlax", 50, "analytic", {"tackle", "splash"}), MonAb("mew", 50, "stall", {"splash"})}),
+                 DTeam({Mon("blastoise", 50, {"splash"}), Mon("magikarp", 50, {"splash"})}), rng);
+        b.Start();
+        CHECK(b.ChooseMove(0, 0, 0, 1, 0)); // Snorlax Tackle -> p2a Blastoise
+        CHECK(b.ChooseMove(0, 1, 0));        // Mew Splash (Stall, actua despues)
+        CHECK(b.ChooseMove(1, 0, 0));
+        CHECK(b.ChooseMove(1, 1, 0));
+        b.Step();
+        CHECK(b.Get(1, 0).hp == 108); // 154 - 46 (sin boost de Analytic)
+        CHECK(rng.Overdraws() == 0);
+    }
+    // Flower Veil / Sweet Veil en multi con Yawn: bloquean el volatil yawn tambien al aliado en su ranura.
+    {
+        ScriptedRng rng(std::vector<int>(1200, 0));
+        Battle b(d, Format::Doubles,
+                 DTeam({Mon("mew", 50, {"yawn", "splash"}), Mon("snorlax", 50, {"splash"})}),
+                 DTeam({MonAb("meganium", 50, "flowerveil", {"splash"}), Mon("bulbasaur", 50, {"splash"})}), rng);
+        b.Start();
+        CHECK(b.ChooseMove(0, 0, 0, 1, 1)); // Yawn -> Bulbasaur (aliado de Flower Veil)
+        CHECK(b.ChooseMove(0, 1, 0));
+        CHECK(b.ChooseMove(1, 0, 0));
+        CHECK(b.ChooseMove(1, 1, 0));
+        b.Step();
+        CHECK(b.Get(1, 1).yawnTurns == 0);
+        CHECK(rng.Overdraws() == 0);
+    }
+    {
+        ScriptedRng rng(std::vector<int>(1200, 0));
+        Battle b(d, Format::Doubles,
+                 DTeam({Mon("mew", 50, {"yawn", "splash"}), Mon("snorlax", 50, {"splash"})}),
+                 DTeam({MonAb("snorlax", 50, "sweetveil", {"splash"}), Mon("mew", 50, {"splash"})}), rng);
+        b.Start();
+        CHECK(b.ChooseMove(0, 0, 0, 1, 1)); // Yawn -> Mew (aliado de Sweet Veil)
+        CHECK(b.ChooseMove(0, 1, 0));
+        CHECK(b.ChooseMove(1, 0, 0));
+        CHECK(b.ChooseMove(1, 1, 0));
+        b.Step();
+        CHECK(b.Get(1, 1).yawnTurns == 0);
+        CHECK(rng.Overdraws() == 0);
+    }
+    // Armor Tail en multi: protege tambien a su aliado y bloquea un movimiento spread de prioridad (Gale Wings +
+    // Bleakwind Storm); en single-target, una prioritario al aliado del portador tambien se bloquea.
+    {
+        ScriptedRng rng(std::vector<int>(1200, 0));
+        Battle b(d, Format::Doubles,
+                 DTeam({MonAb("mew", 50, "galewings", {"bleakwindstorm", "splash"}), Mon("snorlax", 50, {"splash"})}),
+                 DTeam({MonAb("snorlax", 50, "armortail", {"splash"}), Mon("blastoise", 50, {"splash"})}), rng);
+        b.Start();
+        CHECK(b.ChooseMove(0, 0, 0));
+        CHECK(b.ChooseMove(0, 1, 0));
+        CHECK(b.ChooseMove(1, 0, 0));
+        CHECK(b.ChooseMove(1, 1, 0));
+        b.Step();
+        CHECK(b.Get(1, 0).hp == 235 && b.Get(1, 1).hp == 154);
+        CHECK(b.Get(0, 0).hp == 175);
+        bool blocked = false;
+        for (const Event& e : b.Events()) {
+            if (e.type == EventType::Failed && e.text == "armortail" && e.side == 0) blocked = true;
+        }
+        CHECK(blocked);
+        CHECK(rng.Overdraws() == 0);
+    }
+    {
+        ScriptedRng rng(std::vector<int>(1200, 0));
+        Battle b(d, Format::Doubles,
+                 DTeam({MonAb("mew", 50, "galewings", {"bravebird", "splash"}), Mon("snorlax", 50, {"splash"})}),
+                 DTeam({Mon("blastoise", 50, {"splash"}), MonAb("snorlax", 50, "armortail", {"splash"})}), rng);
+        b.Start();
+        CHECK(b.ChooseMove(0, 0, 0, 1, 0)); // Brave Bird (prioridad +1) al aliado del Armor Tail
+        CHECK(b.ChooseMove(0, 1, 0));
+        CHECK(b.ChooseMove(1, 0, 0));
+        CHECK(b.ChooseMove(1, 1, 0));
+        b.Step();
+        CHECK(b.Get(1, 0).hp == 154 && b.Get(0, 0).hp == 175);
+        CHECK(rng.Overdraws() == 0);
+    }
+}
+
 int main(int argc, char** argv) {
     if (argc < 2) {
         std::printf("Uso: CellZeroCoreTests <ruta a game/CellZero/Data>\n");
@@ -26827,4 +28576,3 @@ int main(int argc, char** argv) {
     std::printf("\n%zu tests, %d comprobaciones, %d fallos\n", Tests().size(), gChecks, gFailures);
     return gFailures == 0 ? 0 : 1;
 }
-

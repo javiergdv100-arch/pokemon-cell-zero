@@ -96,6 +96,9 @@ struct MoveData {
     bool wind = false;                 // flags.wind (Wind Rider)
     bool heal = false;                 // flags.heal (Triage)
     bool sheerForceActive = false;     // transitorio: Sheer Force elimino secondaries/self del movimiento actual
+    bool dance = false;                // M1m: flags.dance (Dancer)
+    bool smartTarget = false;          // M1m: smartTarget (Dragon Darts; tambien por id en el motor)
+    bool tracksTarget = false;         // M1m: tracksTarget (Snipe Shot; tambien por id en el motor)
     // flags de proteccion/sustituto (M1l-a) y campos de Z/Max/Tera (M1k)
     bool protectFlag = false;          // flags.protect (lo bloquean los escudos de la familia Protect / Max Guard)
     bool bypassSub = false;            // flags.bypasssub (ignora el sustituto)
