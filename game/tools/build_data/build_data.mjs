@@ -323,10 +323,15 @@ async function main() {
       critRatio: m.critRatio,
       shortDescEn: m.shortDesc || "",
     };
-    for (const k of ["flags", "secondary", "secondaries", "boosts", "status", "volatileStatus", "drain", "recoil", "multihit", "multiaccuracy", "ignoreEvasion", "ignoreDefensive", "zMove", "self", "selfBoost", "heal", "damage", "sideCondition", "weather", "terrain", "selfSwitch", "stallingMove", "breaksProtect", "nonGhostTarget"]) {
+    for (const k of ["flags", "secondary", "secondaries", "boosts", "status", "volatileStatus", "drain", "recoil", "multihit", "multiaccuracy", "ignoreEvasion", "ignoreDefensive", "zMove", "self", "selfBoost", "heal", "damage", "sideCondition", "weather", "terrain", "selfSwitch", "forceSwitch", "slotCondition", "selfdestruct", "stallingMove", "breaksProtect", "nonGhostTarget", "overrideOffensivePokemon", "overrideOffensiveStat", "overrideDefensivePokemon", "overrideDefensiveStat", "stealsBoosts", "pseudoWeather"]) {
       const v = cleanObj(m[k]);
       if (v !== undefined && v !== "") o[k] = v;
     }
+    if (m.sleepUsable) o.sleepUsable = true;
+    // Marcadores de callbacks que el motor modela por id (como en la spec M1l §9.1).
+    if (m.priorityChargeCallback) o.priorityCharge = true; // Focus Punch, Chilly Reception (+ Beak Blast/Shell Trap sin modelar)
+    if (m.beforeMoveCallback) o.beforeMove = true;         // Focus Punch (+ Bide sin modelar)
+    if (m.callsMove) o.callsMove = true;                   // Metronome, Sleep Talk... (M1l-c/g)
     // No es un flag estándar de Showdown: Brick Break, Psychic Fangs y Raging Bull rompen pantallas con onTryHit.
     if (typeof m.onTryHit === "function") {
       const src = m.onTryHit.toString();

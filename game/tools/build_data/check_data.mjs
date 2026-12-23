@@ -175,12 +175,43 @@ const terrainMoves = moves.filter((m) => m.terrain !== undefined).map((m) => `${
 ok(JSON.stringify(terrainMoves) === JSON.stringify(["electricterrain:electricterrain", "grassyterrain:grassyterrain", "mistyterrain:mistyterrain", "psychicterrain:psychicterrain"]), `terrain moves = ${JSON.stringify(terrainMoves)}`);
 const selfSwitchMoves = moves.filter((m) => m.selfSwitch).map((m) => m.id).sort();
 ok(JSON.stringify(selfSwitchMoves) === JSON.stringify(["batonpass", "chillyreception", "flipturn", "partingshot", "revivalblessing", "shedtail", "teleport", "uturn", "voltswitch"]), `selfSwitch = ${JSON.stringify(selfSwitchMoves)}`);
+// M1l-e: phazing, pivotes (modos), priorityCharge, beforeMove, callsMove, slotCondition y flags.protect.
+const forceSwitchMoves = moves.filter((m) => m.forceSwitch === true).map((m) => m.id).sort();
+ok(JSON.stringify(forceSwitchMoves) === JSON.stringify(["circlethrow", "dragontail", "roar", "whirlwind"]), `forceSwitch = ${JSON.stringify(forceSwitchMoves)}`);
+ok(M.batonpass?.selfSwitch === "copyvolatile" && M.shedtail?.selfSwitch === "shedtail", `selfSwitch modos = ${JSON.stringify({ b: M.batonpass?.selfSwitch, s: M.shedtail?.selfSwitch })}`);
+ok(M.uturn?.selfSwitch === true && M.voltswitch?.selfSwitch === true && M.flipturn?.selfSwitch === true && M.partingshot?.selfSwitch === true && M.teleport?.selfSwitch === true && M.revivalblessing?.selfSwitch === true, "selfSwitch true mal en pivotes");
+const priorityChargeMoves = moves.filter((m) => m.priorityCharge === true).map((m) => m.id).sort();
+ok(JSON.stringify(priorityChargeMoves) === JSON.stringify(["beakblast", "chillyreception", "focuspunch", "shelltrap"]), `priorityCharge = ${JSON.stringify(priorityChargeMoves)}`);
+const beforeMoveMoves = moves.filter((m) => m.beforeMove === true).map((m) => m.id).sort();
+ok(JSON.stringify(beforeMoveMoves) === JSON.stringify(["bide", "focuspunch"]), `beforeMove = ${JSON.stringify(beforeMoveMoves)}`);
+const callsMoveMoves = moves.filter((m) => m.callsMove === true).map((m) => m.id).sort();
+ok(JSON.stringify(callsMoveMoves) === JSON.stringify(["assist", "copycat", "mefirst", "metronome", "mirrormove", "naturepower", "sleeptalk"]), `callsMove = ${JSON.stringify(callsMoveMoves)}`);
+const slotCondMoves = moves.filter((m) => m.slotCondition !== undefined).map((m) => `${m.id}:${String(m.slotCondition).toLowerCase()}`).sort();
+ok(JSON.stringify(slotCondMoves) === JSON.stringify(["healingwish:healingwish", "lunardance:lunardance", "revivalblessing:revivalblessing", "wish:wish"]), `slotCondition = ${JSON.stringify(slotCondMoves)}`);
+ok(M.roar?.flags?.protect === undefined && M.whirlwind?.flags?.protect === undefined, "roar/whirlwind no deben tener flags.protect");
+ok(M.tackle?.flags?.protect === 1 && M.partingshot?.flags?.protect === 1 && M.uturn?.flags?.protect === 1 && M.focuspunch?.flags?.protect === 1 && M.dragontail?.flags?.protect === 1, "flags.protect mal en movimientos con protect");
+ok(moves.filter((m) => m.flags?.protect).length === 686, `moves con flags.protect = ${moves.filter((m) => m.flags?.protect).length} (se esperaban 686)`);
+ok(JSON.stringify(forceSwitchMoves.map((id) => M[id].priority)) === JSON.stringify([-6, -6, -6, -6]), "prioridad de phazing debe ser -6");
+ok(M.focuspunch?.priority === -3 && M.fakeout?.priority === 3 && M.firstimpression?.priority === 2 && M.suckerpunch?.priority === 1 && M.upperhand?.priority === 3 && M.thunderclap?.priority === 1 && M.teleport?.priority === -6, "prioridades M1l-e mal");
+ok(M.fakeout?.secondaries?.[0]?.volatileStatus === "flinch" && M.upperhand?.secondaries?.[0]?.volatileStatus === "flinch", "flinch 100% de Fake Out/Upper Hand mal");
 const breakScreens = moves.filter((m) => m.breaksScreens === true).map((m) => m.id).sort();
 ok(JSON.stringify(breakScreens) === JSON.stringify(["brickbreak", "psychicfangs", "ragingbull"]), `breaksScreens = ${JSON.stringify(breakScreens)}`);
 ok(M.chillyreception?.weather === "snowscape" && M.chillyreception?.selfSwitch === true, `chillyreception = ${JSON.stringify({ w: M.chillyreception?.weather, s: M.chillyreception?.selfSwitch })}`);
 ok(M.defog?.target === "normal" && M.defog?.accuracy === true, `defog = ${JSON.stringify({ t: M.defog?.target, a: M.defog?.accuracy })}`);
 ok(M.rapidspin?.basePower === 50 && M.rapidspin?.secondaries?.[0]?.self?.boosts?.spe === 1, `rapidspin = ${JSON.stringify({ b: M.rapidspin?.basePower, s: M.rapidspin?.secondaries })}`);
 ok(M.thunder?.accuracy === 70 && M.hurricane?.accuracy === 70 && M.blizzard?.accuracy === 70, `thunder/hurricane/blizzard acc = ${JSON.stringify({ t: M.thunder?.accuracy, h: M.hurricane?.accuracy, b: M.blizzard?.accuracy })}`);
+// M1l-c: dormir/curacion (sleepUsable, slotCondition, selfdestruct, flags nosleeptalk/charge)
+const sleepUsableMoves = moves.filter((m) => m.sleepUsable).map((m) => m.id).sort();
+ok(JSON.stringify(sleepUsableMoves) === JSON.stringify(["sleeptalk", "snore"]), `sleepUsable = ${JSON.stringify(sleepUsableMoves)}`);
+const slotConds = moves.filter((m) => m.slotCondition !== undefined).map((m) => `${m.id}:${m.slotCondition}`).sort();
+ok(JSON.stringify(slotConds) === JSON.stringify(["healingwish:healingwish", "lunardance:lunardance", "revivalblessing:revivalblessing", "wish:Wish"]), `slotCondition = ${JSON.stringify(slotConds)}`);
+const selfdestructMoves = moves.filter((m) => m.selfdestruct !== undefined).map((m) => `${m.id}:${m.selfdestruct}`).sort();
+ok(JSON.stringify(selfdestructMoves) === JSON.stringify(["explosion:always", "finalgambit:ifHit", "healingwish:ifHit", "lunardance:ifHit", "memento:ifHit", "mistyexplosion:always", "selfdestruct:always"]), `selfdestruct = ${JSON.stringify(selfdestructMoves)}`);
+ok(M.sleeptalk?.flags?.nosleeptalk === 1 && M.metronome?.flags?.nosleeptalk === 1 && M.focuspunch?.flags?.nosleeptalk === 1, "flags.nosleeptalk mal en sleeptalk/metronome/focuspunch");
+ok(M.solarbeam?.flags?.charge === 1 && M.fly?.flags?.charge === 1 && M.dig?.flags?.charge === 1 && M.tackle?.flags?.charge === undefined, "flags.charge mal en solarbeam/fly/dig/tackle");
+ok(M.snore?.flags?.sound === 1 && M.snore?.flags?.bypasssub === 1 && M.healbell?.flags?.sound === 1 && M.aromatherapy?.flags?.sound === undefined, "flags sound/bypasssub de snore/healbell/aromatherapy");
+ok(M.rest?.accuracy === true && M.painsplit?.accuracy === true && M.bellydrum?.accuracy === true && M.haze?.accuracy === true && M.clearsmog?.accuracy === true && M.healbell?.accuracy === true && M.aromatherapy?.accuracy === true && M.wish?.accuracy === true && M.healingwish?.accuracy === true && M.lunardance?.accuracy === true, "accuracy true mal en movimientos M1l-c");
+ok(M.rest?.target === "self" && M.painsplit?.target === "normal" && M.haze?.target === "all" && M.healbell?.target === "allyTeam" && M.aromatherapy?.target === "allyTeam" && M.dreameater?.drain?.[0] === 1 && M.dreameater?.drain?.[1] === 2, "target/drain mal en movimientos M1l-c");
 // M1l: familia Protect (stallingMove), rotura de Protect (breaksProtect) y Curse (nonGhostTarget)
 const stallMoves = moves.filter((m) => m.stallingMove === true).map((m) => m.id).sort();
 ok(JSON.stringify(stallMoves) === JSON.stringify(["banefulbunker", "burningbulwark", "detect", "endure", "kingsshield", "matblock", "maxguard", "obstruct", "protect", "silktrap", "spikyshield"]), `stallingMove = ${JSON.stringify(stallMoves)}`);
@@ -188,6 +219,22 @@ const breakProtectMoves = moves.filter((m) => m.breaksProtect === true).map((m) 
 ok(JSON.stringify(breakProtectMoves) === JSON.stringify(["feint", "hyperspacefury", "hyperspacehole", "phantomforce", "shadowforce"]), `breaksProtect = ${JSON.stringify(breakProtectMoves)}`);
 ok(M.curse?.nonGhostTarget === "self" && M.tackle?.nonGhostTarget === undefined, `nonGhostTarget = ${JSON.stringify({ curse: M.curse?.nonGhostTarget, tackle: M.tackle?.nonGhostTarget })}`);
 ok(M.protect?.stallingMove === true && M.substitute?.stallingMove === undefined && M.detect?.stallingMove === true && M.feint?.breaksProtect === true && M.tackle?.breaksProtect === undefined, "stallingMove/breaksProtect en movimientos de referencia");
+// M1l-f: overrides de stats (Foul Play/Body Press/Psyshock/Psystrike/Secret Sword), Spectral Thief y Fairy Lock
+const ovOffMon = moves.filter((m) => m.overrideOffensivePokemon !== undefined).map((m) => `${m.id}:${m.overrideOffensivePokemon}`).sort();
+ok(JSON.stringify(ovOffMon) === JSON.stringify(["foulplay:target"]), `overrideOffensivePokemon = ${JSON.stringify(ovOffMon)}`);
+const ovOffStat = moves.filter((m) => m.overrideOffensiveStat !== undefined).map((m) => `${m.id}:${m.overrideOffensiveStat}`).sort();
+ok(JSON.stringify(ovOffStat) === JSON.stringify(["bodypress:def"]), `overrideOffensiveStat = ${JSON.stringify(ovOffStat)}`);
+const ovDefStat = moves.filter((m) => m.overrideDefensiveStat !== undefined).map((m) => `${m.id}:${m.overrideDefensiveStat}`).sort();
+ok(JSON.stringify(ovDefStat) === JSON.stringify(["psyshock:def", "psystrike:def", "secretsword:def"]), `overrideDefensiveStat = ${JSON.stringify(ovDefStat)}`);
+ok(moves.filter((m) => m.overrideDefensivePokemon !== undefined).length === 0, "overrideDefensivePokemon deberia estar vacio en gen9");
+const stealBoostMoves = moves.filter((m) => m.stealsBoosts === true).map((m) => m.id).sort();
+ok(JSON.stringify(stealBoostMoves) === JSON.stringify(["spectralthief"]), `stealsBoosts = ${JSON.stringify(stealBoostMoves)}`);
+const pseudoWeatherMoves = moves.filter((m) => m.pseudoWeather !== undefined).map((m) => `${m.id}:${m.pseudoWeather}`).sort();
+ok(JSON.stringify(pseudoWeatherMoves) === JSON.stringify(["fairylock:fairylock", "gravity:gravity", "iondeluge:iondeluge", "magicroom:magicroom", "mudsport:mudsport", "plasmafists:iondeluge", "trickroom:trickroom", "watersport:watersport", "wonderroom:wonderroom"]), `pseudoWeather = ${JSON.stringify(pseudoWeatherMoves)}`);
+ok(M.foulplay?.overrideOffensivePokemon === "target" && M.bodypress?.overrideOffensiveStat === "def" && M.psyshock?.overrideDefensiveStat === "def" && M.psystrike?.overrideDefensiveStat === "def" && M.secretsword?.overrideDefensiveStat === "def", "overrides M1l-f mal en movimientos de referencia");
+ok(M.tackle?.overrideOffensiveStat === undefined && M.tackle?.overrideDefensiveStat === undefined && M.tackle?.overrideOffensivePokemon === undefined && M.tackle?.stealsBoosts === undefined && M.tackle?.pseudoWeather === undefined, "tackle no deberia tener campos M1l-f");
+ok(M.fairylock?.pseudoWeather === "fairylock" && M.fairylock?.target === "all" && M.fairylock?.accuracy === true && M.jawlock?.volatileStatus === undefined && M.octolock?.volatileStatus === "octolock" && M.noretreat?.volatileStatus === "noretreat", "trapping M1l-f mal en datos");
+ok(M.knockoff?.onAfterHit === undefined && M.knockoff?.basePower === 65 && M.trick?.accuracy === 100 && M.switcheroo?.accuracy === 100 && M.spiritshackle?.flags?.protect === 1 && M.meanlook?.flags?.protect === undefined && M.spiderweb?.flags?.protect === 1, "knockoff/trick/trapping flags mal");
 ok(moves.every((m) => m.nameEn && m.nameEs), "hay movimientos sin nameEn/nameEs");
 ok(dupCount(moves.map((m) => m.id)) === 0, `moves: hay ${dupCount(moves.map((m) => m.id))} ids duplicados`);
 const hpVariants = moves.filter((m) => m.id.startsWith("hiddenpower"));

@@ -230,3 +230,44 @@ dobles, más 42 sondas `m1m_*` y tests C++ con dorados.
   literal); el orden de `Faint` del usuario de Explosion respecto al daño es la convención del motor M1l-d; G-Max
   “a todos” sigue en individuales; los empates de handlers fuera de cola/reemplazo/residual y el resto del listado
   “Pendiente/fuera de M1m” del README siguen fuera.
+
+## As-built - tercera fusión (main `3aae7f3`)
+
+- **Merge:** `git merge main` en `feat/m1m-dobles-triples`; se conserva M1m y se integran M1l-c (`3aae7f3`/`1e26e93`),
+  revisión M1k (`1e26e93`), M1l-e (`57031ed`), M1l-f (`74e8a2d`) y revisiones M1l-b/M1l-d (`cbf05ce`).
+- **Resolución:** `CcBattle.h` con arrays multi-ranura para estado M1l-c/M1l-e/M1l-f (`wishSlot`,
+  `healingWishSlot`, `lunarDanceSlot`, `pendingMoveIdx`, `slotConditionOrder[2][3]`), campos por lado/globales de
+  main y API legacy + `IsValidSwitchChoiceSlot`/`IsValidChoiceSlot`; `CcBattle.cpp` con `ResolveActionSlot`
+  regenerado desde `ResolveAction` actual (+ M1l-c/e/f y overrides), `StepMultiNormal`/`RunQueuedActionsMulti` con
+  `priorityCharge` 107, `pendingMove`/`pendingMoveIdx` por ranura, `queueWillAct`, pivotes multi con
+  `pivotKind`/`pivotMoveId` (incluido Revival Blessing) y `ResolveForceSwitches`/`DragInSlot`; `StepReplacementMulti`
+  con `ApplyEntrySlotCondition` antes de trampas/Primal/habilidad/semilla y `activeTurns=1`; `ApplyEndOfTurn` con Wish
+  por ranura (orden 4), Octolock (orden 14), Fairy Lock, `BaseMaxHp`/`EffAbility`/`NoteFaint`; `FinishTurn` con
+  `faintedThisTurn`/`faintedLastTurn`, `statsLoweredThisTurn`, limpiezas M1l-e; `ExecuteSpreadDamage` con Mat Block
+  (NOT_FAIL) y `NoteFaint`/`EffAbility` en caminos multi; `BuildMultiCalcContext` con `EffAbility`/aliados vivos.
+  `CcBattleSerialization.cpp` regenerado desde main con bloque opcional `multi` (filas por ranura para
+  `pendingMove`/`pendingMoveIdx`/`slotConditions` con Wish/Healing Wish/Lunar Dance/orden y `partyOrder`) y campos
+  nuevos de `MoveData`/`pokemon`/raíz; esquema singles v1 de main (32 claves raíz, sin `multi`) intacto.
+- **README/probe:** `README.md` reconstruido desde main + sección M1m actualizada (233 tests, 12.949 comprobaciones,
+  1.143 escenarios y lista precisa de pendiente/fuera multi); `probe.cjs` resuelto con `runScenario` híbrido
+  (string de formato u `opts.formatid`, `turn.hp` legado y por ranura, `prep`/`bench`/`showpp`) + 1.101 escenarios de
+  main + 42 `m1m_*` = 1.143.
+- **Multi-ranura M1l-c/M1l-e/M1l-f:** Wish/Healing Wish/Lunar Dance por ranura y `slotConditionOrder` por ranura
+  (`healreplacement` de lado añadido al orden de todas las ranuras); Rest/Sleep Talk/Snore/Dream Eater/Pain
+  Split/Belly Drum/Clear Smog/Heal Bell/Aromatherapy por `ResolveActionSlot`; pivotes/Revival/Focus
+  Punch/Chilly/Sucker/Upper/Mat Block/phazing por ranura; trapping/Octolock/No Retreat/Fairy Lock/Gastro Acid con
+  `EffAbility` en toda la ruta multi (incluidos helpers de entrada/residual/daño/estado) y overrides de stats por
+  `CalcDamageImpl`/`CalcDamageEx`; `faintedThisTurn`/`faintedLastTurn`/`sideFaintedLastTurn` con `NoteFaint` también
+  en caminos multi; `activeMoveActions` incrementado en `BeforeMoveChecksMulti`.
+- **Pruebas/verificación:** **233 tests, 12.949 comprobaciones, 0 fallos** (211 main + 22 M1m, añadidos
+  `m1m_doubles_m1le_priority_pending_matblock_phazing`, `m1m_doubles_m1lc_wish_sleep_and_sleeptalk` y
+  `m1m_doubles_m1lf_slots_and_roundtrip` con roundtrip y corruptos multi); `check_data.mjs` OK; `probe.cjs`
+  **1.143 escenarios** (1.101 main + 42 `m1m_*`), 0 errores, los 42 `m1m_*` con `queueLeft` vacío (los 6 no vacíos:
+  4 previos de main + `m1lf_octolock_ghost`/`m1lf_spectralthief_immune`); `build_runner.ps1` y
+  `random_battles.cjs --profile p0 --cases 10 --seed 20261222 --roundtrip` OK (10/10, 94 comprobaciones).
+- **Riesgos/decisiones:** el bloque `multi` no aparece en singles; `ExecuteSpreadDamage`/`ExecuteMultiStatus`
+  mantienen su alcance M1m (sí heredan `EffAbility`, Mat Block en daño spread, `NoteFaint` y overrides compartidos;
+  no todos los hooks M1l-c/e/f se aplican a movimientos spread/multi-estado, y `stats[StatHp]` sigue en algunas
+  curas/retrocesos spread); `Sleep Talk` llama movimientos por `ResolveActionSlot` (un objetivo); `healreplacement`
+  se propaga a todas las ranuras del lado; los eventos son trazas del motor; los empates fuera de cola/reemplazo/
+  residual y el listado "Pendiente/fuera" del README siguen fuera.

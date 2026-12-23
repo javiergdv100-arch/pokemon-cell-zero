@@ -179,10 +179,18 @@ CcData LoadCcData(const std::string& dataDir) {
         m.weather = ToLower(OptString(o, "weather"));
         m.terrain = ToLower(OptString(o, "terrain"));
         if (const Json* ss = o.Find("selfSwitch")) {
-            if (ss->IsString()) m.selfSwitch = !ss->str.empty();
-            else m.selfSwitch = ss->AsBool() || ss->AsInt() != 0;
+            m.selfSwitch = ss->AsBool() || ss->AsInt() != 0 || (ss->IsString() && !ss->AsString().empty());
+            if (ss->IsString() && !ss->AsString().empty()) m.selfSwitchKind = ToLower(ss->AsString());
+            else if (m.selfSwitch) m.selfSwitchKind = "true";
         }
+        if (const Json* fs = o.Find("forceSwitch")) m.forceSwitch = fs->AsBool() || fs->AsInt() != 0;
+        m.slotCondition = ToLower(OptString(o, "slotCondition"));
+        if (const Json* pc = o.Find("priorityCharge")) m.priorityCharge = pc->AsBool() || pc->AsInt() != 0;
+        if (const Json* bm = o.Find("beforeMove")) m.beforeMove = bm->AsBool() || bm->AsInt() != 0;
+        if (const Json* cm = o.Find("callsMove")) m.callsMove = cm->AsBool() || cm->AsInt() != 0;
         if (const Json* bs = o.Find("breaksScreens")) m.breaksScreens = bs->AsBool() || bs->AsInt() != 0;
+        if (const Json* su = o.Find("sleepUsable")) m.sleepUsable = su->AsBool() || su->AsInt() != 0;
+        m.selfdestruct = OptString(o, "selfdestruct");
         if (const Json* b = o.Find("boosts")) {
             for (const auto& kv : b->obj) m.boosts[ToLower(kv.first)] = static_cast<int>(kv.second.AsNumber());
         }
@@ -241,6 +249,8 @@ CcData LoadCcData(const std::string& dataDir) {
             m.pulse = flag("pulse");
             m.slicing = flag("slicing");
             m.powder = flag("powder");
+            m.noSleepTalk = flag("nosleeptalk");
+            m.charge = flag("charge");
             m.protectFlag = flag("protect");
             m.bypassSub = flag("bypasssub");
             m.dance = flag("dance");
@@ -253,6 +263,12 @@ CcData LoadCcData(const std::string& dataDir) {
             if (const Json* f = fe->Find("failencore")) m.failEncore = f->AsBool() || f->AsInt() != 0;
         }
         m.nonGhostTarget = ToLower(OptString(o, "nonGhostTarget"));
+        m.overrideOffensiveStat = ToLower(OptString(o, "overrideOffensiveStat"));
+        m.overrideDefensiveStat = ToLower(OptString(o, "overrideDefensiveStat"));
+        m.overrideOffensivePokemon = ToLower(OptString(o, "overrideOffensivePokemon"));
+        m.overrideDefensivePokemon = ToLower(OptString(o, "overrideDefensivePokemon"));
+        if (const Json* sb = o.Find("stealsBoosts")) m.stealsBoosts = sb->AsBool() || sb->AsInt() != 0;
+        m.pseudoWeather = ToLower(OptString(o, "pseudoWeather"));
         auto parseSecondary = [](const Json& sec, SecondaryData& out) {
             out.chance = OptInt(sec, "chance", 100); // sin chance en los datos = siempre (Showdown)
             out.status = ToLower(OptString(sec, "status"));

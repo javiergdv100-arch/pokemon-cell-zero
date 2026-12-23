@@ -62,8 +62,18 @@ struct MoveData {
     std::string sideCondition;  // trampa/pantalla que pone al lado objetivo ("stealthrock","spikes","toxicspikes","stickyweb","reflect","lightscreen","auroraveil") o ""
     std::string weather;        // clima que pone (id Showdown en minusculas: "sunnyday","raindance","sandstorm","snowscape","hail") o ""
     std::string terrain;        // terreno que pone (id Showdown: "electricterrain","grassyterrain","psychicterrain","mistyterrain") o ""
-    bool selfSwitch = false;    // autoconmutacion (Chilly Reception, U-turn, Volt Switch...); solo Chilly Reception se modela
+    bool selfSwitch = false;    // autoconmutacion (Chilly Reception, U-turn, Volt Switch...)
+    std::string selfSwitchKind; // "true", "copyvolatile" (Baton Pass) o "shedtail" (Shed Tail) si selfSwitch
+    bool forceSwitch = false;   // phazing (Roar, Whirlwind, Dragon Tail, Circle Throw)
+    std::string slotCondition;  // slotCondition de Showdown en minusculas ("wish","healingwish","lunardance","revivalblessing") o ""
+    bool priorityCharge = false; // priorityChargeCallback (Focus Punch, Chilly Reception, Beak Blast, Shell Trap)
+    bool beforeMove = false;    // beforeMoveCallback (Focus Punch, Bide)
+    bool callsMove = false;     // callsMove (Metronome, Sleep Talk, Assist, Copycat...)
     bool breaksScreens = false; // rompe Reflect/Light Screen/Aurora Veil del lado objetivo antes del dano (Brick Break, Psychic Fangs, Raging Bull)
+    bool sleepUsable = false;   // sleepUsable de Showdown: ejecutable dormido (Sleep Talk, Snore)
+    bool noSleepTalk = false;   // flags.nosleeptalk: excluido de Sleep Talk
+    bool charge = false;        // flags.charge: excluido de Sleep Talk (movimientos de 2 turnos)
+    std::string selfdestruct;   // selfdestruct de Showdown ("always"/"ifHit") o ""
     std::map<std::string, int> boosts; // atk/def/spa/spd/spe/accuracy/evasion -> etapas
     std::map<std::string, int> selfBoosts; // move.self.boosts (al usuario tras golpear; p. ej. Close Combat, Overheat)
     int selfChance = -1;               // move.self.chance: -1 = sin campo (se tira Random(100) y se aplica siempre)
@@ -93,6 +103,13 @@ struct MoveData {
     bool breaksProtect = false;        // breaksProtect de Showdown (Feint, Phantom Force, Shadow Force, Hyperspace Fury/Hole)
     bool failEncore = false;           // flags.failencore (Encore no puede forzar este movimiento)
     std::string nonGhostTarget;        // nonGhostTarget de Showdown (Curse: "self") o ""
+    // M1l-f: overrides de stats, robo de etapas y pseudo-clima
+    std::string overrideOffensiveStat;   // "def" (Body Press) o "" (por categoria: atk/spa)
+    std::string overrideDefensiveStat;   // "def" (Psyshock/Psystrike/Secret Sword) o "" (por categoria: def/spd)
+    std::string overrideOffensivePokemon; // "target" (Foul Play: stats/etapas del defensor) o ""
+    std::string overrideDefensivePokemon; // "source" (ninguno en gen9) o ""
+    bool stealsBoosts = false;         // stealsBoosts de Showdown (Spectral Thief)
+    std::string pseudoWeather;         // pseudoWeather de Showdown ("fairylock") o ""
     int maxMovePower = 0;              // maxMove.basePower (0 si no aplica: Z, Max, estado y Struggle)
     int zMoveBasePower = 0;            // zMove.basePower (solo movimientos daninos genericos Z)
     bool hasZMove = false;             // existe el bloque zMove en los datos
@@ -107,7 +124,6 @@ struct MoveData {
     bool isZ = false, isMax = false;
     int critRatio = 1; // 1 = 1/24, 2 = 1/8, 3 = 1/2, 4 = siempre (tabla gen 7+)
     int willCrit = -1; // -1 = no definido (tirar), 0 = nunca, 1 = siempre critico (sin tirada)
-    std::string selfdestruct; // "", "always" (Explosion/Self-Destruct/Misty Explosion), "ifhit" (Final Gambit...)
     std::string ohko;         // "", "true" (Fissure/Guillotine/Horn Drill), "ice" (Sheer Cold)
 
     bool IsDamaging() const { return category == "Physical" || category == "Special"; }
