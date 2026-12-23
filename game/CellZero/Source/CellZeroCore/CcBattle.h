@@ -15,7 +15,12 @@
 // Snap Trap/Clamp con Grip Claw/Binding Band y trapping, Curse Fantasma y no Fantasma, Taunt,
 // Encore, Disable, Torment, Imprison, Perish Song, Yawn y Destiny Bond), Mega/Primal/Ultra
 // Burst, Teracristalizacion (incl. Stellar), Z-movimientos, Dynamax/Gigantamax/Max Guard,
-// Tailwind y climas extremos (Desolate Land/Primordial Sea/Delta Stream).
+// Tailwind y climas extremos (Desolate Land/Primordial Sea/Delta Stream), M1l-c: dormir
+// (Rest, Sleep Talk, Snore, Dream Eater), curacion y soporte (Pain Split, Belly Drum, Haze,
+// Clear Smog, Heal Bell/Aromatherapy, Wish, Healing Wish/Lunar Dance), y M1l-e (phazing con
+// forceSwitch: Roar/Whirlwind/Dragon Tail/Circle Throw; pivotes selfSwitch: U-turn/Volt Switch/Flip Turn/
+// Parting Shot/Teleport/Chilly Reception/Baton Pass/Shed Tail/Revival Blessing; Sucker Punch/Upper Hand/
+// Thunderclap; Focus Punch; Fake Out/First Impression; Mat Block).
 // Sin dobles (M1m).
 
 #include "CcData.h"
@@ -190,6 +195,12 @@ struct BattlePokemon {
     std::string lastMoveBaseId;    // movimiento base elegido en la ranura
     bool lastMoveWasZ = false;
     bool lastMoveWasMax = false;
+    // --- M1l-e: phazing/pivotes/prioridad (se limpian en ClearSwitchVolatiles al salir/entrar) ---
+    int activeMoveActions = 0;      // acciones de movimiento intentadas desde que entra (Fake Out/First Impression/Mat Block)
+    bool focusPunch = false;        // volatil focuspunch (priorityCharge; dura el turno)
+    bool focusPunchLost = false;    // un movimiento danino rival le ha acertado mientras preparaba Focus Punch
+    bool chillyPrepare = false;     // priorityCharge de Chilly Reception este turno (-prepare [premajor])
+    bool forceSwitchFlag = false;   // marcado por phazing; dragIn al final de la accion
 };
 
 // Estado serializable del RNG externo (viaja dentro de la instantanea de Battle).
@@ -361,10 +372,16 @@ enum class EventType {
                   // efecto, otherSide = atacante/usuario, moveId = movimiento en ejecucion, value = dano absorbido/duracion
     ClearAllBoosts,   // side -1, text = "haze"
     MaxMove,          // side, moveId = max/gmax id, text = baseMoveId
+    Prepare,          // M1l-e priorityCharge: Focus Punch (-singleturn) / Chilly Reception (-prepare [premajor]) (text = id)
     // M1l-f / M1l-d: objeto perdido/ganado (M1l-f) o consumido por un movimiento (M1l-d): side = Pokemon
     // afectado, otherSide = otro (si aplica), moveId = causa, text = itemId, value = 0 perdido / 1 ganado.
     Item,
     ClearPositiveBoost, // M1l-f: side = objetivo, otherSide = usuario, moveId (Spectral Thief): etapas positivas robadas
+    // M1l-c (anadidos al final para conservar los valores de main)
+    SetHp,            // Pain Split: fija PS (side = afectado, value = PS resultante, moveId = "painsplit")
+    ClearBoosts,      // Clear Smog: limpia etapas del objetivo (side = objetivo, text = "target")
+    SetBoost,         // Belly Drum: lleva una etapa a un valor fijo (side, stat = "atk", value = 6)
+    SlotCondition,    // Wish/Healing Wish/Lunar Dance: text = id, value = 1 al crear / 0 al consumirse
 };
 
 struct Event {
@@ -387,10 +404,14 @@ struct Event {
 // - Si el activo de un bando se debilito y le queda banca: NeedsReplacement(side) = true. El
 //   siguiente Step() SOLO requiere ChooseSwitch de los bandos que deban reemplazar (el otro bando
 //   no elige); aplica el cambio, emite Switched y NO cuenta como turno ni gasta tiradas.
-// - Pivote a mitad de turno (Chilly Reception): el movimiento autoconmuta al usuario, el turno se pausa con
-//   NeedsPivotSwitch(side) = true y solo ese bando elige un cambio valido (ChooseSwitch + BothChosen + Step).
-//   Ese Step introduce al nuevo activo (trampas, habilidad, semilla, Update), resuelve los movimientos rivales
-//   pendientes y cierra el turno (residual incluido). No gasta tiradas de mas.
+// - Pivote a mitad de turno (selfSwitch: Chilly Reception / Z-Parting Shot, U-turn, Volt Switch, Flip Turn,
+//   Parting Shot, Teleport, Baton Pass, Shed Tail, Revival Blessing): el movimiento autoconmuta al usuario, el turno
+//   se pausa con NeedsPivotSwitch(side) = true y solo ese bando elige un cambio valido (ChooseSwitch + BothChosen +
+//   Step). Ese Step introduce al nuevo activo (trampas, habilidad, semilla, healreplacement, Update) o revive al
+//   debilitado elegido (Revival Blessing: NeedsRevivalChoice(side), ChooseSwitch con el indice de un debilitado de
+//   la banca), resuelve los movimientos rivales pendientes (con su ActiveMove) y cierra el turno. No gasta tiradas de mas.
+// - Phazing (forceSwitch: Roar, Whirlwind, Dragon Tail, Circle Throw): al final de la accion se arrastra
+//   aleatoriamente (Random(n) entre los vivos de la banca) al activo marcado, que pierde su accion pendiente.
 // - Ganador cuando todos los miembros de un equipo estan debilitados.
 class Battle {
 public:
@@ -436,8 +457,10 @@ public:
     int SideLayers(int side, const std::string& id) const;
     // Turnos restantes de una pantalla (0 si no esta activa).
     int SideConditionTurnsLeft(int side, const std::string& id) const;
-    // Pivote a mitad de turno: true si el bando `side` debe elegir cambio (Chilly Reception) y aun no se ha reanudado.
+    // Pivote a mitad de turno: true si el bando `side` debe elegir cambio (selfSwitch) y aun no se ha reanudado.
     bool NeedsPivotSwitch(int side) const { return pivotPending && pivotSide == side; }
+    // Pivote de Revival Blessing: el bando debe elegir un Pokemon DEBILITADO de la banca para revivirlo.
+    bool NeedsRevivalChoice(int side) const { return pivotPending && pivotKind == "revival" && pivotSide == side; }
     // M1l-a: PS restantes del sustituto del activo (mismo que Get(side).subHp; -1 = sin sustituto).
     int SubstituteHp(int side) const { return team[side][active[side]].subHp; }
     // M1l-b/M1l-f: consulta de solo lectura de los volatiles nuevos (side 0/1; lado invalido = false/"".)
@@ -518,13 +541,18 @@ private:
     // forced = true para reemplazos y pivotes (no los bloquea trapped); false = cambio voluntario (respeta trapped).
     bool IsValidSwitchChoice(int side, int teamIndex, bool forced = false) const;
     bool IsValidChoice(int side, const Choice& c, bool forced = false) const;
-    void SwitchIn(int side, int teamIndex, bool runEntryAbility = true, bool runHazards = true, bool runUpdate = true);
+    void SwitchIn(int side, int teamIndex, bool runEntryAbility = true, bool runHazards = true, bool runUpdate = true,
+                  const std::string& fromMove = "", const std::string& copyKind = "");
     struct PendingMove {
         int side = -1;
         int index = -1;
         ActiveMove am;
     };
-    void ResolveAction(int side, int moveIndex, const ActiveMove& am);
+    void ApplyEntrySlotCondition(int side); // slotCondition Healing Wish/Lunar Dance al entrar (antes de trampas)
+    // called = movimiento llamado por Sleep Talk (sin BeforeMove, sin PP, sin choice/Metronome; MoveUsed text = calledFrom).
+    void ResolveAction(int side, int moveIndex, const ActiveMove& am, bool called = false, const std::string& calledFrom = "");
+    void ResolveForceSwitches(); // dragIn de los activos con forceSwitchFlag (phazing) al final de una accion
+    void DragIn(int side);       // arrastra un Pokemon vivo aleatorio de la banca (Random(n)) y lo cambia
     bool ApplyStatus(int targetSide, Status st, bool quiet = false, int sourceSide = -1,
                      const std::string& effectId = "", const std::string& effectKind = "move");
     bool ApplyBoosts(int targetSide, const std::map<std::string, int>& boosts, const std::string& moveId, int sourceSide);
@@ -608,6 +636,7 @@ private:
         bool gmaxsteelsurge = false;
         bool healreplacement = false;
         int tailwindTurns = 0;
+        bool matBlock = false; // M1l-e: sideCondition matblock (dura el turno en que se usa)
         std::vector<std::string> order; // orden de creacion (Showdown aplica las trampas al entrar en este orden)
     };
 
@@ -633,11 +662,30 @@ private:
     bool zMoveUsed[2] = {false, false};
     // Estado de turno compartido:
     bool pendingMove[2] = {false, false}; // al bando aun le queda su movimiento por resolver este turno (queue.willMove)
+    int pendingMoveIdx[2] = {-1, -1};     // M1l-e: ranura de esa accion pendiente (Sucker Punch/Upper Hand/Thunderclap)
     int turnMoveResult[2] = {0, 0};       // 0 = sin definir, 1 = exito, 2 = fallo, 3 = NOT_FAIL (bloqueado por escudo, no fallido)
-    bool actionSelfSwitch = false;        // el ultimo ResolveAction pidio autoconmutacion (Chilly Reception / Parting Shot)
+    bool actionSelfSwitch = false;        // el ultimo ResolveAction pidio autoconmutacion (selfSwitch)
+    std::string actionSelfSwitchKind;     // M1l-e: "true", "copyvolatile" (Baton Pass), "shedtail" (Shed Tail), "revival"
+    std::string actionSelfSwitchMoveId;   // M1l-e: movimiento causa para Switched.moveId ([from])
     bool pivotPending = false;            // turno pausado esperando ChooseSwitch del bando que pivota
     int pivotSide = -1;
+    std::string pivotKind;                // M1l-e: modo del pivote pendiente ("true", "copyvolatile", "shedtail", "revival")
+    std::string pivotMoveId;              // M1l-e: movimiento causa del pivote pendiente
     std::vector<PendingMove> pivotRemaining; // movimientos pendientes tras el pivote (con su ActiveMove)
+    // Condiciones de ranura (slotCondition) en individuales: la ranura activa es la posicion 0 de cada lado.
+    struct WishSlot {
+        bool active = false;
+        int heal = 0;          // floor(maxPS del usuario / 2) (Showdown guarda maxhp/2 y heal trunca)
+        int startingTurn = 0;  // turnCount % 256 del turno de uso (getOverflowedTurnCount de Showdown)
+        std::string wisher;    // speciesId del usuario que lo lanzo (informativo)
+    };
+    WishSlot wishSlot[2];
+    bool healingWishSlot[2] = {false, false};
+    bool lunarDanceSlot[2] = {false, false};
+    // Orden de insercion de slotConditions onSwitchIn de Showdown por bando: "healingwish", "lunardance",
+    // "healreplacement" (Z-Parting Shot/Z-Memento). Determina cual se ejecuta primero al entrar.
+    std::vector<std::string> slotConditionOrder[2];
+    bool queueWillAct = true;             // M1l-e: hay acciones de movimiento restantes tras la actual (Mat Block)
     // M1l-f: pseudo-clima Fairy Lock (duracion 2, sin onEnd) y faints por turno para Retaliate
     int fairyLockTurns = 0;
     bool faintedThisTurn[2] = {false, false};

@@ -4,7 +4,8 @@
 //   format, version, engine{showdown[,dataHash]}, turn, winner, weather, weatherTurns,
 //   terrain, terrainTurns, active[2], chosen[2]{kind,index}, pendingMove[2], turnMoveResult[2],
 //   pivot{pending,side,remaining[[side,slot]...]}, actionSelfSwitch,
-//   sides[2]{hazards{...}, screens{...}, order[...]}, team[2][n]{...}, rng{kind,...}
+//   sides[2]{hazards{...}, screens{...}, order[...], slotConditions{wish{...}, healingWish, lunarDance}},
+//   team[2][n]{...}, rng{kind,...}
 //
 // El inventario de campos esta centralizado en tres sitios:
 //   - CollectBattleState / ApplyBattleState: campos de Battle y SideConds.
@@ -183,6 +184,12 @@ Json CollectPokemonState(const BattlePokemon& p) {
     o.obj["lastDamagedByDamage"] = MakeNum(p.lastDamagedByDamage);
     o.obj["lastDamagedByThisTurn"] = MakeBool(p.lastDamagedByThisTurn);
     o.obj["flingPending"] = MakeBool(p.flingPending);
+    // M1l-e: contador de acciones de movimiento, focuspunch/chilly prepare y phazing pendiente.
+    o.obj["activeMoveActions"] = MakeNum(p.activeMoveActions);
+    o.obj["focusPunch"] = MakeBool(p.focusPunch);
+    o.obj["focusPunchLost"] = MakeBool(p.focusPunchLost);
+    o.obj["chillyPrepare"] = MakeBool(p.chillyPrepare);
+    o.obj["forceSwitchFlag"] = MakeBool(p.forceSwitchFlag);
     return o;
 }
 
@@ -640,6 +647,13 @@ BattlePokemon ApplyPokemonState(const CcData& data, const Json& o, const std::st
     }
     p.flingPending = OptBool(o, "flingPending", path, false);
 
+    // Campos M1l-e (opcionales en v1; por defecto los mismos valores que BattlePokemon en CcBattle.h).
+    p.activeMoveActions = OptInt(o, "activeMoveActions", path, 0, 0, 100000000);
+    p.focusPunch = OptBool(o, "focusPunch", path, false);
+    p.focusPunchLost = OptBool(o, "focusPunchLost", path, false);
+    p.chillyPrepare = OptBool(o, "chillyPrepare", path, false);
+    p.forceSwitchFlag = OptBool(o, "forceSwitchFlag", path, false);
+
     return p;
 }
 
@@ -731,6 +745,15 @@ Json CollectMoveData(const MoveData& m) {
     o.obj["selfBoosts"] = IntMapToJson(m.selfBoosts);
     o.obj["selfChance"] = MakeNum(m.selfChance);
     o.obj["selfSwitch"] = MakeBool(m.selfSwitch);
+    o.obj["selfSwitchKind"] = MakeStr(m.selfSwitchKind);
+    o.obj["forceSwitch"] = MakeBool(m.forceSwitch);
+    o.obj["slotCondition"] = MakeStr(m.slotCondition);
+    o.obj["priorityCharge"] = MakeBool(m.priorityCharge);
+    o.obj["beforeMove"] = MakeBool(m.beforeMove);
+    o.obj["sleepUsable"] = MakeBool(m.sleepUsable);
+    o.obj["noSleepTalk"] = MakeBool(m.noSleepTalk);
+    o.obj["charge"] = MakeBool(m.charge);
+    o.obj["callsMove"] = MakeBool(m.callsMove);
     o.obj["selfVolatileStatus"] = MakeStr(m.selfVolatileStatus);
     o.obj["shortDescEn"] = MakeStr(m.shortDescEn);
     o.obj["sideCondition"] = MakeStr(m.sideCondition);
@@ -785,6 +808,19 @@ MoveData ApplyMoveData(const Json& o, const std::string& path) {
     m.weather = OptString(o, "weather", path, "");
     m.terrain = OptString(o, "terrain", path, "");
     m.selfSwitch = OptBool(o, "selfSwitch", path, false);
+    m.selfSwitchKind = OptString(o, "selfSwitchKind", path, "");
+    if (!m.selfSwitchKind.empty() && m.selfSwitchKind != "true" && m.selfSwitchKind != "copyvolatile" &&
+        m.selfSwitchKind != "shedtail") {
+        Fail(path + ".selfSwitchKind", "modo de selfSwitch desconocido '" + m.selfSwitchKind + "'");
+    }
+    m.forceSwitch = OptBool(o, "forceSwitch", path, false);
+    m.slotCondition = OptString(o, "slotCondition", path, "");
+    m.priorityCharge = OptBool(o, "priorityCharge", path, false);
+    m.beforeMove = OptBool(o, "beforeMove", path, false);
+    m.callsMove = OptBool(o, "callsMove", path, false);
+    m.sleepUsable = OptBool(o, "sleepUsable", path, false);
+    m.noSleepTalk = OptBool(o, "noSleepTalk", path, false);
+    m.charge = OptBool(o, "charge", path, false);
     m.breaksScreens = OptBool(o, "breaksScreens", path, false);
     m.boosts = ReadIntMapField(o, "boosts", path);
     m.selfBoosts = ReadIntMapField(o, "selfBoosts", path);
@@ -843,6 +879,10 @@ MoveData ApplyMoveData(const Json& o, const std::string& path) {
         Fail(path + ".ohko", "valor desconocido '" + m.ohko + "'");
     }
     m.selfdestruct = OptString(o, "selfdestruct", path, "");
+    // CcData normaliza selfdestruct/ohko a minusculas ("always"/"ifhit", "true"/"ice"): Collect emite el valor
+    // interno de MoveData y aqui se valida con esa misma convencion (round-trip exacto de ActiveMove). Se acepta
+    // tambien el "ifHit" historico de instantaneas/ActiveMove y se canonicaliza a "ifhit".
+    if (m.selfdestruct == "ifHit") m.selfdestruct = "ifhit";
     if (!m.selfdestruct.empty() && m.selfdestruct != "always" && m.selfdestruct != "ifhit") {
         Fail(path + ".selfdestruct", "valor desconocido '" + m.selfdestruct + "'");
     }
@@ -972,12 +1012,21 @@ Json Battle::CollectBattleState() const {
     pendingJ.arr.push_back(MakeBool(pendingMove[1]));
     root.obj["pendingMove"] = pendingJ;
 
+    // M1l-e: ranura de la accion pendiente por bando (Sucker Punch/Upper Hand/Thunderclap; -1 si no hay).
+    Json pmiJ = MakeArr();
+    pmiJ.arr.push_back(MakeNum(pendingMoveIdx[0]));
+    pmiJ.arr.push_back(MakeNum(pendingMoveIdx[1]));
+    root.obj["pendingMoveIdx"] = pmiJ;
+
     Json tmrJ = MakeArr();
     tmrJ.arr.push_back(MakeNum(turnMoveResult[0]));
     tmrJ.arr.push_back(MakeNum(turnMoveResult[1]));
     root.obj["turnMoveResult"] = tmrJ;
 
     root.obj["actionSelfSwitch"] = MakeBool(actionSelfSwitch);
+    root.obj["actionSelfSwitchKind"] = MakeStr(actionSelfSwitchKind);
+    root.obj["actionSelfSwitchMoveId"] = MakeStr(actionSelfSwitchMoveId);
+    root.obj["queueWillAct"] = MakeBool(queueWillAct);
     // M1l-f: pseudo-clima Fairy Lock y faints por turno (Retaliate).
     root.obj["fairyLockTurns"] = MakeNum(fairyLockTurns);
     root.obj["faintedThisTurn"] = boolPairToJson(faintedThisTurn);
@@ -986,6 +1035,8 @@ Json Battle::CollectBattleState() const {
     Json pivotJ = MakeObj();
     pivotJ.obj["pending"] = MakeBool(pivotPending);
     pivotJ.obj["side"] = MakeNum(pivotSide);
+    pivotJ.obj["kind"] = MakeStr(pivotKind);
+    pivotJ.obj["moveId"] = MakeStr(pivotMoveId);
     Json remainingJ = MakeArr();
     for (const PendingMove& pm : pivotRemaining) {
         Json item = MakeObj();
@@ -1023,6 +1074,21 @@ Json Battle::CollectBattleState() const {
         sj.obj["gmaxsteelsurge"] = MakeBool(sc.gmaxsteelsurge);
         sj.obj["healreplacement"] = MakeBool(sc.healreplacement);
         sj.obj["tailwindTurns"] = MakeNum(sc.tailwindTurns);
+        // M1l-c: condiciones de ranura por bando (Wish y slotCondition Healing Wish/Lunar Dance).
+        Json slotJ = MakeObj();
+        Json wishJ = MakeObj();
+        wishJ.obj["active"] = MakeBool(wishSlot[s].active);
+        wishJ.obj["heal"] = MakeNum(wishSlot[s].heal);
+        wishJ.obj["startingTurn"] = MakeNum(wishSlot[s].startingTurn);
+        wishJ.obj["wisher"] = MakeStr(wishSlot[s].wisher);
+        slotJ.obj["wish"] = wishJ;
+        slotJ.obj["healingWish"] = MakeBool(healingWishSlot[s]);
+        slotJ.obj["lunarDance"] = MakeBool(lunarDanceSlot[s]);
+        Json ordSlotJ = MakeArr();
+        for (const std::string& id : slotConditionOrder[s]) ordSlotJ.arr.push_back(MakeStr(id));
+        slotJ.obj["order"] = ordSlotJ;
+        sj.obj["slotConditions"] = slotJ;
+        sj.obj["matBlock"] = MakeBool(sc.matBlock); // M1l-e
         sidesJ.arr.push_back(sj);
     }
     root.obj["sides"] = sidesJ;
@@ -1304,6 +1370,25 @@ void Battle::ApplyBattleState(const Json& root, bool allowDataMismatch) {
     bool newPendingMove[2] = {false, false};
     for (int s = 0; s < 2; ++s) newPendingMove[s] = ExpectBool(pmJ.arr[s], "pendingMove[" + std::to_string(s) + "]");
 
+    // M1l-e: ranura de la accion pendiente por bando (opcional en v1). Si falta (instantaneas previas a M1l-e),
+    // se reconstruye mas abajo desde pendingMove + chosen o desde pivotRemaining.
+    const bool hasPendingMoveIdx = root.Find("pendingMoveIdx") != nullptr;
+    int newPendingMoveIdx[2] = {-1, -1};
+    if (hasPendingMoveIdx) {
+        const Json* pmiJ = root.Find("pendingMoveIdx");
+        ExpectArray(*pmiJ, "pendingMoveIdx");
+        if (pmiJ->arr.size() != 2) Fail("pendingMoveIdx", "se esperaban 2 valores (hay " + std::to_string(pmiJ->arr.size()) + ")");
+        for (int s = 0; s < 2; ++s) {
+            newPendingMoveIdx[s] = ExpectInt(pmiJ->arr[s], "pendingMoveIdx[" + std::to_string(s) + "]", -1, 3);
+            if (!newPendingMove[s] && newPendingMoveIdx[s] != -1) {
+                Fail("pendingMoveIdx[" + std::to_string(s) + "]", "debe ser -1 si pendingMove es false");
+            }
+            if (newPendingMove[s] && newPendingMoveIdx[s] < 0) {
+                Fail("pendingMoveIdx[" + std::to_string(s) + "]", "debe ser 0..3 si pendingMove es true");
+            }
+        }
+    }
+
     const Json& tmrJ = Require(root, "turnMoveResult", "");
     ExpectArray(tmrJ, "turnMoveResult");
     if (tmrJ.arr.size() != 2) Fail("turnMoveResult", "se esperaban 2 valores (hay " + std::to_string(tmrJ.arr.size()) + ")");
@@ -1319,6 +1404,13 @@ void Battle::ApplyBattleState(const Json& root, bool allowDataMismatch) {
         bool gmaxsteelsurge = false;
         bool healreplacement = false;
         int tailwindTurns = 0;
+        // M1l-c: condiciones de ranura del bando (opcionales en v1; default vacias).
+        bool wishActive = false;
+        int wishHeal = 0, wishStartingTurn = 0;
+        std::string wishWisher;
+        bool healingWish = false, lunarDance = false;
+        std::vector<std::string> slotConditionOrder; // M1l-c/M1k: orden de slotConditions onSwitchIn
+        bool matBlock = false; // M1l-e
         std::vector<std::string> order;
     };
     NewSide newSides[2];
@@ -1351,6 +1443,55 @@ void Battle::ApplyBattleState(const Json& root, bool allowDataMismatch) {
         ns.gmaxsteelsurge = OptBool(sj, "gmaxsteelsurge", sp, false);
         ns.healreplacement = OptBool(sj, "healreplacement", sp, false);
         ns.tailwindTurns = OptInt(sj, "tailwindTurns", sp, 0, 0, 4);
+        bool slotOrderExplicit = false;
+        if (const Json* slotJ = sj.Find("slotConditions")) {
+            const std::string slp = sp + ".slotConditions";
+            ExpectObject(*slotJ, slp);
+            if (const Json* wishJ = slotJ->Find("wish")) {
+                const std::string wp = slp + ".wish";
+                ExpectObject(*wishJ, wp);
+                ns.wishActive = OptBool(*wishJ, "active", wp, false);
+                ns.wishHeal = OptInt(*wishJ, "heal", wp, 0, 0, 100000);
+                ns.wishStartingTurn = OptInt(*wishJ, "startingTurn", wp, 0, 0, 255);
+                ns.wishWisher = OptString(*wishJ, "wisher", wp, "");
+                if (ns.wishActive) {
+                    if (ns.wishWisher.empty()) Fail(wp + ".wisher", "no puede estar vacio con Wish activo");
+                } else if (ns.wishHeal != 0 || ns.wishStartingTurn != 0 || !ns.wishWisher.empty()) {
+                    Fail(wp, "Wish inactivo exige heal 0, startingTurn 0 y wisher vacio");
+                }
+            }
+            ns.healingWish = OptBool(*slotJ, "healingWish", slp, false);
+            ns.lunarDance = OptBool(*slotJ, "lunarDance", slp, false);
+            if (const Json* ordJ = slotJ->Find("order")) {
+                const std::string op = slp + ".order";
+                slotOrderExplicit = true;
+                ExpectArray(*ordJ, op);
+                for (size_t i = 0; i < ordJ->arr.size(); ++i) {
+                    const std::string pth = op + "[" + std::to_string(i) + "]";
+                    const std::string id = ExpectString(ordJ->arr[i], pth);
+                    if (id != "healingwish" && id != "lunardance" && id != "healreplacement") {
+                        Fail(pth, "slotCondition desconocido '" + id + "'");
+                    }
+                    if (std::find(ns.slotConditionOrder.begin(), ns.slotConditionOrder.end(), id) != ns.slotConditionOrder.end()) {
+                        Fail(pth, "slotCondition duplicado '" + id + "'");
+                    }
+                    ns.slotConditionOrder.push_back(id);
+                }
+                auto hasId = [&](const std::string& id) {
+                    return std::find(ns.slotConditionOrder.begin(), ns.slotConditionOrder.end(), id) != ns.slotConditionOrder.end();
+                };
+                if (hasId("healingwish") != ns.healingWish) Fail(op, "healingwish no coincide con healingWish");
+                if (hasId("lunardance") != ns.lunarDance) Fail(op, "lunardance no coincide con lunarDance");
+                if (hasId("healreplacement") != ns.healreplacement) Fail(op, "healreplacement no coincide con healreplacement");
+            }
+        }
+        if (!slotOrderExplicit) {
+            // Compatibilidad con instantaneas v1 sin "order": orden canonico por defecto.
+            if (ns.healingWish) ns.slotConditionOrder.push_back("healingwish");
+            if (ns.lunarDance) ns.slotConditionOrder.push_back("lunardance");
+            if (ns.healreplacement) ns.slotConditionOrder.push_back("healreplacement");
+        }
+        ns.matBlock = OptBool(sj, "matBlock", sp, false); // M1l-e (opcional en v1)
         const Json& ord = Require(sj, "order", sp);
         const std::string op = sp + ".order";
         ExpectArray(ord, op);
@@ -1376,11 +1517,22 @@ void Battle::ApplyBattleState(const Json& root, bool allowDataMismatch) {
     // Se acepta tambien el formato v1 anterior [side, slot] y se reconstruye un ActiveMove normal desde CcData.
     bool newPivotPending = false;
     int newPivotSide = -1;
+    std::string newPivotKind;
+    std::string newPivotMoveId;
     std::vector<PendingMove> newPivotRemaining;
+    auto validSwitchKind = [](const std::string& k) {
+        return k.empty() || k == "true" || k == "copyvolatile" || k == "shedtail" || k == "revival";
+    };
     if (const Json* piv = root.Find("pivot")) {
         ExpectObject(*piv, "pivot");
         newPivotPending = RequireBool(*piv, "pending", "pivot");
         newPivotSide = RequireInt(*piv, "side", "pivot", -1, 1);
+        newPivotKind = OptString(*piv, "kind", "pivot", ""); // M1l-e (opcional en v1)
+        if (!validSwitchKind(newPivotKind)) Fail("pivot.kind", "modo de pivote desconocido '" + newPivotKind + "'");
+        newPivotMoveId = OptString(*piv, "moveId", "pivot", "");
+        if (!newPivotMoveId.empty() && data.moves.find(newPivotMoveId) == data.moves.end()) {
+            Fail("pivot.moveId", "movimiento desconocido '" + newPivotMoveId + "'");
+        }
         const Json& rem = Require(*piv, "remaining", "pivot");
         const std::string rpAll = "pivot.remaining";
         ExpectArray(rem, rpAll);
@@ -1409,11 +1561,39 @@ void Battle::ApplyBattleState(const Json& root, bool allowDataMismatch) {
         if (!newPivotPending) {
             if (newPivotSide != -1) Fail("pivot.side", "debe ser -1 si no hay pivote pendiente");
             if (!newPivotRemaining.empty()) Fail("pivot.remaining", "debe estar vacio si no hay pivote pendiente");
-        } else if (newPivotSide < 0 || newPivotSide > 1) {
-            Fail("pivot.side", "debe ser 0 o 1 si hay pivote pendiente");
+            if (!newPivotKind.empty()) Fail("pivot.kind", "debe estar vacio si no hay pivote pendiente");
+            if (!newPivotMoveId.empty()) Fail("pivot.moveId", "debe estar vacio si no hay pivote pendiente");
+        } else {
+            if (newPivotSide < 0 || newPivotSide > 1) Fail("pivot.side", "debe ser 0 o 1 si hay pivote pendiente");
+            if (newPivotKind == "revival" && !newPivotMoveId.empty() && newPivotMoveId != "revivalblessing") {
+                Fail("pivot.moveId", "kind 'revival' exige moveId 'revivalblessing'");
+            }
         }
     }
     const bool newActionSelfSwitch = OptBool(root, "actionSelfSwitch", "", false);
+    // Fallback v1 sin pendingMoveIdx: se deriva de chosen (si sigue presente) o de pivotRemaining.
+    if (!hasPendingMoveIdx) {
+        for (int s = 0; s < 2; ++s) {
+            if (!newPendingMove[s]) continue;
+            int idx = newChosen[s].index;
+            if (idx < 0) {
+                for (const PendingMove& pm : newPivotRemaining) {
+                    if (pm.side == s) { idx = pm.index; break; }
+                }
+            }
+            if (idx >= 0 && idx <= 3) newPendingMoveIdx[s] = idx;
+        }
+    }
+    // M1l-e: modo/causa de la autoconmutacion y queue.willAct() de Mat Block (opcionales en v1).
+    const std::string newActionSelfSwitchKind = OptString(root, "actionSelfSwitchKind", "", "");
+    if (!validSwitchKind(newActionSelfSwitchKind)) {
+        Fail("actionSelfSwitchKind", "modo de autoconmutacion desconocido '" + newActionSelfSwitchKind + "'");
+    }
+    const std::string newActionSelfSwitchMoveId = OptString(root, "actionSelfSwitchMoveId", "", "");
+    if (!newActionSelfSwitchMoveId.empty() && data.moves.find(newActionSelfSwitchMoveId) == data.moves.end()) {
+        Fail("actionSelfSwitchMoveId", "movimiento desconocido '" + newActionSelfSwitchMoveId + "'");
+    }
+    const bool newQueueWillAct = OptBool(root, "queueWillAct", "", true);
 
     // 8) RNG: se valida aqui y se aplica al final (cuando todo lo demas ya es valido).
     const Json& rngJ = Require(root, "rng", "");
@@ -1473,6 +1653,7 @@ void Battle::ApplyBattleState(const Json& root, bool allowDataMismatch) {
         teraUsed[s] = newTeraUsed[s];
         zMoveUsed[s] = newZMoveUsed[s];
         pendingMove[s] = newPendingMove[s];
+        pendingMoveIdx[s] = newPendingMoveIdx[s];
         turnMoveResult[s] = newTmr[s];
         sides[s].stealthrock = newSides[s].stealthrock;
         sides[s].spikes = newSides[s].spikes;
@@ -1488,6 +1669,15 @@ void Battle::ApplyBattleState(const Json& root, bool allowDataMismatch) {
         sides[s].gmaxsteelsurge = newSides[s].gmaxsteelsurge;
         sides[s].healreplacement = newSides[s].healreplacement;
         sides[s].tailwindTurns = newSides[s].tailwindTurns;
+        wishSlot[s] = WishSlot{};
+        wishSlot[s].active = newSides[s].wishActive;
+        wishSlot[s].heal = newSides[s].wishHeal;
+        wishSlot[s].startingTurn = newSides[s].wishStartingTurn;
+        wishSlot[s].wisher = newSides[s].wishWisher;
+        healingWishSlot[s] = newSides[s].healingWish;
+        lunarDanceSlot[s] = newSides[s].lunarDance;
+        slotConditionOrder[s] = newSides[s].slotConditionOrder;
+        sides[s].matBlock = newSides[s].matBlock;
         sides[s].order = std::move(newSides[s].order);
     }
     turnCount = newTurn;
@@ -1499,8 +1689,13 @@ void Battle::ApplyBattleState(const Json& root, bool allowDataMismatch) {
     terrainTurns = newTerrainTurns;
     pivotPending = newPivotPending;
     pivotSide = newPivotSide;
+    pivotKind = newPivotKind;
+    pivotMoveId = newPivotMoveId;
     pivotRemaining = std::move(newPivotRemaining);
     actionSelfSwitch = newActionSelfSwitch;
+    actionSelfSwitchKind = newActionSelfSwitchKind;
+    actionSelfSwitchMoveId = newActionSelfSwitchMoveId;
+    queueWillAct = newQueueWillAct;
     fairyLockTurns = newFairyLockTurns;
     faintedThisTurn[0] = newFaintedThisTurn[0];
     faintedThisTurn[1] = newFaintedThisTurn[1];

@@ -261,6 +261,12 @@ void ClearSwitchVolatiles(BattlePokemon& p) {
     p.lastMoveBaseId.clear();
     p.lastMoveWasZ = false;
     p.lastMoveWasMax = false;
+    // M1l-e: contador de acciones de movimiento, focuspunch, prepare de Chilly Reception y phazing pendiente
+    p.activeMoveActions = 0;
+    p.focusPunch = false;
+    p.focusPunchLost = false;
+    p.chillyPrepare = false;
+    p.forceSwitchFlag = false;
     // M1l-d: volatiles de turno/Stockpile/Fling
     p.stockpileLayers = 0;
     p.stockpileDefDebt = 0;
@@ -468,6 +474,29 @@ double MoveTypeEffectiveness(const CcData& data, const MoveData& move, const std
     return eff;
 }
 
+// Revision M1k: eficacia con clima; Delta Stream neutraliza las debilidades del tipo Volador (onEffectiveness).
+double MoveTypeEffectivenessWeather(const CcData& data, const MoveData& move, const std::vector<std::string>& defTypes, Weather weather) {
+    double eff = MoveTypeEffectiveness(data, move, defTypes);
+    if (weather == Weather::DeltaStream) {
+        eff = 1.0;
+        for (const std::string& dt : defTypes) {
+            const TypeData& td = data.Type(dt);
+            auto taken = [&td](const std::string& t) -> double {
+                auto it = td.damageTaken.find(t);
+                return it != td.damageTaken.end() ? it->second : 1.0;
+            };
+            const double m = taken(move.type);
+            if (m <= 0.0) return 0.0;
+            double mult = 1.0;
+            if (move.id == "freezedry" && dt == "water") mult = 2.0;
+            else if (move.id == "flyingpress") mult = TypeExpMult(TypeExponent(m) + TypeExponent(taken("flying")));
+            else mult = (dt == "flying" && m > 1.0) ? 1.0 : m;
+            eff *= mult;
+        }
+    }
+    return eff;
+}
+
 } // namespace
 
 // Stat tras etapas (sin modificadores de estado/objeto como paralisis).
@@ -499,8 +528,11 @@ int ChainMod(int prev4096, int next4096) {
     return static_cast<int>((static_cast<long long>(prev4096) * next4096 + 2048) >> 12);
 }
 
-// Clima efectivo de un Pokemon (Utility Umbrella ignora sol y lluvia; arena/nieve/granizo no cambian). Klutz
-// anula el paraguas como cualquier objeto.
+// PS maximo sin el x2 de Dynamax (Showdown baseMaxhp); baseMaxHp ya refleja Mega/Primal; fallback stats.hp.
+int BaseMaxHp(const BattlePokemon& p) { return p.baseMaxHp > 0 ? p.baseMaxHp : p.stats[StatHp]; }
+
+// Clima efectivo de un Pokemon (Utility Umbrella ignora sol, lluvia y climas extremos Desolate Land/Primordial
+// Sea; arena/nieve/granizo/Delta Stream no cambian; Klutz anula el paraguas como cualquier objeto).
 Weather EffectiveWeatherFor(Weather fieldWeather, const BattlePokemon& p) {
     if (EffAbility(p) != "klutz" && p.itemId == "utilityumbrella" &&
         (fieldWeather == Weather::Sun || fieldWeather == Weather::Rain ||
@@ -519,19 +551,19 @@ int EffectiveSpeed(const CcData&, const BattlePokemon& p, Weather weather) {
     int v = StagedStat(p, StatSpe);
     const Weather effWeather = EffectiveWeatherFor(weather, p);
     int mod = 4096;
-    // M1k: los objetos (Choice Scarf/Macho Brace...) se suprimen mientras el Pokemon esta Dynamaxed; Klutz los anula.
-    if (ItemActive(p) && !p.dynamaxed) {
-        if (p.itemId == "choicescarf") mod = ChainMod(mod, 6144);
-        if (p.itemId == "machobrace" || p.itemId == "poweranklet" || p.itemId == "powerband" ||
-            p.itemId == "powerbelt" || p.itemId == "powerbracer" || p.itemId == "powerlens" ||
-            p.itemId == "powerweight" || p.itemId == "ironball") {
-            mod = ChainMod(mod, 2048);
-        }
-        if (p.itemId == "quickpowder" && p.speciesId == "ditto") mod = ChainMod(mod, 8192);
+    // M1k revision: en Dynamax solo se suprime Choice Scarf (Macho Brace, Power items, Iron Ball y Quick Powder siguen).
+    // Klutz anula todos los objetos.
+    if (ItemActive(p) && !p.dynamaxed && p.itemId == "choicescarf") mod = ChainMod(mod, 6144);
+    if (ItemActive(p) &&
+        (p.itemId == "machobrace" || p.itemId == "poweranklet" || p.itemId == "powerband" ||
+         p.itemId == "powerbelt" || p.itemId == "powerbracer" || p.itemId == "powerlens" ||
+         p.itemId == "powerweight" || p.itemId == "ironball")) {
+        mod = ChainMod(mod, 2048);
     }
+    if (ItemActive(p) && p.itemId == "quickpowder" && p.speciesId == "ditto") mod = ChainMod(mod, 8192);
     if (p.tailwind) mod = ChainMod(mod, 8192); // M1k: Tailwind x2
-    if ((EffAbility(p) == "swiftswim" && effWeather == Weather::Rain) ||
-        (EffAbility(p) == "chlorophyll" && effWeather == Weather::Sun) ||
+    if ((EffAbility(p) == "swiftswim" && (effWeather == Weather::Rain || effWeather == Weather::PrimordialSea)) ||
+        (EffAbility(p) == "chlorophyll" && (effWeather == Weather::Sun || effWeather == Weather::DesolateLand)) ||
         (EffAbility(p) == "sandrush" && effWeather == Weather::Sand) ||
         (EffAbility(p) == "slushrush" && (effWeather == Weather::Snow || effWeather == Weather::Hail))) {
         mod = ChainMod(mod, 8192);
@@ -987,9 +1019,10 @@ int CalcDamageImpl(const CcData& data, BattlePokemon& attacker, BattlePokemon& d
             if (move.type == "water") dmg = ModifyDamage(dmg, 6144);
             else if (move.type == "fire") dmg = ModifyDamage(dmg, 2048);
         }
-    } else if (weather == Weather::DesolateLand) {
+    } else if (defWeather == Weather::DesolateLand) {
+        // Revision M1k: el boost de clima extremo usa el clima efectivo del defensor (Utility Umbrella lo anula).
         if (move.type == "fire") dmg = ModifyDamage(dmg, 6144);
-    } else if (weather == Weather::PrimordialSea) {
+    } else if (defWeather == Weather::PrimordialSea) {
         if (move.type == "water") dmg = ModifyDamage(dmg, 6144);
     }
 
@@ -1310,6 +1343,12 @@ int HpRatioBP(int hp, int maxHp, int base) {
     return bp < 1 ? 1 : bp;
 }
 
+// PS "sin Dynamax" de Showdown (pokemon.getUndynamaxedHP): ceil(hp * baseMaxHp / maxHp); sin Dynamax, hp.
+int UndynamaxedHp(const BattlePokemon& p) {
+    if (!p.dynamaxed || p.stats[StatHp] <= 0 || p.baseMaxHp <= 0) return p.hp;
+    return static_cast<int>((static_cast<long long>(p.hp) * p.baseMaxHp + p.stats[StatHp] - 1) / p.stats[StatHp]);
+}
+
 // Precision tras etapas (Showdown hitStepAccuracy): boost = clamp(precision,-6,6) - clamp(evasion,-6,6),
 // de nuevo clamp -6..6; trunc(accuracy * (3+boost)/3) si positivo, trunc(accuracy * 3/(3-boost)) si negativo.
 int AccuracyAfterStages(int accuracy, int accStage, int evaStage, bool ignoreEvasion) {
@@ -1586,9 +1625,23 @@ void Battle::Start() {
     sides[0] = SideConds{};
     sides[1] = SideConds{};
     actionSelfSwitch = false;
+    actionSelfSwitchKind.clear();
+    actionSelfSwitchMoveId.clear();
     pivotPending = false;
     pivotSide = -1;
+    pivotKind.clear();
+    pivotMoveId.clear();
     pivotRemaining.clear();
+    for (int s = 0; s < 2; ++s) {
+        wishSlot[s] = WishSlot{};
+        healingWishSlot[s] = false;
+        lunarDanceSlot[s] = false;
+        slotConditionOrder[s].clear();
+    }
+    pendingMove[0] = pendingMove[1] = false;
+    pendingMoveIdx[0] = pendingMoveIdx[1] = -1;
+    queueWillAct = true;
+    turnMoveResult[0] = turnMoveResult[1] = 0;
     // M1l-f: Fairy Lock y faints por turno
     fairyLockTurns = 0;
     faintedThisTurn[0] = faintedThisTurn[1] = false;
@@ -1829,6 +1882,13 @@ ZMoveInfo Battle::GetZMove(int side, int moveIndex, int slot) const {
         std::find(item->itemUserIds.begin(), item->itemUserIds.end(), p.speciesId) == item->itemUserIds.end()) {
         return info;
     }
+    // Revision M1k: canZMove exige al menos una ranura con PP y habilitada (mustStruggle): si todas estan
+    // deshabilitadas (Taunt/Disable/Encore/Torment/Imprison/AV/Choice), no hay Z posible.
+    bool anyEnabled = false;
+    for (int j = 0; j < 4; ++j) {
+        if (!p.moveIds[j].empty() && p.pp[j] > 0 && IsValidMoveChoice(side, j)) { anyEnabled = true; break; }
+    }
+    if (!anyEnabled) return info;
     if (moveIndex < 0 || moveIndex >= 4 || p.moveIds[moveIndex].empty() || p.pp[moveIndex] <= 0) return info;
     const MoveData& base = data.Move(p.moveIds[moveIndex]);
     if (!item->zMoveFromId.empty()) {
@@ -1883,6 +1943,34 @@ bool Battle::HasAnyZMove(int side, int slot) const {
     return false;
 }
 
+namespace {
+// Revision M1k: onModifyType de Showdown (Terrain Pulse segun terreno si el usuario esta grounded, Raging Bull
+// formas de Paldea, Natural Gift segun baya). Comun al movimiento normal y a la eleccion de Max/G-Max
+// (ModifyType corre antes de getActiveMaxMove: el Max Move y el posible G-Max usan el tipo modificado).
+std::string ModifiedMoveType(const CcData& data, const BattlePokemon& att, const MoveData& base, Terrain terrain) {
+    std::string type = base.type;
+    if (base.id == "terrainpulse" && terrain != Terrain::None && IsGroundedMon(data, att)) {
+        switch (terrain) {
+        case Terrain::Electric: type = "electric"; break;
+        case Terrain::Grassy: type = "grass"; break;
+        case Terrain::Psychic: type = "psychic"; break;
+        case Terrain::Misty: type = "fairy"; break;
+        default: break;
+        }
+    } else if (base.id == "ragingbull") {
+        if (att.speciesId == "taurospaldeacombat") type = "fighting";
+        else if (att.speciesId == "taurospaldeablaze") type = "fire";
+        else if (att.speciesId == "taurospaldeaaqua") type = "water";
+    } else if (base.id == "naturalgift") {
+        // Klutz anula Natural Gift (onModifyType de Showdown no cambia el tipo si el objeto se ignora).
+        if (ItemActive(att)) {
+            if (const ItemData* item = FindItem(data, att.itemId); item && item->hasNaturalGift) type = item->naturalGiftType;
+        }
+    }
+    return type;
+}
+} // namespace
+
 MaxMoveInfo Battle::GetMaxMove(int side, int moveIndex, int slot) const {
     MaxMoveInfo info;
     if (side < 0 || side > 1 || slot != 0 || team[side].empty()) return info;
@@ -1890,10 +1978,11 @@ MaxMoveInfo Battle::GetMaxMove(int side, int moveIndex, int slot) const {
     if (p.fainted) return info;
     if (moveIndex < 0 || moveIndex >= 4 || p.moveIds[moveIndex].empty() || p.pp[moveIndex] <= 0) return info;
     const MoveData& base = data.Move(p.moveIds[moveIndex]);
+    const std::string effType = ModifiedMoveType(data, p, base, terrain);
     if (base.id == "struggle") return info; // Struggle no tiene Max Move
-    // Max Guard: movimientos de estado; deshabilitado con Chaleco Asalto (Klutz lo anula)
+    // Max Guard: movimientos de estado; deshabilitado con Chaleco Asalto (Klutz lo anula) o Taunt (Showdown maxMoveDisabled).
     if (base.category == "Status") {
-        if (ItemActive(p) && p.itemId == "assaultvest") return info;
+        if ((ItemActive(p) && p.itemId == "assaultvest") || p.tauntTurns > 0) return info;
         info.valid = true;
         info.isMaxGuard = true;
         info.moveId = "maxguard";
@@ -1910,13 +1999,13 @@ MaxMoveInfo Battle::GetMaxMove(int side, int moveIndex, int slot) const {
     const SpeciesData& sp = data.Species(p.speciesId);
     if (p.gigantamaxFactor && !sp.canGigantamax.empty()) {
         auto git = data.moves.find(sp.canGigantamax);
-        if (git != data.moves.end() && git->second.type == base.type) {
+        if (git != data.moves.end() && git->second.type == effType) {
             moveId = sp.canGigantamax;
             isGmax = true;
         }
     }
     if (moveId.empty()) {
-        const char* mid = MaxMoveIdForType(base.type);
+        const char* mid = MaxMoveIdForType(effType);
         if (!mid || !*mid) return info;
         moveId = mid;
     }
@@ -1931,7 +2020,7 @@ MaxMoveInfo Battle::GetMaxMove(int side, int moveIndex, int slot) const {
     info.isGmax = isGmax;
     info.moveId = moveId;
     info.baseMoveId = base.id;
-    info.type = base.type;
+    info.type = effType;
     info.category = base.category;
     info.basePower = bp;
     info.actionPriority = 0;
@@ -2075,7 +2164,10 @@ bool Battle::IsValidSwitchChoice(int side, int teamIndex, bool forced) const {
     if (side < 0 || side > 1 || team[side].empty()) return false;
     if (teamIndex < 0 || teamIndex >= static_cast<int>(team[side].size())) return false;
     if (teamIndex == active[side]) return false;
-    // Un activo vivo atrapado no puede hacer cambio voluntario; reemplazos y pivotes forzados no se bloquean.
+    // M1l-e: Revival Blessing: el pivote pendiente exige elegir un Pokemon debilitado de la banca (no el activo).
+    if (pivotPending && pivotKind == "revival" && pivotSide == side) return team[side][teamIndex].fainted;
+    // M1l-b/M1l-f: un activo vivo atrapado no puede hacer cambio voluntario (Showdown chooseSwitch solo lo impide en
+    // requestState "move"); reemplazos y pivotes forzados no se bloquean.
     if (!forced && IsTrapped(side)) return false;
     return !team[side][teamIndex].fainted;
 }
@@ -2251,30 +2343,98 @@ void Battle::ResetAbilityState(int side) {
     if (!choiceItem) p.choiceLockSlot = -1;
 }
 
-void Battle::SwitchIn(int side, int teamIndex, bool runEntryAbility, bool runHazards, bool runUpdate) {
+void Battle::SwitchIn(int side, int teamIndex, bool runEntryAbility, bool runHazards, bool runUpdate,
+                      const std::string& fromMove, const std::string& copyKind) {
     BattlePokemon& out = team[side][active[side]];
     // M1l-f: al salir (o ser reemplazado tras debilitarse) el Pokemon pierde su volatil "trapper": libera el
     // volatil "trapped" ligado del rival (clearVolatile de Showdown, silencioso).
     if (teamIndex != active[side]) ReleaseBoundTrapsFrom(side, active[side]);
-    // M1k: los climas extremos (Desolate Land/Primordial Sea/Delta Stream) duran mientras su fuente siga en campo:
-    // al salir el Pokemon del bando que los mantiene, el clima termina (Showdown: -weather|none).
+    // M1l-e: Baton Pass ("copyvolatile") copia TODO lo que copyVolatileFrom de Showdown copia (sin noCopy): boosts,
+    // confusion (con su tiempo), focusenergy, sustituto (subHp), Leech Seed, Curse (Fantasma), Perish Song (turnos
+    // restantes), Taunt (turnos, p.ej. Z-Baton Pass), stall (turnos+contador), partiallytrapped (duracion, mov, divisor
+    // y fuente), micleberry (objetos M1h), gem, y los pseudo-volatiles focuspunch/chillyreception. NO copia lo que en
+    // Showdown tiene noCopy: Encore, Disable, Torment, Imprison, Yawn, Destiny Bond, choicelock, dynamax, followme,
+    // gmaxchistrike. Shed Tail ("shedtail") copia SOLO el sustituto con su PS restante. Se captura antes de limpiar.
+    bool copyBoosts[BoostCount] = {false, false, false, false, false, false, false, false};
+    int copyBoostVal[BoostCount] = {0, 0, 0, 0, 0, 0, 0, 0};
+    bool copyConfused = false;
+    int copyConfusionTime = 0;
+    bool copyFocusEnergy = false;
+    int copySubHp = -1;
+    bool copyLeechSeed = false;
+    bool copyCursed = false;
+    int copyPerishTurns = 0;
+    int copyTauntTurns = 0;
+    int copyStallTurns = 0;
+    int copyStallCounter = 0;
+    int copyPartialTrapTurns = 0;
+    std::string copyPartialTrapMove;
+    int copyPartialTrapDivisor = 8;
+    int copyPartialTrapSourceSide = -1;
+    int copyPartialTrapSourceTeam = -1;
+    bool copyMicleBerry = false;
+    int copyMicleBerryTurns = 0;
+    bool copyGemActive = false;
+    bool copyFocusPunch = false;
+    bool copyFocusPunchLost = false;
+    bool copyChillyPrepare = false;
+    if (!out.fainted && (copyKind == "copyvolatile" || copyKind == "shedtail")) {
+        copySubHp = out.subHp;
+        if (copyKind == "copyvolatile") {
+            for (int i = 0; i < BoostCount; ++i) {
+                copyBoosts[i] = true;
+                copyBoostVal[i] = out.boosts[i];
+            }
+            copyConfused = out.confused;
+            copyConfusionTime = out.confusionTime;
+            copyFocusEnergy = out.focusEnergy;
+            copyLeechSeed = out.leechSeed;
+            copyCursed = out.cursed;
+            copyPerishTurns = out.perishTurns;
+            copyTauntTurns = out.tauntTurns;
+            copyStallTurns = out.stallTurns;
+            copyStallCounter = out.stallCounter;
+            copyPartialTrapTurns = out.partialTrapTurns;
+            copyPartialTrapMove = out.partialTrapMove;
+            copyPartialTrapDivisor = out.partialTrapDivisor;
+            copyPartialTrapSourceSide = out.partialTrapSourceSide;
+            copyPartialTrapSourceTeam = out.partialTrapSourceTeam;
+            copyMicleBerry = out.micleBerry;
+            copyMicleBerryTurns = out.micleBerryTurns;
+            copyGemActive = out.gemActive;
+            copyFocusPunch = out.focusPunch;
+            copyFocusPunchLost = out.focusPunchLost;
+            copyChillyPrepare = out.chillyPrepare;
+        }
+    }
+    // M1k revision: los climas extremos duran mientras su fuente siga activa; al salir, si el otro activo tiene la
+    // misma habilidad el clima se transfiere a ese bando (mirror); si no, termina (-weather|none).
     if (extremeWeatherSource == side && teamIndex != active[side] &&
         (weather == Weather::DesolateLand || weather == Weather::PrimordialSea || weather == Weather::DeltaStream)) {
-        weather = Weather::None;
-        weatherTurns = 0;
-        extremeWeatherSource = -1;
-        Event we;
-        we.type = EventType::Weather;
-        we.text = "none";
-        we.value = 0;
-        Emit(we);
+        const int other = 1 - side;
+        const std::string oab = (team[other].empty() || team[other][active[other]].fainted) ? "" : EffAbility(team[other][active[other]]);
+        const bool transfer = (weather == Weather::DesolateLand && oab == "desolateland") ||
+                              (weather == Weather::PrimordialSea && oab == "primordialsea") ||
+                              (weather == Weather::DeltaStream && oab == "deltastream");
+        if (transfer) {
+            extremeWeatherSource = other;
+        } else {
+            weather = Weather::None;
+            weatherTurns = 0;
+            extremeWeatherSource = -1;
+            Event we;
+            we.type = EventType::Weather;
+            we.text = "none";
+            we.value = 0;
+            Emit(we);
+        }
     }
     if (!out.fainted) {
         // M1k: si sale un Pokemon Dynamaxed, el volatil dynamax termina antes de salir (restaura PS/maxPS y emite -end).
         if (out.dynamaxed) EndDynamax(side);
         // Regenerator: cura floor(maxPS/3) al salir (antes de limpiar estado/volatiles; si esta a PS lleno no cura).
         if (EffAbility(out) == "regenerator" && out.hp > 0 && out.hp < out.stats[StatHp]) {
-            const int amount = out.stats[StatHp] / 3;
+            const int amount = BaseMaxHp(out) / 3;
             if (amount > 0) {
                 const int before = out.hp;
                 out.hp += amount;
@@ -2355,6 +2515,39 @@ void Battle::SwitchIn(int side, int teamIndex, bool runEntryAbility, bool runHaz
     in.tailwind = sides[side].tailwindTurns > 0; // Tailwind es del lado y sigue activo
     // Slow Start (onStart): el contador se fija en 5 al entrar (tambien en reemplazos).
     in.slowStartTurns = (EffAbility(in) == "slowstart") ? 5 : 0;
+    // M1l-e: copyVolatileFrom de Showdown (antes de trampas/habilidad de entrada; el entrante ya esta limpio).
+    if (copyKind == "copyvolatile") {
+        for (int i = 0; i < BoostCount; ++i) {
+            if (copyBoosts[i]) in.boosts[i] = copyBoostVal[i];
+        }
+        in.confused = copyConfused;
+        in.confusionTime = copyConfused ? copyConfusionTime : 0;
+        in.focusEnergy = copyFocusEnergy;
+        if (copySubHp > 0) in.subHp = copySubHp;
+        in.leechSeed = copyLeechSeed;
+        in.cursed = copyCursed;
+        in.perishTurns = copyPerishTurns;
+        in.tauntTurns = copyTauntTurns;
+        if (copyStallTurns > 0) {
+            in.stallTurns = copyStallTurns;
+            in.stallCounter = copyStallCounter;
+        }
+        if (copyPartialTrapTurns > 0) {
+            in.partialTrapTurns = copyPartialTrapTurns;
+            in.partialTrapMove = copyPartialTrapMove;
+            in.partialTrapDivisor = copyPartialTrapDivisor;
+            in.partialTrapSourceSide = copyPartialTrapSourceSide;
+            in.partialTrapSourceTeam = copyPartialTrapSourceTeam;
+        }
+        in.micleBerry = copyMicleBerry;
+        in.micleBerryTurns = copyMicleBerry ? copyMicleBerryTurns : 0;
+        in.gemActive = copyGemActive;
+        in.focusPunch = copyFocusPunch;
+        in.focusPunchLost = copyFocusPunchLost;
+        in.chillyPrepare = copyChillyPrepare;
+    } else if (copyKind == "shedtail") {
+        if (copySubHp > 0) in.subHp = copySubHp;
+    }
     // clearVolatile de Showdown: el que entra cuenta como recien cambiado y limpia el estado de turno.
     // timesAttacked NO se reinicia al cambiar (Showdown 0.11.11 no lo hace). Tera/Mega/formas persisten.
     in.newlySwitched = true;
@@ -2367,7 +2560,11 @@ void Battle::SwitchIn(int side, int teamIndex, bool runEntryAbility, bool runHaz
     e.side = side;
     e.value = teamIndex;
     e.text = in.speciesId;
+    e.moveId = fromMove; // M1l-e: "" = cambio voluntario/reemplazo; "drag" = phazing; id del movimiento = pivote ([from])
     Emit(e);
+    // slotConditions onSwitchIn (M1l-c Healing Wish/Lunar Dance + M1k healreplacement) en orden de insercion, antes
+    // de las trampas de entrada, Primal Reversion, habilidad y semilla.
+    if (runHazards && runEntryAbility && winner < 0) ApplyEntrySlotCondition(side);
     // Trampas de entrada del lado (con los tipos base; antes que Primal Reversion y la habilidad de entrada).
     if (runHazards) ApplyEntryHazards(side);
     // M1k: Primal Reversion automatica al entrar (Red/Blue Orb), despues de trampas y antes de la habilidad de entrada.
@@ -2376,13 +2573,108 @@ void Battle::SwitchIn(int side, int teamIndex, bool runEntryAbility, bool runHaz
         ApplyEntryAbility(side);
         // Semilla (onStart prioridad -1): tras trampas y habilidad de este switcher.
         ApplyEntrySeed(side);
-        // Slot condition healreplacement (Z-Parting Shot / Z-Memento): cura al entrante antes del Update.
-        if (winner < 0) ApplyHealReplacement(side);
     }
     // onAnySwitchIn (White Herb/Mirror Herb) y Update de Showdown tras el lote de cambios.
     if (runUpdate && winner < 0) {
         ApplySwitchInItems();
         RunUpdate();
+    }
+}
+
+// slotCondition de la ranura al entrar el activo (Healing Wish/Lunar Dance/healreplacement): Showdown dispara
+// onSwitchIn en el evento SwitchIn (subOrden 3) antes de las trampas de entrada y de la habilidad, en el orden de
+// insercion de side.slotConditions. Healing Wish/Lunar Dance solo consumen la condicion si el entrante la necesita
+// (PS lleno/sin estado y sin PP que recuperar en Lunar Dance se conserva). healreplacement se consume siempre.
+void Battle::ApplyEntrySlotCondition(int side) {
+    if (winner >= 0) return;
+    BattlePokemon& p = team[side][active[side]];
+    if (p.fainted || p.hp <= 0) return;
+    const std::vector<std::string> order = slotConditionOrder[side];
+    auto removeOrder = [&](const char* id) {
+        auto& ord = slotConditionOrder[side];
+        ord.erase(std::remove(ord.begin(), ord.end(), std::string(id)), ord.end());
+    };
+    for (const std::string& id : order) {
+        if (winner >= 0) break;
+        if (id == "healreplacement") {
+            if (sides[side].healreplacement) ApplyHealReplacement(side);
+            continue;
+        }
+        if (id == "healingwish" && healingWishSlot[side]) {
+            if (p.hp < p.stats[StatHp] || p.status != Status::None) {
+                const int before = p.hp;
+                p.hp = p.stats[StatHp];
+                Event h;
+                h.type = EventType::Heal;
+                h.side = side;
+                h.moveId = "healingwish";
+                h.text = "healingwish";
+                h.value = p.hp - before;
+                Emit(h);
+                if (p.status != Status::None) {
+                    const Status old = p.status;
+                    p.status = Status::None;
+                    p.statusCounter = 0;
+                    Event sc;
+                    sc.type = EventType::StatusCured;
+                    sc.side = side;
+                    sc.status = old;
+                    sc.moveId = "healingwish";
+                    sc.text = "healingwish";
+                    Emit(sc);
+                }
+                healingWishSlot[side] = false;
+                removeOrder("healingwish");
+                Event sl;
+                sl.type = EventType::SlotCondition;
+                sl.side = side;
+                sl.moveId = "healingwish";
+                sl.text = "healingwish";
+                sl.value = 0;
+                Emit(sl);
+            }
+        } else if (id == "lunardance" && lunarDanceSlot[side]) {
+            bool needsPp = false;
+            for (int i = 0; i < 4; ++i) {
+                if (!p.moveIds[i].empty() && p.pp[i] < data.Move(p.moveIds[i]).pp) needsPp = true;
+            }
+            if (p.hp < p.stats[StatHp] || p.status != Status::None || needsPp) {
+                const int before = p.hp;
+                p.hp = p.stats[StatHp];
+                Event h;
+                h.type = EventType::Heal;
+                h.side = side;
+                h.moveId = "lunardance";
+                h.text = "lunardance";
+                h.value = p.hp - before;
+                Emit(h);
+                if (p.status != Status::None) {
+                    const Status old = p.status;
+                    p.status = Status::None;
+                    p.statusCounter = 0;
+                    Event sc;
+                    sc.type = EventType::StatusCured;
+                    sc.side = side;
+                    sc.status = old;
+                    sc.moveId = "lunardance";
+                    sc.text = "lunardance";
+                    Emit(sc);
+                }
+                // Showdown restaura moveSlot.pp = moveSlot.maxpp; el motor usa PP base como maximo (sin PP Ups).
+                for (int i = 0; i < 4; ++i) {
+                    if (!p.moveIds[i].empty()) p.pp[i] = data.Move(p.moveIds[i]).pp;
+                }
+                lunarDanceSlot[side] = false;
+                removeOrder("lunardance");
+                Event sl;
+                sl.type = EventType::SlotCondition;
+                sl.side = side;
+                sl.moveId = "lunardance";
+                sl.text = "lunardance";
+                sl.value = 0;
+                Emit(sl);
+            }
+        }
     }
 }
 
@@ -2534,6 +2826,7 @@ int Battle::SideLayers(int side, const std::string& id) const {
     if (id == "gmaxvinelash") return sc.gmaxvinelash > 0 ? 1 : 0;
     if (id == "gmaxcannonade") return sc.gmaxcannonade > 0 ? 1 : 0;
     if (id == "gmaxvolcalith") return sc.gmaxvolcalith > 0 ? 1 : 0;
+    if (id == "matblock") return sc.matBlock ? 1 : 0; // M1l-e
     return 0;
 }
 
@@ -2548,6 +2841,7 @@ int Battle::SideConditionTurnsLeft(int side, const std::string& id) const {
     if (id == "gmaxvinelash") return sc.gmaxvinelash;
     if (id == "gmaxcannonade") return sc.gmaxcannonade;
     if (id == "gmaxvolcalith") return sc.gmaxvolcalith;
+    if (id == "matblock") return sc.matBlock ? 1 : 0; // M1l-e
     return 0;
 }
 
@@ -2728,22 +3022,22 @@ int Battle::HealMon(int side, int amount, const std::string& source) {
 void Battle::WeatherAbilityTick(int side) {
     BattlePokemon& p = team[side][active[side]];
     if (p.fainted || EffAbility(p).empty()) return;
-    const int maxHp = p.stats[StatHp];
+    const int maxHp = BaseMaxHp(p);
     const std::string& ab = EffAbility(p);
     // Utility Umbrella: el clima efectivo del portador ignora sol y lluvia (Dry Skin, Rain Dish, Solar Power).
     const Weather effWeather = EffectiveWeatherFor(EffectiveWeather(), p);
     if (ab == "dryskin") {
-        if (effWeather == Weather::Rain) {
+        if (effWeather == Weather::Rain || effWeather == Weather::PrimordialSea) {
             int amt = maxHp / 8;
             if (amt < 1) amt = 1;
             HealMon(side, amt, "dryskin");
-        } else if (effWeather == Weather::Sun) {
+        } else if (effWeather == Weather::Sun || effWeather == Weather::DesolateLand) {
             int dmg = maxHp / 8;
             if (dmg < 1) dmg = 1;
             IndirectDamage(side, dmg, "dryskin");
         }
     } else if (ab == "raindish") {
-        if (effWeather == Weather::Rain) {
+        if (effWeather == Weather::Rain || effWeather == Weather::PrimordialSea) {
             int amt = maxHp / 16;
             if (amt < 1) amt = 1;
             HealMon(side, amt, "raindish");
@@ -2755,7 +3049,7 @@ void Battle::WeatherAbilityTick(int side) {
             HealMon(side, amt, "icebody");
         }
     } else if (ab == "solarpower") {
-        if (effWeather == Weather::Sun) {
+        if (effWeather == Weather::Sun || effWeather == Weather::DesolateLand) {
             int dmg = maxHp / 8;
             if (dmg < 1) dmg = 1;
             IndirectDamage(side, dmg, "solarpower");
@@ -3024,7 +3318,7 @@ bool Battle::ApplyStatus(int targetSide, Status st, bool quiet, int sourceSide, 
     const Weather effWeather = EffectiveWeather();
     const Weather holderWeather = EffectiveWeatherFor(effWeather, p);
     // Sol efectivo: impide congelar (SunnyDay.onImmunity) y Leaf Guard bloquea cualquier estado (onSetStatus).
-    // M1k: Desolate Land tambien impide congelar (onImmunity frz).
+    // M1k: Desolate Land tambien impide congelar (onImmunity frz); Utility Umbrella anula tambien Desolate Land.
     if (st == Status::Freeze && (holderWeather == Weather::Sun || holderWeather == Weather::DesolateLand)) immune = true;
     if (ab == "leafguard" && (holderWeather == Weather::Sun || holderWeather == Weather::DesolateLand)) immune = true;
     // Flower Veil (onAllySetStatus): protege a un Pokemon de tipo Planta del rival (source existente y distinto;
@@ -3504,12 +3798,12 @@ void Battle::EatBerryOn(int side, const std::string& itemId, const std::string& 
     if (p.fainted) return;
     auto heal = [&](int amount) { if (amount > 0) HealMon(side, amount, itemId); };
     if (itemId == "sitrusberry") {
-        heal(p.stats[StatHp] / 4);
+        heal(BaseMaxHp(p) / 4);
     } else if (itemId == "oranberry") {
         heal(10);
     } else if (itemId == "aguavberry" || itemId == "wikiberry" || itemId == "magoberry" ||
                itemId == "figyberry" || itemId == "iapapaberry") {
-        heal(p.stats[StatHp] / 3);
+        heal(BaseMaxHp(p) / 3);
         const char* minusStat = itemId == "aguavberry" ? "spd" : itemId == "wikiberry" ? "spa"
                               : itemId == "magoberry" ? "spe" : itemId == "figyberry" ? "atk" : "def";
         const NatureData* nat = data.Nature(p.natureId);
@@ -3647,7 +3941,7 @@ bool Battle::RunSpinCleanup(int side, const std::string& moveId) {
 void Battle::ApplyLifeOrbRecoil(int side) {
     BattlePokemon& att = team[side][active[side]];
     if (att.fainted || !ItemActive(att) || att.itemId != "lifeorb" || EffAbility(att) == "magicguard") return;
-    int lo = att.stats[StatHp] / 10;
+    int lo = BaseMaxHp(att) / 10;
     if (lo < 1) lo = 1;
     att.hp -= lo;
     if (att.hp < 0) att.hp = 0;
@@ -3738,7 +4032,7 @@ void Battle::RunUpdate() {
         if (item == "sitrusberry") {
             if (p.hp <= maxHp / 2 && canEat(true)) {
                 consume();
-                int amount = maxHp / 4;
+                int amount = BaseMaxHp(p) / 4;
                 if (amount < 1) amount = 1;
                 HealMon(s, amount, "sitrusberry");
             }
@@ -3750,7 +4044,7 @@ void Battle::RunUpdate() {
         } else if (item == "aguavberry" || item == "wikiberry" || item == "magoberry" || item == "figyberry" || item == "iapapaberry") {
             if (p.hp <= maxHp / 4 && canEat(true)) {
                 consume();
-                int amount = maxHp / 3;
+                int amount = BaseMaxHp(p) / 3;
                 if (amount < 1) amount = 1;
                 HealMon(s, amount, item);
                 // Confusion por naturaleza en gen9 (Showdown 0.11.11): solo si la naturaleza baja la stat asociada.
@@ -3920,7 +4214,9 @@ bool Battle::ConsumeUseItem(int side, const std::string& itemId, const std::map<
 // Alimenta lastDamagedBy (Metal Burst/Comeuppance), counter y mirrorcoat (2 x ultimo golpe, por golpe).
 void Battle::RecordFoeDamage(int targetSide, const MoveData& mv, int dealt) {
     BattlePokemon& t = team[targetSide][active[targetSide]];
-    if (dealt <= 0) return;
+    // Revision M1l-d: un golpe conectado con 0 de dano real (p. ej. Focus Sash a 1 PS) tambien cuenta como golpe
+    // recibido (Showdown registra damageValue 0): Counter/Mirror Coat/Metal Burst/Comeuppance responden con 1.
+    if (dealt < 0) dealt = 0;
     t.lastDamagedByDamage = dealt;
     t.lastDamagedByThisTurn = true;
     if (t.counterArmed && mv.category == "Physical") {
@@ -3980,7 +4276,9 @@ void Battle::EatFlingBerry(int targetSide, int sourceSide, const std::string& it
     BattlePokemon& t = team[targetSide][active[targetSide]];
     if (t.fainted || t.hp <= 0) return;
     if (itemId == "sitrusberry") {
-        int amount = t.stats[StatHp] / 4;
+        // Revision M1l-d: baseMaxhp (sin el x2 de Dynamax) como Sitrus Berry.onEat de Showdown.
+        const int baseMax = t.baseMaxHp > 0 ? t.baseMaxHp : t.stats[StatHp];
+        int amount = baseMax / 4;
         if (amount < 1) amount = 1;
         HealMon(targetSide, amount, "sitrusberry");
     } else if (itemId == "oranberry") {
@@ -4022,6 +4320,8 @@ void Battle::ApplyHealReplacement(int side) {
     if (side < 0 || side > 1) return;
     if (!sides[side].healreplacement) return;
     sides[side].healreplacement = false;
+    auto& ord = slotConditionOrder[side];
+    ord.erase(std::remove(ord.begin(), ord.end(), std::string("healreplacement")), ord.end());
     BattlePokemon& p = team[side][active[side]];
     if (p.fainted) return;
     if (p.hp >= p.stats[StatHp]) return;
@@ -4142,6 +4442,25 @@ void Battle::StartDynamax(int side) {
         p.stats[StatHp] = newMax;
         p.hp = newHp > newMax ? newMax : newHp;
     }
+    // Revision M1l-b: dynamax.onStart de Showdown elimina Torment (silencioso) y el sustituto antes de empezar.
+    if (p.torment) {
+        p.torment = false;
+        Event tv;
+        tv.type = EventType::Volatile;
+        tv.side = side;
+        tv.text = "torment";
+        tv.value = 0;
+        Emit(tv);
+    }
+    if (p.subHp >= 0) {
+        p.subHp = -1;
+        Event sv;
+        sv.type = EventType::Volatile;
+        sv.side = side;
+        sv.text = "substitute";
+        sv.value = 0;
+        Emit(sv);
+    }
     p.dynamaxed = true;
     p.dynamaxTurns = 0;
     dynamaxUsed[side] = true;
@@ -4227,6 +4546,10 @@ void Battle::RunZPower(int side, const ActiveMove& am) {
         HealMon(side, p.stats[StatHp], mv.id);
     } else if (ef == "healreplacement") {
         sides[side].healreplacement = true;
+        auto& ord = slotConditionOrder[side];
+        if (std::find(ord.begin(), ord.end(), std::string("healreplacement")) == ord.end()) {
+            ord.push_back("healreplacement");
+        }
         Event e;
         e.type = EventType::HealReplacement;
         e.side = side;
@@ -4478,7 +4801,7 @@ void Battle::ApplyMaxEffects(int side, const ActiveMove& am, int hitsDone) {
     } else if (id == "gmaxchistrike") {
         if (att.gmaxChiStrikeLayers < 3) att.gmaxChiStrikeLayers++;
     } else if (id == "gmaxfinale") {
-        const int amount = att.stats[StatHp] / 6;
+        const int amount = BaseMaxHp(att) / 6;
         if (amount > 0) HealMon(side, amount, id);
     } else if (id == "gmaxfoamburst") boostFoe("spe", -2);
     else if (id == "gmaxtartness") boostFoe("evasion", -1);
@@ -4526,18 +4849,19 @@ void Battle::ApplyMaxEffects(int side, const ActiveMove& am, int hitsDone) {
     // (partiallytrapped), gmaxcuddle (attract).
 }
 
-void Battle::ResolveAction(int side, int idx, const ActiveMove& amIn) {
+void Battle::ResolveAction(int side, int idx, const ActiveMove& amIn, bool called, const std::string& calledFrom) {
     if (winner >= 0) return;
     BattlePokemon& att = team[side][active[side]];
     if (att.fainted) return;
     if (idx < 0 || idx >= 4 || att.moveIds[idx].empty()) return;
+    att.activeMoveActions++; // M1l-e: Showdown runMove incrementa al intentar moverse (antes de BeforeMove/PP/onTry)
     ActiveMove am = amIn;          // copia mutable (bypassProtect, etc.)
     MoveData& mv = am.move;
     int moveSlotIdx = idx;
     // M1l-b: OverrideAction de Encore (Showdown runMove, antes de BeforeMove): si el Pokemon tiene Encore activo y
     // el movimiento elegido no es el forzado, se usa el forzado y se gasta SU PP (no el del elegido). Como en
     // Showdown no aplica cuando la accion elegida es un Z-movimiento o un Max Move (!zMove && !maxMove).
-    if (!am.isZ && !am.isMax && att.encoreTurns > 0 && !att.encoreMoveId.empty() && mv.id != att.encoreMoveId) {
+    if (!called && !am.isZ && !am.isMax && att.encoreTurns > 0 && !att.encoreMoveId.empty() && mv.id != att.encoreMoveId) {
         for (int i = 0; i < 4; ++i) {
             if (att.moveIds[i] == att.encoreMoveId) {
                 moveSlotIdx = i;
@@ -4551,10 +4875,15 @@ void Battle::ResolveAction(int side, int idx, const ActiveMove& amIn) {
     }
     const int foe = 1 - side;
     BattlePokemon& def = team[foe][active[foe]];
-    actionSelfSwitch = false;
+    if (!called) {
+        actionSelfSwitch = false;
+        actionSelfSwitchKind.clear();
+        actionSelfSwitchMoveId.clear();
+    }
     bool presentHeal = false;
     std::string flingBerryItem;
     bool flingWhiteHerb = false;
+    bool flingFlinchSecondary = false; // Fling de King's Rock/Razor Fang: flinch 100% propio (no dedupe con el objeto)
     // Se intenta un movimiento: hasta que acierte/obre efecto cuenta como fallo (moveThisTurnResult = false).
     turnMoveResult[side] = 2;
     // M1l-b: quitar destinybond (onBeforeMovePriority -1 / onMoveAborted de Showdown; silencioso en protocolo, traza
@@ -4576,38 +4905,13 @@ void Battle::ResolveAction(int side, int idx, const ActiveMove& amIn) {
     // Solo los movimientos que necesitan un objetivo rival vivo fallan "sin objetivo". Los de campo/lado/propios
     // (target all como Sunny Day, foeSide como Stealth Rock, self, allies...) siguen funcionando aunque el rival
     // haya caido antes en el turno (sonda de paridad: Sunny Day del lento se resuelve tras caer el rapido).
+    // El fallo [notarget] se comprueba mas abajo, despues de BeforeMove/beforeMoveCallback/PP/MoveUsed/ModifyMove
+    // (Magnitude/Present)/Z-Power/selfdestruct always, como en useMoveInner de Showdown (M1l-d: autodestruccion rival).
     const bool curseSelf = (mv.id == "curse" && !HasCurrentType(data, att, "ghost")); // onModifyMove: target self
     const bool needsFoeTarget = !curseSelf &&
                                 !(mv.target == "self" || mv.target == "allies" || mv.target == "allyTeam" ||
                                   mv.target == "adjacentAllyOrSelf" || mv.target == "all" || mv.target == "foeSide" ||
                                   mv.target == "allySide");
-    if (def.fainted && needsFoeTarget) {
-        // Sin objetivo (el rival cayo antes de este movimiento: retroceso/Vidasfera/confusion/autodestruccion o
-        // trampas al entrar por un pivote). Showdown anuncia el movimiento, gasta PP y falla: cuenta como fallido
-        // para Stomping Tantrum/Temper Flare (sondas del pivote con el que entra muerto y de Sunny Day tras KO).
-        if (mv.id != "destinybond") clearDestinyBond();
-        if (att.pp[moveSlotIdx] > 0) att.pp[moveSlotIdx]--;
-        // Revision M1a: Showdown registra lastMove al anunciar el movimiento tambien cuando falla por [notarget]
-        // (base de Encore/Disable/Torment/G-Max Depletion).
-        att.lastMoveId = am.move.id;
-        att.lastMoveBaseId = am.baseMoveId;
-        att.lastMoveWasZ = am.isZ;
-        att.lastMoveWasMax = am.isMax;
-        Event u;
-        u.type = EventType::MoveUsed;
-        u.side = side;
-        u.otherSide = foe;
-        u.moveId = mv.id;
-        Emit(u);
-        Event f;
-        f.type = EventType::Failed;
-        f.side = side;
-        f.otherSide = foe;
-        f.moveId = mv.id;
-        f.text = "notarget";
-        Emit(f);
-        return;
-    }
     auto emitCured = [&](int who, Status st, const std::string& moveId) {
         Event e;
         e.type = EventType::StatusCured;
@@ -4648,19 +4952,36 @@ void Battle::ResolveAction(int side, int idx, const ActiveMove& amIn) {
         }
     };
 
-    // --- Antes de moverse, en prioridad Showdown: sueno/congelacion (10) -> flinch (8) -> disable (7) -> taunt (5)
-    // -> imprison (4) -> confusion (3) -> paralisis (1) -> destinybond (-1) ---
+    // --- Antes de moverse, en prioridad Showdown: Chilly Reception prepare (onBeforeMovePriority 100) ->
+    // sueno/congelacion (10) -> flinch (8) -> disable (7) -> taunt (5) -> imprison (4) -> confusion (3) ->
+    // paralisis (1) -> destinybond (-1) -> beforeMoveCallback (Focus Punch) ---
+    // Los movimientos llamados por Sleep Talk (useMove de Showdown) no pasan por BeforeMove.
+    if (!called && mv.id == "chillyreception" && att.chillyPrepare) {
+        // M1l-e: -prepare user Chilly Reception [premajor] (priorityChargeCallback + onBeforeMovePriority 100 de
+        // Showdown): se emite antes incluso que slp/frz/flinch/paralisis.
+        Event e;
+        e.type = EventType::Prepare;
+        e.side = side;
+        e.moveId = mv.id;
+        e.text = "chillyreception";
+        e.value = 1;
+        Emit(e);
+    }
+    if (!called) {
     if (att.status == Status::Sleep) {
         // Early Bird resta 2 al contador de sueno por turno en vez de 1: si llega a <= 0 se cura y actua.
         att.statusCounter -= (EffAbility(att) == "earlybird") ? 2 : 1;
         if (att.statusCounter > 0) {
             clearDestinyBond(); // MoveAborted
             emitFailed("asleep");
-            return;
+            // sleepUsable (Sleep Talk, Snore): tras el cant slp el movimiento sigue (Showdown onBeforeMove del slp
+            // devuelve undefined; el onTry del movimiento comprueba que sigue dormido).
+            if (!mv.sleepUsable) return;
+        } else {
+            att.statusCounter = 0;
+            att.status = Status::None; // se despierta y actua este turno
+            emitCured(side, Status::Sleep, "");
         }
-        att.statusCounter = 0;
-        att.status = Status::None; // se despierta y actua este turno
-        emitCured(side, Status::Sleep, "");
     }
     if (att.status == Status::Freeze) {
         // Un movimiento con flags.defrost (Scald, Rueda Fuego...) siempre puede usarse y descongela; si no, 20 %.
@@ -4771,9 +5092,20 @@ void Battle::ResolveAction(int side, int idx, const ActiveMove& amIn) {
         emitFailed("fullyparalyzed");
         return;
     }
+    } // !called (BeforeMove)
+
+    // Showdown: PP, moveUsed (lastMove), Choice y Metronome de objeto solo en el uso normal (runMove); los
+    // llamados por Sleep Talk (useMove) no gastan PP, no fijan lastMove/choicelock ni cuentan para Metronome.
+    if (!called) {
     // M1l-b: Destiny Bond (onBeforeMovePriority -1): si el usuario va a usar otro movimiento, se retira (silencioso).
     // Si BeforeMove aborta antes, se retira igualmente (onMoveAborted); solo sobrevive al intento de reusar Destiny Bond.
     if (att.destinyBond && mv.id != "destinybond") clearDestinyBond();
+    // M1l-e: beforeMoveCallback de Focus Punch (Showdown runMove: va ANTES de descontar PP): si recibio dano de un
+    // movimiento rival mientras preparaba, pierde el foco, no mueve y NO gasta PP (fallo para Stomping Tantrum).
+    if (mv.id == "focuspunch" && att.focusPunch && att.focusPunchLost) {
+        emitFailed("focuspunch");
+        return;
+    }
     if (att.pp[moveSlotIdx] <= 0) {
         emitFailed("nop");
         return;
@@ -4808,6 +5140,7 @@ void Battle::ResolveAction(int side, int idx, const ActiveMove& amIn) {
         att.metronomeLastMove.clear();
         att.metronomeCount = 0;
     }
+    } // !called (PP/Choice/Metronome)
     // onModifyMove de Magnitude: Random(100) antes de precision (tambien si luego falla o es inmune).
     int magnitudeBp = 0;
     if (mv.id == "magnitude") {
@@ -4836,35 +5169,14 @@ void Battle::ResolveAction(int side, int idx, const ActiveMove& amIn) {
             mv.basePower = 120;
         }
     }
-    // ModifyType de Terrain Pulse (tipo segun terreno si el usuario esta grounded) y Raging Bull (formas de Paldea).
+    // Revision M1k: ModifyType comun (Terrain Pulse, Raging Bull, Natural Gift); en Max/G-Max ya se aplico en GetMaxMove.
     if (!am.isZ && !am.isMax) {
-        if (mv.id == "terrainpulse" && terrain != Terrain::None && IsGroundedMon(data, att)) {
-            switch (terrain) {
-                case Terrain::Electric: mv.type = "electric"; break;
-                case Terrain::Grassy: mv.type = "grass"; break;
-                case Terrain::Psychic: mv.type = "psychic"; break;
-                case Terrain::Misty: mv.type = "fairy"; break;
-                default: break;
-            }
-        } else if (mv.id == "ragingbull") {
-            if (att.speciesId == "taurospaldeacombat") mv.type = "fighting";
-            else if (att.speciesId == "taurospaldeablaze") mv.type = "fire";
-            else if (att.speciesId == "taurospaldeaaqua") mv.type = "water";
-        }
+        mv.type = ModifiedMoveType(data, att, mv, terrain);
     }
     // onModifyMove de Sheer Force ya se aplico en BuildActiveMove (mv.secondaries/self borrados y
     // sheerForceActive marcado). sheerForceMove gobierna solo AfterMoveSecondary (Berserk/Anger Shell/Kee/Shell
     // Bell/Throat Spray/Life Orb); el boost x1.3 del dano va por am.sheerForce -> ctx.sheerForce.
     const bool sheerForceMove = mv.sheerForceActive && EffAbility(att) == "sheerforce";
-    // onModifyType de Natural Gift: si el objeto tiene naturalGift, el tipo del movimiento pasa a ser el suyo.
-    // Klutz ignora el objeto (onModifyType y onPrepareHit devuelven sin cambiar tipo/potencia; el movimiento falla).
-    if (mv.id == "naturalgift") {
-        if (ItemActive(att)) {
-            if (const ItemData* item = FindItem(data, att.itemId); item && item->hasNaturalGift) {
-                mv.type = item->naturalGiftType;
-            }
-        }
-    }
 
     // --- M1k: Z (gasto del cupo del bando, evento -zpower antes de |move|) ---
     if (am.isZ) {
@@ -4882,7 +5194,8 @@ void Battle::ResolveAction(int side, int idx, const ActiveMove& amIn) {
     used.side = side;
     used.otherSide = foe;
     used.moveId = am.move.id;
-    if (am.isZ || am.isMax) used.text = am.baseMoveId;
+    if (called) used.text = calledFrom; // [from] move: Sleep Talk
+    else if (am.isZ || am.isMax) used.text = am.baseMoveId;
     used.value = idx;
     Emit(used);
     if (am.isMax) {
@@ -4911,6 +5224,7 @@ void Battle::ResolveAction(int side, int idx, const ActiveMove& amIn) {
         e.otherSide = foe;
         e.moveId = am.move.id;
         e.text = (moveWeather == Weather::DesolateLand) ? "desolateland" : "primordialsea";
+        turnMoveResult[side] = 3; // revision M1k: Showdown deja moveThisTurnResult = null (NOT_FAIL)
         Emit(e);
         return;
     }
@@ -4977,6 +5291,15 @@ void Battle::ResolveAction(int side, int idx, const ActiveMove& amIn) {
         OnAnyFaint(side);
     }
 
+    // Sin objetivo rival vivo (el rival cayo antes de este movimiento: autodestruccion/Explosion/Final Gambit,
+    // retroceso/Vidasfera/confusion o trampas al entrar por un pivote). Los BeforeMove/beforeMoveCallback, PP,
+    // lastMove, ModifyMove (Magnitude/Present), Z-Power y selfdestruct always ya se resolvieron; aqui falla
+    // [notarget] (fallido para Stomping Tantrum/Temper Flare).
+    if (def.fainted && needsFoeTarget) {
+        emitFailed("notarget");
+        return;
+    }
+
     // onTry de Showdown (antes de TryHit/inmunidades/precision, sin tiradas):
     // - Steel Roller falla si no hay ningun terreno activo.
     // - Aurora Veil falla si no hay nieve ni granizo.
@@ -4986,6 +5309,31 @@ void Battle::ResolveAction(int side, int idx, const ActiveMove& amIn) {
     }
     if (mv.id == "auroraveil" && EffectiveWeather() != Weather::Snow && EffectiveWeather() != Weather::Hail) {
         emitFailed("weather");
+        return;
+    }
+    // M1l-c onTry (antes de TryHit/inmunidades/precision, sin tiradas):
+    // - Rest: ya dormido falla; PS llenos -> fail heal; Insomnia/Vital Spirit -> fail con habilidad.
+    // - Sleep Talk / Snore: requieren estar dormido; despierto fallan sin tiradas.
+    if (mv.id == "rest") {
+        if (att.status == Status::Sleep) {
+            emitFailed("asleep");
+            return;
+        }
+        if (att.hp >= att.stats[StatHp]) {
+            emitFailed("heal");
+            return;
+        }
+        if (EffAbility(att) == "insomnia") {
+            emitFailed("insomnia");
+            return;
+        }
+        if (EffAbility(att) == "vitalspirit") {
+            emitFailed("vitalspirit");
+            return;
+        }
+    }
+    if ((mv.id == "sleeptalk" || mv.id == "snore") && att.status != Status::Sleep) {
+        emitFailed("awake");
         return;
     }
     auto emitTryFail = [&](const char* text) {
@@ -5032,6 +5380,9 @@ void Battle::ResolveAction(int side, int idx, const ActiveMove& amIn) {
             sec.volatileStatus = item->flingVolatileStatus;
             sec.present = true;
             mv.secondaries.push_back(sec);
+            // Revision M1l-d: King's Rock/Razor Fang lanzados como Fling anaden su flinch 100% y ADEMAS el objeto
+            // en mano anade su flinch 10% (dos Random(100) en Showdown, sin dedupe).
+            if (item->flingVolatileStatus == "flinch") flingFlinchSecondary = true;
         } else if (item->id == "whiteherb") {
             flingWhiteHerb = true;
         }
@@ -5053,6 +5404,55 @@ void Battle::ResolveAction(int side, int idx, const ActiveMove& amIn) {
         }
     } spitUpCleanup{this, side, mv.id == "spitup"};
 
+    // --- M1l-e: onTry de Showdown (singleEvent("Try") en useMoveInner, antes de PrepareHit, TryHit/escudos,
+    // habilidades, inmunidades y precision: sin tiradas; fallo = -fail + [still], turnMoveResult = false) ---
+    // Fake Out / First Impression / Mat Block: solo en la primera accion de movimiento desde que se entro al campo.
+    if ((mv.id == "fakeout" || mv.id == "firstimpression" || mv.id == "matblock") && att.activeMoveActions > 1) {
+        emitFailed("firstturn"); // Showdown: -hint "... only works on your first turn out." + -fail
+        return;
+    }
+    // Mat Block: onTry devuelve !!queue.willAct() (si el usuario es la ultima accion de la cola, falla).
+    if (mv.id == "matblock" && !queueWillAct) {
+        emitFailed("noeffect");
+        return;
+    }
+    // Sucker Punch / Thunderclap / Upper Hand: miran la accion pendiente del rival (queue.willMove(target)):
+    // solo aciertan si el rival aun tiene por ejecutar un movimiento danino (Sucker/Thunderclap: o Me First) y, en
+    // Upper Hand, de prioridad > 0. Si el rival ya movio, cambio, o eligio estado -> falla sin tiradas.
+    // La accion de la cola conserva el movimiento BASE elegido (Showdown no lo sustituye por el Z/Max hasta runMove):
+    // se consulta data.Move(def.moveIds[fidx]); un Z/Max enemigo cuenta como danino si su base lo es.
+    if (mv.id == "suckerpunch" || mv.id == "thunderclap" || mv.id == "upperhand") {
+        bool ok = false;
+        const int fidx = pendingMoveIdx[foe];
+        if (pendingMove[foe] && !def.fainted && fidx >= 0 && fidx < 4 && !def.moveIds[fidx].empty()) {
+            const MoveData& fmv = data.Move(def.moveIds[fidx]);
+            if (mv.id == "upperhand") {
+                ok = fmv.category != "Status" && MovePriority(data, fmv, def, terrain) > 0;
+            } else {
+                ok = fmv.category != "Status" || fmv.id == "mefirst";
+            }
+        }
+        if (!ok) {
+            emitFailed("noeffect");
+            return;
+        }
+    }
+    // Teleport: onTry = !!canSwitch(source.side) (banca viva); sin banca falla (-fail, fallido).
+    if (mv.id == "teleport" && !AnyAliveBench(side)) {
+        emitFailed("noeffect");
+        return;
+    }
+    // Revival Blessing: onTryHit falla si no hay ningun aliado debilitado en el equipo (-fail, fallido).
+    if (mv.id == "revivalblessing") {
+        bool anyFainted = false;
+        for (const BattlePokemon& p : team[side]) {
+            if (p.fainted) { anyFainted = true; break; }
+        }
+        if (!anyFainted) {
+            emitFailed("noeffect");
+            return;
+        }
+    }
     // M1l-b: onPrepareHit de Destiny Bond (Showdown trySpreadMoveHit -> PrepareHit; el PP ya se desconto): si el
     // usuario ya tenia destinybond, lo quita y el movimiento falla (-fail + [still], fallido); si no, sigue.
     if (mv.id == "destinybond" && att.destinyBond) {
@@ -5133,6 +5533,37 @@ void Battle::ResolveAction(int side, int idx, const ActiveMove& amIn) {
     // (aunque el movimiento fuese inmune por tipo); turnMoveResult = 3 (NOT_FAIL: no cuenta como fallido).
     // M1k: Max Guard bloquea todo salvo su lista blanca (Activate "maxguard"); los Z/Max daninos atraviesan
     // Protect/escudos con bypassProtect (x0.25 y -zbroken), salvo gmaxoneblow/gmaxrapidflow.
+    // Revision M1k: efectos de contacto de los escudos (comunes al bloqueo y a Z/Max que los atraviesan).
+    std::string bypassedShield;
+    auto applyShieldContact = [&](const std::string& sk) {
+        const bool shieldContact = mv.contact &&
+                                   !(ItemActive(att) && att.itemId == "protectivepads") &&
+                                   !(ItemActive(att) && att.itemId == "punchingglove" && mv.punch);
+        if (!shieldContact) return;
+        if (sk == "banefulbunker") {
+            // Showdown: source.trySetStatus('psn', bunkerOwner) -> Synchronize del atacante refleja al dueno
+            // del escudo; Poison Puppeteer no salta (efecto condicion, no movimiento).
+            ApplyStatus(side, Status::Poison, true, foe, sk, "condition");
+        } else if (sk == "burningbulwark") {
+            ApplyStatus(side, Status::Burn, true, foe, sk, "condition");
+        } else if (sk == "spikyshield") {
+            int dmg = BaseMaxHp(att) / 8;
+            if (dmg < 1) dmg = 1;
+            IndirectDamage(side, dmg, "spikyshield");
+        } else if (sk == "kingsshield") {
+            std::map<std::string, int> b;
+            b["atk"] = -1;
+            ApplyBoosts(side, b, "kingsshield", foe);
+        } else if (sk == "obstruct") {
+            std::map<std::string, int> b;
+            b["def"] = -2;
+            ApplyBoosts(side, b, "obstruct", foe);
+        } else if (sk == "silktrap") {
+            std::map<std::string, int> b;
+            b["spe"] = -1;
+            ApplyBoosts(side, b, "silktrap", foe);
+        }
+    };
     const bool targetsFoe = OnTryHitTargetsFoe(mv.target);
     if (targetsFoe) {
         const std::string& shield = def.protectKind;
@@ -5156,40 +5587,28 @@ void Battle::ResolveAction(int side, int idx, const ActiveMove& amIn) {
             a.moveId = mv.id;
             a.text = "protect";
             Emit(a);
-            // Contacto efectivo (Showdown checkMoveMakesContact): Protective Pads lo evita y Punching Glove borra
-            // flags.contact de los movimientos de puno; sin contacto no hay efecto del escudo.
-            const bool shieldContact = mv.contact &&
-                                       !(ItemActive(att) && att.itemId == "protectivepads") &&
-                                       !(ItemActive(att) && att.itemId == "punchingglove" && mv.punch);
-            if (shieldContact) {
-                if (def.protectKind == "banefulbunker") {
-                    // Showdown: source.trySetStatus('psn', bunkerOwner) -> Synchronize del atacante refleja al dueno
-                    // del escudo; Poison Puppeteer no salta (efecto condicion, no movimiento).
-                    ApplyStatus(side, Status::Poison, true, foe, def.protectKind, "condition");
-                } else if (def.protectKind == "burningbulwark") {
-                    ApplyStatus(side, Status::Burn, true, foe, def.protectKind, "condition");
-                } else if (def.protectKind == "spikyshield") {
-                    int dmg = att.stats[StatHp] / 8;
-                    if (dmg < 1) dmg = 1;
-                    IndirectDamage(side, dmg, "spikyshield"); // Magic Guard del atacante lo bloquea
-                } else if (def.protectKind == "kingsshield") {
-                    std::map<std::string, int> b;
-                    b["atk"] = -1;
-                    ApplyBoosts(side, b, "kingsshield", foe);
-                } else if (def.protectKind == "obstruct") {
-                    std::map<std::string, int> b;
-                    b["def"] = -2;
-                    ApplyBoosts(side, b, "obstruct", foe);
-                } else if (def.protectKind == "silktrap") {
-                    std::map<std::string, int> b;
-                    b["spe"] = -1;
-                    ApplyBoosts(side, b, "silktrap", foe);
-                }
-            }
+            applyShieldContact(def.protectKind);
             turnMoveResult[side] = 3;
             return;
         } else if (IsShieldKind(shield) && shield != "endure" && shield != "maxguard" && am.isZOrMaxPowered &&
                    am.move.id != "gmaxoneblow" && am.move.id != "gmaxrapidflow") {
+            bypassedShield = shield;
+            am.bypassProtect = true;
+        }
+    }
+
+    // M1l-e: Mat Block (sideCondition matblock del lado del defensor, onTryHitPriority 3, antes de habilidades/tipo/
+    // precision): bloquea movimientos daninos con flags.protect contra ese lado; los de estado y los que no tienen
+    // flags.protect pasan. Sin tiradas. En Showdown devuelve NOT_FAIL (turnMoveResult = 3): no cuenta como fallo.
+    // M1k/M1l-b: checkMoveBypassesProtect deja pasar los Z/Max (flags.protect ausente + isZOrMaxPowered) y marca
+    // bypassProtect en el golpe (dano x0.25 y -zbroken), salvo gmaxoneblow/gmaxrapidflow (pasan sin penalizacion).
+    if (sides[foe].matBlock && targetsFoe) {
+        if (mv.IsDamaging() && mv.protectFlag) {
+            emitFailed("matblock");
+            turnMoveResult[side] = 3;
+            return;
+        }
+        if (am.isZOrMaxPowered && mv.id != "gmaxoneblow" && mv.id != "gmaxrapidflow") {
             am.bypassProtect = true;
         }
     }
@@ -5204,16 +5623,6 @@ void Battle::ResolveAction(int side, int idx, const ActiveMove& amIn) {
             e.otherSide = foe;
             e.moveId = id;
             e.text = "dynamax";
-            Emit(e);
-            return;
-        }
-        if (id == "fissure" || id == "guillotine" || id == "horndrill" || id == "sheercold") {
-            Event e;
-            e.type = EventType::Failed;
-            e.side = side;
-            e.otherSide = foe;
-            e.moveId = id;
-            e.text = "ohko";
             Emit(e);
             return;
         }
@@ -5266,13 +5675,13 @@ void Battle::ResolveAction(int side, int idx, const ActiveMove& amIn) {
             }
             if (!immune && ab == "wonderguard" && mv.IsDamaging() && mv.id != "struggle") {
                 // Wonder Guard: solo pasan los movimientos supereficaces (con tipos actuales / Tera).
-                double effWG = MoveTypeEffectiveness(data, mv, CurrentTypes(data, def));
+                double effWG = MoveTypeEffectivenessWeather(data, mv, CurrentTypes(data, def), weather);
                 if (def.terastallized && mv.type == "stellar") effWG = 2.0;
                 if (!(effWG > 1.0)) immune = true;
             }
             if (immune) {
                 if (healQuarter) {
-                    const int amount = def.stats[StatHp] / 4;
+                    const int amount = BaseMaxHp(def) / 4;
                     const int before = def.hp;
                     def.hp += amount;
                     if (def.hp > def.stats[StatHp]) def.hp = def.stats[StatHp];
@@ -5378,9 +5787,15 @@ void Battle::ResolveAction(int side, int idx, const ActiveMove& amIn) {
         }
     }
 
+    // onTryImmunity de Dream Eater (Showdown hitStepTryImmunity, tras inmunidad de tipo y antes de precision):
+    // solo afecta a objetivos dormidos (-immune sin tirada de precision).
+    if (mv.id == "dreameater" && OnTryHitTargetsFoe(mv.target) && def.status != Status::Sleep) {
+        emitFailed("typeimmune");
+        return;
+    }
+
     // M1l-f: hitStepTryImmunity (antes de la precision, sin tirada, -immune):
     // - Octolock: getImmunity("trapped", target) => Ghost inmune.
-    // - Synchronoise: el objetivo debe compartir algun tipo con el usuario (tipos actuales/Tera).
     if (mv.id == "octolock" && HasCurrentType(data, def, "ghost")) {
         Event e;
         e.type = EventType::Failed;
@@ -5450,7 +5865,9 @@ void Battle::ResolveAction(int side, int idx, const ActiveMove& amIn) {
     } else if (mv.id == "blizzard" && (EffectiveWeather() == Weather::Snow || EffectiveWeather() == Weather::Hail)) {
         hasAcc = false;
     }
-    const bool selfStatusMove = (mv.target == "self" && mv.category == "Status");
+    // Revision M1l-b: Curse no Fantasma cambia a target self por onModifyMove; como movimiento de estado propio
+    // tampoco pasa por hitStepAccuracy (no consume Micle Berry).
+    const bool selfStatusMove = ((mv.target == "self" || curseSelf) && mv.category == "Status");
     const bool ohkoMove = !mv.ohko.empty();
     // Showdown (useMoveInner): los objetivos all/foeSide/allySide/allyTeam van a tryMoveHit, que no pasa por
     // hitStepAccuracy: ni ModifyAccuracy, ni Micle Berry, ni tirada de precision, ni Blunder Policy.
@@ -5462,7 +5879,9 @@ void Battle::ResolveAction(int side, int idx, const ActiveMove& amIn) {
         if (ohkoMove) {
             int ohkoAcc = 30;
             if (mv.ohko == "ice" && !HasCurrentType(data, att, "ice")) ohkoAcc = 20;
-            if (att.level >= def.level && (mv.ohko == "true" || !HasCurrentType(data, def, "ice"))) {
+            // Revision M1l-d: Showdown comprueba Dynamax en hitStepAccuracy (tras habilidades/inmunidad de tipo):
+            // un objetivo Dynamaxed es inmune a OHKO con el mismo -immune [ohko] (Failed "ohkoimmune" en el motor).
+            if (att.level >= def.level && !def.dynamaxed && (mv.ohko == "true" || !HasCurrentType(data, def, "ice"))) {
                 ohkoAcc += att.level - def.level;
             } else {
                 Event e;
@@ -5545,6 +5964,19 @@ void Battle::ResolveAction(int side, int idx, const ActiveMove& amIn) {
         static const char* shieldOrder[7] = {"banefulbunker", "burningbulwark", "kingsshield", "obstruct",
                                              "protect",       "silktrap",       "spikyshield"};
         bool broke = false;
+        // M1l-e: Feint/breaksProtect tambien rompen la sideCondition matblock del lado objetivo.
+        if (sides[foe].matBlock) {
+            sides[foe].matBlock = false;
+            broke = true;
+            Event ms;
+            ms.type = EventType::SideCondition;
+            ms.side = foe;
+            ms.otherSide = side;
+            ms.moveId = mv.id;
+            ms.text = "matblock";
+            ms.value = 0;
+            Emit(ms);
+        }
         for (const char* k : shieldOrder) {
             if (def.protectKind == k) {
                 def.protectKind.clear();
@@ -5596,14 +6028,17 @@ void Battle::ResolveAction(int side, int idx, const ActiveMove& amIn) {
             if (def.hp >= def.stats[StatHp]) {
                 Event e;
                 e.type = EventType::Failed;
-                e.side = side;
-                e.otherSide = foe;
+                // Revision M1l-d: Showdown emite -fail <objetivo> heal (el fallo se atribuye al objetivo).
+                e.side = foe;
+                e.otherSide = side;
                 e.moveId = mv.id;
                 e.text = "heal";
                 Emit(e);
                 return;
             }
-            const int amount = RoundRatio(static_cast<long long>(def.stats[StatHp]) * mv.healNum, mv.healDen);
+            // Revision M1l-d: la curacion usa baseMaxhp (sin el x2 de Dynamax); el tope sigue siendo stats[StatHp].
+            const int baseMax = def.baseMaxHp > 0 ? def.baseMaxHp : def.stats[StatHp];
+            const int amount = RoundRatio(static_cast<long long>(baseMax) * mv.healNum, mv.healDen);
             const int before = def.hp;
             def.hp += amount;
             if (def.hp > def.stats[StatHp]) def.hp = def.stats[StatHp];
@@ -5701,7 +6136,8 @@ void Battle::ResolveAction(int side, int idx, const ActiveMove& amIn) {
                     if (sec.volatileStatus == "flinch") {
                         // Inner Focus (onTryAddVolatile): bloquea flinch, pero el Random(100) ya se consumio.
                         // M1k: un objetivo Dynamaxed no puede hacer flinch.
-                        if (EffAbility(def) != "innerfocus" && !def.dynamaxed) def.flinch = true;
+                        // M1l-e: focuspunch (onTryAddVolatile) impide flincar mientras prepara Focus Punch.
+                        if (EffAbility(def) != "innerfocus" && !def.dynamaxed && !def.focusPunch) def.flinch = true;
                     } else if (sec.volatileStatus == "confusion") {
                         ApplyVolatileConfusion(foe);
                     }
@@ -5735,7 +6171,7 @@ void Battle::ResolveAction(int side, int idx, const ActiveMove& amIn) {
                 for (const SecondaryData& s : secs) {
                     if (s.volatileStatus == "flinch") { hasFlinch = true; break; }
                 }
-                if (!hasFlinch) {
+                if (!hasFlinch || flingFlinchSecondary) {
                     SecondaryData fl;
                     fl.chance = 10;
                     fl.volatileStatus = "flinch";
@@ -5779,13 +6215,13 @@ void Battle::ResolveAction(int side, int idx, const ActiveMove& amIn) {
             const std::string& dab = EffAbility(def);
             if (dab == "roughskin" || dab == "ironbarbs") {
                 if (realContact && !att.fainted && att.hp > 0) {
-                    int rc = att.stats[StatHp] / 8;
+                    int rc = BaseMaxHp(att) / 8;
                     if (rc < 1) rc = 1;
                     abilityDamage(side, rc, dab);
                 }
             } else if (dab == "aftermath") {
                 if (def.hp == 0 && realContact && !hasAliveDamp() && !att.fainted && att.hp > 0) {
-                    int am = att.stats[StatHp] / 4;
+                    int am = BaseMaxHp(att) / 4;
                     if (am < 1) am = 1;
                     abilityDamage(side, am, "aftermath");
                 }
@@ -5796,7 +6232,7 @@ void Battle::ResolveAction(int side, int idx, const ActiveMove& amIn) {
             }
             // --- order 2: Casco Dentado (contacto real; Klutz del defensor lo anula) ---
             if (ItemActive(def) && def.itemId == "rockyhelmet" && realContact && !att.fainted && EffAbility(att) != "magicguard") {
-                int rh = att.stats[StatHp] / 6;
+                int rh = BaseMaxHp(att) / 6;
                 if (rh < 1) rh = 1;
                 if (ItemActive(att) && att.itemId == "focusband") rng.Random(10); // dano de objeto: Banda Focus tira pero no salva
                 att.hp -= rh;
@@ -5973,7 +6409,7 @@ void Battle::ResolveAction(int side, int idx, const ActiveMove& amIn) {
             if ((jab || row) && att.hp > 0 && EffAbility(att) != "magicguard") {
                 def.itemId.clear();
                 if (EffAbility(def) == "unburden") def.unburdenActive = true;
-                int bd = att.stats[StatHp] / 8;
+                int bd = BaseMaxHp(att) / 8;
                 if (bd < 1) bd = 1;
                 if (ItemActive(att) && att.itemId == "focusband") rng.Random(10); // efecto no es movimiento: tira pero no salva
                 att.hp -= bd;
@@ -6019,7 +6455,7 @@ void Battle::ResolveAction(int side, int idx, const ActiveMove& amIn) {
                 for (const SecondaryData& s : subSecs) {
                     if (s.volatileStatus == "flinch") { hasFlinch = true; break; }
                 }
-                if (!hasFlinch) {
+                if (!hasFlinch || flingFlinchSecondary) {
                     SecondaryData fl;
                     fl.chance = 10;
                     fl.volatileStatus = "flinch";
@@ -6046,9 +6482,12 @@ void Battle::ResolveAction(int side, int idx, const ActiveMove& amIn) {
         } else if (mv.fixedDamage != -1) {
             fixedDmg = (mv.fixedDamage == -2) ? att.level : mv.fixedDamage;
         } else if (mv.id == "endeavor") {
-            fixedDmg = def.hp - att.hp;
+            // Revision M1l-d: Showdown usa target.getUndynamaxedHP() (sin el PS doblado de Dynamax).
+            fixedDmg = UndynamaxedHp(def) - att.hp;
+            if (fixedDmg < 1) fixedDmg = 1;
         } else if (mv.id == "superfang" || mv.id == "ruination" || mv.id == "naturesmadness") {
-            fixedDmg = def.hp / 2;
+            const int undyn = UndynamaxedHp(def);
+            fixedDmg = undyn / 2;
             if (fixedDmg < 1) fixedDmg = 1;
         } else if (mv.id == "psywave") {
             const int r = rng.Random(50, 151);
@@ -6154,6 +6593,8 @@ void Battle::ResolveAction(int side, int idx, const ActiveMove& amIn) {
             }
             def.hurtThisTurn = true;
             def.hitByFoeThisTurn = true;
+            // M1l-e: evento Hit de focuspunch: un movimiento danino que acierta al usuario le hace perder el foco.
+            if (def.focusPunch) def.focusPunchLost = true;
             // El dano fijo tambien cuenta como golpe recibido para Rage Fist (Showdown hitStepMoveHitLoop).
             def.timesAttacked++;
             RecordFoeDamage(foe, mv, dealtFix);
@@ -6285,7 +6726,7 @@ void Battle::ResolveAction(int side, int idx, const ActiveMove& amIn) {
         }
         if (!beatUpMove && hits == 10 && ItemActive(att) && att.itemId == "loadeddice") hits -= rng.Random(7);
         // M1k: tipos actuales del defensor (Tera) y Stellar contra objetivo teracristalizado = x2.
-        double eff = MoveTypeEffectiveness(data, mv, defTypesNow);
+        double eff = MoveTypeEffectivenessWeather(data, mv, defTypesNow, weather);
         if (def.terastallized && mv.type == "stellar") eff = 2.0;
         // Scrappy / Mind's Eye: Normal y Lucha ignoran la inmunidad Fantasma (cuenta como neutro).
         if (eff <= 0.0 && (mv.type == "normal" || mv.type == "fighting") &&
@@ -6347,7 +6788,10 @@ void Battle::ResolveAction(int side, int idx, const ActiveMove& amIn) {
             int bp = 0;
             if (beatUpMove) {
                 const int allyIdx = beatUpAllies[static_cast<size_t>(h < static_cast<int>(beatUpAllies.size()) ? h : 0)];
-                const SpeciesData& allySp = data.Species(team[side][allyIdx].speciesId);
+                // Revision M1l-d: Showdown usa set.species (especie base: baseSpeciesId) para el BP de Beat Up;
+                // Mega/Primal/Ultra no cambian el BP (solo la especie actual si no hay baseSpeciesId).
+                const BattlePokemon& allyMon = team[side][allyIdx];
+                const SpeciesData& allySp = data.Species(allyMon.baseSpeciesId.empty() ? allyMon.speciesId : allyMon.baseSpeciesId);
                 bp = 5 + allySp.baseStats.atk / 10;
             } else {
                 bp = EffectiveBasePower(data, att, def, mv, mctx, EffectiveWeather(), terrain);
@@ -6470,6 +6914,7 @@ void Battle::ResolveAction(int side, int idx, const ActiveMove& amIn) {
             def.timesAttacked++;
             def.hurtThisTurn = true;
             def.hitByFoeThisTurn = true;
+            if (def.focusPunch) def.focusPunchLost = true; // M1l-e: Hit event de focuspunch (rompe el foco)
             RecordFoeDamage(foe, mv, dealt);
             turnMoveResult[side] = 1;
             // Anger Point (Hit): si el golpe fue critico y el portador sigue vivo, Atk +12 (tope +6).
@@ -6492,7 +6937,7 @@ void Battle::ResolveAction(int side, int idx, const ActiveMove& amIn) {
             if (def.hp > 0 && eff > 1.0 && ItemActive(def) && def.itemId == "enigmaberry" && !OpponentUnnerve(foe)) {
                 def.itemId.clear();
                 if (EffAbility(def) == "unburden") def.unburdenActive = true;
-                int eh = def.stats[StatHp] / 4;
+                int eh = BaseMaxHp(def) / 4;
                 if (eh < 1) eh = 1;
                 HealMon(foe, eh, "enigmaberry");
             }
@@ -6514,6 +6959,18 @@ void Battle::ResolveAction(int side, int idx, const ActiveMove& amIn) {
                     def.status = Status::None;
                     emitCured(foe, Status::Paralysis, mv.id);
                 }
+            }
+            // Clear Smog (onHit): tras el dano limpia todas las etapas del objetivo (tambien si lo debilita);
+            // el usuario conserva las suyas.
+            if (mv.id == "clearsmog") {
+                for (int bi = 0; bi < BoostCount; ++bi) def.boosts[bi] = 0;
+                Event cb;
+                cb.type = EventType::ClearBoosts;
+                cb.side = foe;
+                cb.otherSide = side;
+                cb.moveId = mv.id;
+                cb.text = "target";
+                Emit(cb);
             }
             // M1l-f: onHit de Showdown (runMoveEffects, antes de selfDrops/secondaries y aunque el objetivo caiga).
             // - Jaw Lock: atrapa al usuario (ligado al objetivo) y al objetivo (ligado al usuario).
@@ -6617,6 +7074,12 @@ void Battle::ResolveAction(int side, int idx, const ActiveMove& amIn) {
                 if (selfChance < 0 || selfRoll < selfChance) ApplyBoosts(side, mv.selfBoosts, mv.id, side);
             }
             runSecondaries();
+            // M1l-e: forceSwitch (phazing: Dragon Tail, Circle Throw): Showdown lo resuelve dentro de spreadMoveHit,
+            // tras el dano/efectos y ANTES de DamagingHit (Casco Dentado). Se marca el flag si el objetivo sigue
+            // vivo, el usuario sigue vivo en este punto y hay banca; el drag se ejecuta al final de la accion
+            // (aunque luego el usuario caiga por Casco Dentado, como en Showdown 0.11.11). Si el golpe fue al
+            // sustituto no se llega aqui (continue arriba) y no hay arrastre.
+            if (mv.forceSwitch && def.hp > 0 && !att.fainted && AnyAliveBench(foe)) def.forceSwitchFlag = true;
             // DamagingHit: habilidades order 1, Casco Dentado, Weakness Policy, bulbos, Jaboca/Rowap, globo, etc.
             runDamagingHit(false, eff, totalActual);
             // Update de Showdown tras el golpe (eachEvent("Update") dentro de hitStepMoveHitLoop). Berserk/Anger
@@ -6698,7 +7161,7 @@ void Battle::ResolveAction(int side, int idx, const ActiveMove& amIn) {
             ClearTerrain(mv.id);
         }
         // M1k: Tera Blast Stellar (move.self = {boosts:{atk:-1,spa:-1}}): tirada Random(100) de selfDrops y descenso.
-        if (am.teraBlastStellarDrop && hitsDone > 0) {
+        if (am.teraBlastStellarDrop && (hitsDone > 0 || subHits > 0)) {
             (void)rng.Random(100);
             if (!att.fainted) {
                 std::map<std::string, int> drop;
@@ -6708,7 +7171,7 @@ void Battle::ResolveAction(int side, int idx, const ActiveMove& amIn) {
             }
         }
         // M1k: efectos de Z especificos tras golpear (solo si el movimiento ha golpeado con dano).
-        if (am.isSpecificZ && hitsDone > 0) {
+        if (am.isSpecificZ && (hitsDone > 0 || subHits > 0)) {
             if (mv.id == "genesissupernova") {
                 SetTerrain(Terrain::Psychic, 5, side, mv.id);
             } else if (mv.id == "splinteredstormshards") {
@@ -6758,7 +7221,9 @@ void Battle::ResolveAction(int side, int idx, const ActiveMove& amIn) {
             ApplyBoosts(side, mv.selfBoostBoosts, mv.id, side);
         }
         // M1k: efectos de Max/G-Max (self.onHit / onHit) si el movimiento ha golpeado con dano.
-        if (am.isMax && hitsDone > 0) ApplyMaxEffects(side, am, hitsDone);
+        // Revision M1k: Z/Max que atraviesan un escudo disparan tambien su efecto de contacto (onHit del escudo).
+        if (!bypassedShield.empty() && (hitsDone > 0 || subHits > 0) && !att.fainted) applyShieldContact(bypassedShield);
+        if (am.isMax && (hitsDone > 0 || subHits > 0)) ApplyMaxEffects(side, am, hitsDone + subHits);
         // Drenaje (Gen 5+: round(dano real * num / den)) y retroceso (clamp(round(...), 1)); dano real total.
         // Se omiten si el combate ya se decidio (regla M1c), si el atacante cayo (p. ej. Casco Dentado) o si no
         // hubo dano real (solo sustituto o Endure a 1 PS: los golpes al sustituto ya aplicaron su retroceso/drenaje).
@@ -6852,6 +7317,14 @@ void Battle::ResolveAction(int side, int idx, const ActiveMove& amIn) {
         // (sonda life_orb_ko) o lo absorba el sustituto (moveResult true); Magic Guard lo bloquea; Sheer Force lo
         // omite (pero mantiene el +5324/4096 de dano); Klutz la anula.
         if (!sheerForceMove && (hitsDone > 0 || subHits > 0)) ApplyLifeOrbRecoil(side);
+        // M1l-e: selfSwitch (U-turn, Volt Switch, Flip Turn): pivote solo si el movimiento tuvo exito (dano real o
+        // al sustituto) y el usuario sigue vivo (si cae por Casco Dentado/Vidasfera/retroceso no hay pivote; si
+        // debilita al objetivo, si lo hay). Un Z/Max no conserva selfSwitch en su ActiveMove.
+        if (mv.selfSwitch && (hitsDone > 0 || subHits > 0) && !att.fainted && AnyAliveBench(side)) {
+            actionSelfSwitch = true;
+            actionSelfSwitchKind = mv.selfSwitchKind.empty() ? "true" : mv.selfSwitchKind;
+            actionSelfSwitchMoveId = mv.id;
+        }
         return;
     }
     // --- Movimientos de estado ---
@@ -6919,6 +7392,75 @@ void Battle::ResolveAction(int side, int idx, const ActiveMove& amIn) {
         e.text = "substitute";
         Emit(e);
         turnMoveResult[side] = 1;
+        return;
+    }
+
+    // M1l-e: Shed Tail (target self, accuracy true): onTryHit exige banca viva, no tener ya sustituto y
+    // hp > ceil(maxPS/2) (si no, -fail y fallido). Con exito: onStart de substitute (subHp = floor(maxPS/4),
+    // Volatile "substitute" con moveId "shedtail"; quita partiallytrapped en silencio) y onHit
+    // directDamage(ceil(maxPS/2)) (Damage text "substitute"); selfSwitch "shedtail": el entrante copia SOLO el
+    // sustituto con su PS restante (SwitchIn copyKind == "shedtail"), sin boosts ni otros volatiles.
+    if (mv.id == "shedtail") {
+        if (!AnyAliveBench(side) || att.fainted) {
+            emitFailed("noeffect");
+            return;
+        }
+        if (att.subHp >= 0) {
+            emitFailed("substitute");
+            return;
+        }
+        const int ceilHalf = (att.stats[StatHp] + 1) / 2;
+        if (att.hp <= ceilHalf) {
+            emitFailed("weak");
+            return;
+        }
+        att.subHp = att.stats[StatHp] / 4;
+        {
+            Event v;
+            v.type = EventType::Volatile;
+            v.side = side;
+            v.otherSide = foe;
+            v.moveId = mv.id;
+            v.text = "substitute";
+            v.value = att.subHp;
+            Emit(v);
+        }
+        if (att.partialTrapTurns > 0) {
+            // onStart de substitute de Showdown: -end <move> [partiallytrapped] [silent] (sin evento si era nulo).
+            const std::string trapMove = att.partialTrapMove;
+            const int trapSrc = att.partialTrapSourceSide;
+            att.partialTrapTurns = 0;
+            att.partialTrapMove.clear();
+            att.partialTrapDivisor = 8;
+            att.partialTrapSourceSide = -1;
+            att.partialTrapSourceTeam = -1;
+            Event pv;
+            pv.type = EventType::Volatile;
+            pv.side = side;
+            pv.otherSide = trapSrc >= 0 ? trapSrc : foe;
+            pv.moveId = trapMove.empty() ? mv.id : trapMove;
+            pv.text = "partiallytrapped";
+            pv.value = 0;
+            Emit(pv);
+        }
+        if (att.subHp > 0) {
+            att.hp -= ceilHalf;
+            if (att.hp < 0) att.hp = 0;
+            Event d;
+            d.type = EventType::Damage;
+            d.side = side;
+            d.otherSide = foe;
+            d.moveId = mv.id;
+            d.value = ceilHalf;
+            d.text = "substitute";
+            Emit(d);
+        }
+        turnMoveResult[side] = 1;
+        if (!att.fainted) {
+            actionSelfSwitch = true;
+            actionSelfSwitchKind = "shedtail";
+            actionSelfSwitchMoveId = mv.id;
+        }
         return;
     }
 
@@ -7074,6 +7616,10 @@ void Battle::ResolveAction(int side, int idx, const ActiveMove& amIn) {
             Emit(a);
         }
         turnMoveResult[side] = 1;
+        // AfterMoveSecondarySelf: Throat Spray con movimientos sound (revision M1l-b: Perish Song tiene flags.sound).
+        if (!att.fainted && att.itemId == "throatspray" && mv.sound) {
+            ConsumeUseItem(side, "throatspray", data.items.at("throatspray").boosts);
+        }
         return;
     }
     if (mv.id == "destinybond") {
@@ -7101,8 +7647,9 @@ void Battle::ResolveAction(int side, int idx, const ActiveMove& amIn) {
             return;
         }
         // onTryAddVolatile de Showdown: habilidades que bloquean yawn (Insomnia, Vital Spirit, Sweet Veil,
-        // Purifying Salt) avisan y el movimiento cuenta exitoso sin volatil; Electric Terrain (grounded) lo bloquea
-        // con -activate y el movimiento cuenta fallido. Misty Terrain no bloquea el volatil (solo el sueno al final).
+        // Purifying Salt) avisan y el movimiento falla (moveLastTurnResult=false; Stomping Tantrum dobla).
+        // Electric Terrain (grounded) lo bloquea con -activate y tambien falla. Misty Terrain no bloquea el
+        // volatil (solo el sueno al final).
         const std::string& ab = EffAbility(def);
         if (ab == "insomnia" || ab == "vitalspirit" || ab == "sweetveil" || ab == "purifyingsalt") {
             Event e;
@@ -7112,7 +7659,6 @@ void Battle::ResolveAction(int side, int idx, const ActiveMove& amIn) {
             e.moveId = mv.id;
             e.text = "abilityimmune";
             Emit(e);
-            turnMoveResult[side] = 1;
             return;
         }
         // L2: Leaf Guard (con sol/clima extremo efectivo del objetivo) y Flower Veil (tipo Planta) bloquean el
@@ -7255,6 +7801,17 @@ void Battle::ResolveAction(int side, int idx, const ActiveMove& amIn) {
         return;
     }
     if (mv.id == "torment") {
+        // Showdown torment.condition.onStart: si el objetivo esta Dynamaxed, falla (el volatil no se aplica).
+        if (def.dynamaxed) {
+            Event e;
+            e.type = EventType::Failed;
+            e.side = side;
+            e.otherSide = foe;
+            e.moveId = mv.id;
+            e.text = "torment";
+            Emit(e);
+            return;
+        }
         if (def.torment) {
             Event e;
             e.type = EventType::Failed;
@@ -7345,6 +7902,195 @@ void Battle::ResolveAction(int side, int idx, const ActiveMove& amIn) {
         return;
     }
     bool selfSwitchAllowed = true;
+    // --- M1l-c: dormir, curacion y estados de equipo (onHit de Showdown) ---
+    if (mv.id == "painsplit") {
+        int average = (def.hp + att.hp) / 2;
+        if (average < 1) average = 1;
+        int newTarget = average;
+        if (newTarget > def.stats[StatHp]) newTarget = def.stats[StatHp];
+        if (newTarget < 1) newTarget = 1;
+        int newUser = average;
+        if (newUser > att.stats[StatHp]) newUser = att.stats[StatHp];
+        if (newUser < 1) newUser = 1;
+        def.hp = newTarget;
+        Event st;
+        st.type = EventType::SetHp;
+        st.side = foe;
+        st.otherSide = side;
+        st.moveId = mv.id;
+        st.value = newTarget;
+        Emit(st);
+        att.hp = newUser;
+        Event su;
+        su.type = EventType::SetHp;
+        su.side = side;
+        su.otherSide = foe;
+        su.moveId = mv.id;
+        su.value = newUser;
+        Emit(su);
+        didSomething = true;
+    } else if (mv.id == "bellydrum") {
+        if (att.hp * 2 <= att.stats[StatHp] || att.boosts[StatAtk] >= 6 || att.stats[StatHp] <= 1) {
+            emitFailed("noeffect");
+            return;
+        }
+        const int cost = att.stats[StatHp] / 2; // directDamage(floor(maxhp/2))
+        if (cost > 0) {
+            att.hp -= cost;
+            Event d;
+            d.type = EventType::Damage;
+            d.side = side;
+            d.otherSide = side;
+            d.moveId = mv.id;
+            d.value = cost;
+            Emit(d);
+        }
+        const int beforeAtk = att.boosts[StatAtk];
+        if (beforeAtk < 6) {
+            const int delta = 6 - beforeAtk;
+            att.boosts[StatAtk] = 6;
+            Event sb;
+            sb.type = EventType::SetBoost;
+            sb.side = side;
+            sb.otherSide = side;
+            sb.moveId = mv.id;
+            sb.stat = "atk";
+            sb.value = 6;
+            Emit(sb);
+            // AfterBoost (Showdown boost()): Mirror Herb del rival acumula el delta positivo real.
+            BattlePokemon& mir = team[foe][active[foe]];
+            if (mir.itemId == "mirrorherb" && !mir.fainted && mir.hp > 0) {
+                mir.mirrorHerbBoosts[StatAtk] += delta;
+                mir.mirrorHerbReady = true;
+            }
+        }
+        didSomething = true;
+    } else if (mv.id == "rest") {
+        // onHit: setStatus("slp", source, move) (consume Random(2,5) en slp.onStart), luego time=3 y heal(maxhp).
+        if (!ApplyStatus(side, Status::Sleep)) return; // Sweet Veil / terreno electrico o niebla: setStatus interrumpido
+        if (att.status == Status::Sleep) att.statusCounter = 3;
+        const int maxHp = att.stats[StatHp];
+        const int before = att.hp;
+        att.hp = maxHp;
+        if (att.hp > before) {
+            Event h;
+            h.type = EventType::Heal;
+            h.side = side;
+            h.moveId = mv.id;
+            h.value = att.hp - before;
+            Emit(h);
+        }
+        didSomething = true;
+    } else if (mv.id == "sleeptalk") {
+        // onHit: ranuras elegibles en orden (excluye vacias, flags.nosleeptalk, flags.charge, Z/Max), sample con
+        // Random(N) y useMove interno sin PP ni BeforeMove. El resultado de Sleep Talk es el del movimiento llamado.
+        std::vector<int> eligible;
+        for (int i = 0; i < 4; ++i) {
+            if (att.moveIds[i].empty()) continue;
+            const MoveData& cm = data.Move(att.moveIds[i]);
+            if (cm.noSleepTalk || cm.charge || (cm.isZ && cm.basePower != 1) || cm.isMax) continue;
+            eligible.push_back(i);
+        }
+        if (eligible.empty()) {
+            emitFailed("noeffect");
+            return;
+        }
+        const int pick = eligible[static_cast<size_t>(rng.Random(static_cast<int>(eligible.size())))];
+        ActiveMove cam;
+        cam.move = data.Move(att.moveIds[pick]);
+        cam.baseMoveId = cam.move.id;
+        ResolveAction(side, pick, cam, true, "sleeptalk");
+        return; // turnMoveResult[side] queda con el resultado del movimiento llamado (Showdown useMove)
+    } else if (mv.id == "healbell" || mv.id == "aromatherapy") {
+        // Equipo completo (individuales): cura el estado primario de todos los miembros vivos. En Showdown 0.11.11
+        // gen9 las habilidades de Pokemon en banca se ignoran (ignoringAbility) y en individuales no hay aliado
+        // activo distinto del usuario, asi que Soundproof/Sap Sipper no bloquean a los companeros de equipo;
+        // el usuario siempre se cura. Falla si nadie tenia estado. (Heal Bell tiene bypasssub; Aromatherapy en
+        // individuales no puede ser bloqueado por el sustituto propio ni por el rival: target allyTeam.)
+        bool success = false;
+        for (int i = 0; i < static_cast<int>(team[side].size()); ++i) {
+            BattlePokemon& ally = team[side][static_cast<size_t>(i)];
+            if (ally.fainted || ally.hp <= 0) continue;
+            if (ally.status != Status::None) {
+                const Status old = ally.status;
+                ally.status = Status::None;
+                ally.statusCounter = 0;
+                Event sc;
+                sc.type = EventType::StatusCured;
+                sc.side = side;
+                sc.value = i;
+                sc.status = old;
+                sc.moveId = mv.id;
+                sc.text = ally.speciesId;
+                Emit(sc);
+                success = true;
+            }
+        }
+        if (!success) {
+            emitFailed("noeffect");
+            return;
+        }
+        didSomething = true;
+    } else if (mv.id == "wish") {
+        if (wishSlot[side].active) {
+            emitFailed("noeffect");
+            return;
+        }
+        wishSlot[side].active = true;
+        wishSlot[side].heal = att.stats[StatHp] / 2;
+        wishSlot[side].startingTurn = turnCount % 256;
+        wishSlot[side].wisher = att.speciesId;
+        Event sc;
+        sc.type = EventType::SlotCondition;
+        sc.side = side;
+        sc.moveId = mv.id;
+        sc.text = "wish";
+        sc.value = 1;
+        Emit(sc);
+        didSomething = true;
+    } else if (mv.id == "healingwish" || mv.id == "lunardance") {
+        const bool hw = mv.id == "healingwish";
+        if (!AnyAliveBench(side)) {
+            emitFailed("noswitch");
+            return;
+        }
+        bool added = false;
+        if (hw) {
+            if (!healingWishSlot[side]) {
+                healingWishSlot[side] = true;
+                added = true;
+                slotConditionOrder[side].push_back("healingwish");
+            }
+        } else {
+            if (!lunarDanceSlot[side]) {
+                lunarDanceSlot[side] = true;
+                added = true;
+                slotConditionOrder[side].push_back("lunardance");
+            }
+        }
+        if (added) {
+            Event sc;
+            sc.type = EventType::SlotCondition;
+            sc.side = side;
+            sc.moveId = mv.id;
+            sc.text = mv.id;
+            sc.value = 1;
+            Emit(sc);
+        }
+        // selfdestruct: "ifhit": el usuario cae al llegar a runMoveEffects, haya o no hueco para el slotCondition
+        // (si ya existia el mismo, Showdown no emite -fail pero moveThisTurnResult queda false). El objetivo es el
+        // propio usuario, asi que Protect/Max Guard/sustituto no lo bloquean.
+        att.hp = 0;
+        NoteFaint(side); // M1l-f: Retaliate/faintedThisTurn tambien cuentan el faint de Healing Wish/Lunar Dance
+        att.fainted = true;
+        Event f;
+        f.type = EventType::Faint;
+        f.side = side;
+        Emit(f);
+        CheckWinner();
+        turnMoveResult[side] = added ? 1 : 2;
+        return;
+    }
     // --- M1l-f: movimientos de estado de trapping, objetos, soporte y cura ---
     {
         // Trapping familiar: Mean Look / Block / Spider Web -> volatil "trapped" ligado al usuario (onHit).
@@ -7680,13 +8426,58 @@ void Battle::ResolveAction(int side, int idx, const ActiveMove& amIn) {
         }
     }
     if (mv.id == "partingshot") {
-        // onHit de Parting Shot: Atk -1 y SpA -1 al objetivo; si no cambia nada no autoconmuta.
+        // onHit de Parting Shot: Atk -1 y SpA -1 al objetivo; si algo baja (y hay banca) autoconmuta. Si no baja
+        // nada (objetivo a -6 o Clear Amulet) Showdown NO da el movimiento por fallido (damage 0) y no pivotea.
         std::map<std::string, int> drop;
         drop["atk"] = -1;
         drop["spa"] = -1;
         const bool changed = ApplyBoosts(tgt, drop, mv.id, side);
-        if (changed) didSomething = true;
-        else selfSwitchAllowed = false;
+        didSomething = true;
+        selfSwitchAllowed = changed;
+    }
+    // M1l-e: phazing de estado (Roar, Whirlwind): forceSwitch; exige objetivo vivo y banca viva en su lado; si no
+    // hay banca el movimiento falla (-fail, fallido, sin tiradas); si la hay marca forceSwitchFlag (drag al final).
+    if (mv.forceSwitch && mv.category == "Status") {
+        if (def.hp > 0 && !def.fainted && AnyAliveBench(foe)) {
+            def.forceSwitchFlag = true;
+            didSomething = true;
+        } else {
+            statusMoveFailed = true;
+        }
+    }
+    // M1l-e: Teleport (onTry ya comprobo banca viva): pivote sin efectos adicionales.
+    if (mv.id == "teleport") {
+        didSomething = true;
+    }
+    // M1l-e: Baton Pass: sin banca falla (-fail, fallido: Stomping Tantrum dobla). Con banca pivotea
+    // ("copyvolatile") y SwitchIn copia boosts, confusion + tiempo, focusenergy y sustituto (subHp restante).
+    if (mv.id == "batonpass") {
+        if (!AnyAliveBench(side)) {
+            emitFailed("noeffect");
+            return;
+        }
+        didSomething = true;
+    }
+    // M1l-e: Revival Blessing (onTry ya comprobo que hay un debilitado en el equipo): pide un cambio especial; el
+    // jugador elige un debilitado de la banca (NeedsRevivalChoice + ChooseSwitch) y se revive con floor(maxPS/2)
+    // mientras el usuario sigue activo; el turno continua.
+    if (mv.id == "revivalblessing") {
+        didSomething = true;
+        actionSelfSwitchKind = "revival";
+        actionSelfSwitchMoveId = mv.id;
+    }
+    // M1l-e: Mat Block: sideCondition matblock en el lado del usuario (dura este turno; bloquea daninos con
+    // flags.protect; NOT_FAIL en el atacante bloqueado).
+    if (mv.id == "matblock") {
+        sides[side].matBlock = true;
+        Event sc;
+        sc.type = EventType::SideCondition;
+        sc.side = side;
+        sc.moveId = mv.id;
+        sc.text = "matblock";
+        sc.value = 1;
+        Emit(sc);
+        didSomething = true;
     }
     if (mv.id == "haze") {
         // onHitField de Haze: limpia todas las etapas de ambos activos.
@@ -7942,8 +8733,8 @@ void Battle::ResolveAction(int side, int idx, const ActiveMove& amIn) {
         else statusMoveFailed = true;
     }
     // Movimientos de estado con efectos que el motor modela (etapas, curacion, confusion/flinch, focusenergy,
-    // estado primario, trampas, pantallas, tailwind, clima, terreno, Chilly Reception, Parting Shot, Haze,
-    // Defog, escudos Protect/Endure/Max Guard y sustituto).
+    // estado primario, trampas, pantallas, tailwind, clima, terreno, Chilly Reception, Parting Shot, Haze, Defog,
+    // escudos Protect/Endure/Max Guard, sustituto y M1l-c).
     const bool modeledShield = IsShieldKind(mv.volatileStatus);
     const bool modeledM1lf = mv.id == "meanlook" || mv.id == "block" || mv.id == "spiderweb" ||
                              mv.volatileStatus == "octolock" || mv.volatileStatus == "noretreat" ||
@@ -7961,7 +8752,12 @@ void Battle::ResolveAction(int side, int idx, const ActiveMove& amIn) {
                                   mv.volatileStatus == "substitute" || modeledM1lf ||
                                   !mv.status.empty() || modeledSide || !mv.weather.empty() ||
                                   !mv.terrain.empty() || chilly || mv.id == "defog" ||
-                                  mv.id == "partingshot" || mv.id == "haze";
+                                  mv.id == "partingshot" || mv.id == "haze" ||
+                                  mv.id == "rest" || mv.id == "sleeptalk" || mv.id == "painsplit" ||
+                                  mv.id == "bellydrum" || mv.id == "healbell" || mv.id == "aromatherapy" ||
+                                  mv.id == "wish" || mv.id == "healingwish" || mv.id == "lunardance" ||
+                                  mv.forceSwitch || mv.id == "teleport" || mv.id == "batonpass" ||
+                                  mv.id == "revivalblessing" || mv.id == "matblock";
     if (!hasModeledEffect) {
         // Sin efectos modelados (Splash, Celebrate, ...): en Showdown no cuentan como movimiento fallido.
         turnMoveResult[side] = 1;
@@ -7977,8 +8773,17 @@ void Battle::ResolveAction(int side, int idx, const ActiveMove& amIn) {
         Emit(e);
     } else {
         turnMoveResult[side] = 1;
+        const bool isRevival = mv.id == "revivalblessing";
         const bool selfSwitchOk = (chilly ? chillySelfSwitch : (mv.selfSwitch && selfSwitchAllowed));
-        if (selfSwitchOk && !att.fainted && AnyAliveBench(side)) actionSelfSwitch = true;
+        if (selfSwitchOk && !att.fainted && (isRevival || AnyAliveBench(side))) {
+            actionSelfSwitch = true;
+            if (actionSelfSwitchKind.empty()) {
+                actionSelfSwitchKind = (mv.selfSwitchKind == "copyvolatile" || mv.selfSwitchKind == "shedtail")
+                                           ? mv.selfSwitchKind
+                                           : "true";
+            }
+            if (actionSelfSwitchMoveId.empty()) actionSelfSwitchMoveId = mv.id;
+        }
     }
     // AfterMoveSecondarySelf (Throat Spray): movimiento de estado con exito y flags.sound (Howl, Noble Roar...).
     if (turnMoveResult[side] == 1 && ItemActive(att) && att.itemId == "throatspray" && mv.sound && !att.fainted) {
@@ -8027,7 +8832,7 @@ void Battle::ApplyEndOfTurn() {
                                         EffAbility(p) == "overcoat" ||
                                         (ItemActive(p) && p.itemId == "safetygoggles");
                     if (!immune) {
-                        int dmg = p.stats[StatHp] / 16;
+                        int dmg = BaseMaxHp(p) / 16;
                         if (dmg < 1) dmg = 1;
                         IndirectDamage(s, dmg, "sandstorm");
                     }
@@ -8036,7 +8841,7 @@ void Battle::ApplyEndOfTurn() {
                                         EffAbility(p) == "overcoat" ||
                                         (ItemActive(p) && p.itemId == "safetygoggles");
                     if (!immune) {
-                        int dmg = p.stats[StatHp] / 16;
+                        int dmg = BaseMaxHp(p) / 16;
                         if (dmg < 1) dmg = 1;
                         IndirectDamage(s, dmg, "hail");
                     }
@@ -8047,6 +8852,34 @@ void Battle::ApplyEndOfTurn() {
         }
     }
     if (winner >= 0) return;
+    // Wish (onResidualOrder 4): en el residual del turno siguiente al uso (turnCount actual > startingTurn, con
+    // el desbordamiento mod 256 de getOverflowedTurnCount) se elimina el slotCondition y su onEnd cura
+    // floor(maxPS del usuario original / 2) al activo de la ranura; si esta debilitado o a PS lleno no cura
+    // (pero el slot se elimina igualmente). Con Wish en ambos lados, primero el activo mas rapido.
+    {
+        int ordW[2] = {0, 1};
+        const int sp0 = team[0][active[0]].fainted ? -1 : EffectiveSpeed(data, team[0][active[0]], weather);
+        const int sp1 = team[1][active[1]].fainted ? -1 : EffectiveSpeed(data, team[1][active[1]], weather);
+        if (sp1 > sp0) std::swap(ordW[0], ordW[1]);
+        for (int k = 0; k < 2; ++k) {
+            const int s = ordW[k];
+            if (!wishSlot[s].active) continue;
+            if ((turnCount % 256) <= wishSlot[s].startingTurn) continue;
+            const WishSlot ws = wishSlot[s];
+            wishSlot[s] = WishSlot{}; // inactivo canonico (los campos quedan vacios para la serializacion)
+            BattlePokemon& p = team[s][active[s]];
+            if (!p.fainted && p.hp > 0 && p.hp < p.stats[StatHp] && ws.heal > 0) {
+                HealMon(s, ws.heal, "wish");
+            }
+            Event sl;
+            sl.type = EventType::SlotCondition;
+            sl.side = s;
+            sl.moveId = "wish";
+            sl.text = "wish";
+            sl.value = 0;
+            Emit(sl);
+        }
+    }
     // M1k: side conditions G-Max Wildfire/Vine Lash/Cannonade/Volcalith (onResidualOrder 5, subOrder 1): cada activo
     // del lado que no tenga el tipo correspondiente (tipos actuales: cuenta Tera) pierde floor(baseMaxHp / 6).
     {
@@ -8081,7 +8914,7 @@ void Battle::ApplyEndOfTurn() {
             const int s = ordG[k];
             const BattlePokemon& p = team[s][active[s]];
             if (p.fainted || !IsGroundedMon(data, p)) continue;
-            int amount = p.stats[StatHp] / 16;
+            int amount = BaseMaxHp(p) / 16;
             if (amount < 1) amount = 1;
             HealMon(s, amount, "grassyterrain");
         }
@@ -8131,7 +8964,7 @@ void Battle::ApplyEndOfTurn() {
             if (!ItemActive(p)) continue;
             if (p.itemId == "leftovers") {
                 if (p.hp >= p.stats[StatHp]) continue;
-                int amount = p.stats[StatHp] / 16;
+                int amount = BaseMaxHp(p) / 16;
                 if (amount < 1) amount = 1;
                 const int before = p.hp;
                 p.hp += amount;
@@ -8147,11 +8980,11 @@ void Battle::ApplyEndOfTurn() {
                 // (dano indirecto: Magic Guard lo bloquea; Banda Focus tira Random(10) sin salvar).
                 if (HasCurrentType(data, p, "poison")) {
                     if (p.hp >= p.stats[StatHp]) continue;
-                    int amount = p.stats[StatHp] / 16;
+                    int amount = BaseMaxHp(p) / 16;
                     if (amount < 1) amount = 1;
                     HealMon(s, amount, "blacksludge");
                 } else {
-                    int dmg = p.stats[StatHp] / 8;
+                    int dmg = BaseMaxHp(p) / 8;
                     if (dmg < 1) dmg = 1;
                     IndirectDamage(s, dmg, "blacksludge");
                 }
@@ -8253,11 +9086,11 @@ void Battle::ApplyEndOfTurn() {
         if (winner >= 0) break;
         BattlePokemon& p = team[tk.side][active[tk.side]];
         if (p.fainted) continue;
-        // Poison Heal (onDamagePriority 1): psn/tox curan floor(maxPS/8) en vez de danar (el contador de toxico
+        // Poison Heal (onDamagePriority 1): psn/tox curan floor(baseMaxPS/8) en vez de danar (el contador de toxico
         // sigue subiendo hasta 15; sin tirada de Banda Focus porque el evento Damage se cancela).
         if (EffAbility(p) == "poisonheal" && (p.status == Status::Poison || p.status == Status::BadlyPoisoned)) {
             if (p.status == Status::BadlyPoisoned && p.statusCounter < 15) p.statusCounter++;
-            int healAmt = p.stats[StatHp] / 8;
+            int healAmt = BaseMaxHp(p) / 8;
             if (healAmt < 1) healAmt = 1;
             HealMon(tk.side, healAmt, "poisonheal");
             continue;
@@ -8265,16 +9098,16 @@ void Battle::ApplyEndOfTurn() {
         int dmg = 0;
         switch (p.status) {
             case Status::Burn:
-                dmg = p.stats[StatHp] / 16;
+                dmg = BaseMaxHp(p) / 16;
                 // Heatproof (onDamage): el dano residual de quemadura se divide entre 2; el minimo 1 se aplica despues.
                 if (EffAbility(p) == "heatproof") dmg /= 2;
                 break;
             case Status::Poison:
-                dmg = p.stats[StatHp] / 8;
+                dmg = BaseMaxHp(p) / 8;
                 break;
             case Status::BadlyPoisoned: {
                 // Showdown: max(floor(maxHp/16), 1) * etapa, con la etapa limitada a 15
-                int unit = p.stats[StatHp] / 16;
+                int unit = BaseMaxHp(p) / 16;
                 if (unit < 1) unit = 1;
                 int stage = p.statusCounter;
                 if (stage < 1) stage = 1;
@@ -8675,7 +9508,7 @@ void Battle::ApplyEndOfTurn() {
                 const int foe = 1 - s;
                 BattlePokemon& target = team[foe][active[foe]];
                 if (!target.fainted && target.hp > 0 && target.status == Status::Sleep) {
-                    int dmg = target.stats[StatHp] / 8;
+                    int dmg = BaseMaxHp(target) / 8;
                     if (dmg < 1) dmg = 1;
                     IndirectDamage(foe, dmg, "baddreams");
                 }
@@ -8698,7 +9531,7 @@ void Battle::ApplyEndOfTurn() {
             } else if (p.itemId == "toxicorb") {
                 ApplyStatus(s, Status::BadlyPoisoned, true, s, "toxicorb", "item");
             } else if (p.itemId == "stickybarb") {
-                int dmg = p.stats[StatHp] / 8;
+                int dmg = BaseMaxHp(p) / 8;
                 if (dmg < 1) dmg = 1;
                 IndirectDamage(s, dmg, "stickybarb");
             }
@@ -8805,13 +9638,43 @@ void Battle::ApplyEndOfTurn() {
     if (winner < 0) RunUpdate();
 }
 
+// Phazing (forceSwitch): al final de la accion, Showdown runAction recorre los activos con forceSwitchFlag y hace
+// dragIn (elige uniformemente entre los vivos de la banca con Random(n) -> sample) aunque el usuario del movimiento
+// haya caido despues de marcar el flag (p. ej. Casco Dentado). Si el combate ya se decidio no se arrastra.
+void Battle::ResolveForceSwitches() {
+    if (winner >= 0) return;
+    for (int s = 0; s < 2; ++s) {
+        BattlePokemon& p = team[s][active[s]];
+        if (!p.forceSwitchFlag) continue;
+        p.forceSwitchFlag = false;
+        if (p.hp > 0 && !p.fainted) DragIn(s);
+    }
+}
+
+void Battle::DragIn(int side) {
+    std::vector<int> bench;
+    for (int i = 0; i < static_cast<int>(team[side].size()); ++i) {
+        if (i != active[side] && !team[side][i].fainted) bench.push_back(i);
+    }
+    if (bench.empty()) return;
+    // Showdown getRandomSwitchable -> sample(canSwitchIn): random(n) aunque solo haya un candidato.
+    const int idx = bench[rng.Random(static_cast<int>(bench.size()))];
+    // switchIn(pokemon, pos, null, isDrag=true): sin BeforeSwitchOut, limpia volatiles, |drag|, y runSwitch inmediato
+    // (trampas + habilidad de entrada + semilla + Update). Ademas cancela la accion pendiente del arrastrado.
+    SwitchIn(side, idx, true, true, true, "drag", "");
+    pendingMove[side] = false;
+    pendingMoveIdx[side] = -1;
+}
+
 void Battle::Step() {
     if (winner >= 0 || !BothChosen()) return;
     events.clear();
 
-    // --- Reanudacion de un pivote a mitad de turno (Chilly Reception / Z-Parting Shot): el bando que pivota ya
-    // eligio cambio con ChooseSwitch. Se introduce al nuevo activo (trampas, habilidad, semilla, healreplacement,
-    // Update), se resuelven los movimientos rivales pendientes (con su ActiveMove) y se cierra el turno. ---
+    // --- Reanudacion de un pivote a mitad de turno (Chilly Reception / Z-Parting Shot, U-turn, Volt Switch, Flip
+    // Turn, Parting Shot, Teleport, Baton Pass, Shed Tail, Revival Blessing): el bando que pivota ya eligio cambio
+    // con ChooseSwitch. Se introduce al nuevo activo (trampas, habilidad, semilla, healreplacement, Update) o se
+    // revive al debilitado elegido (Revival Blessing), se resuelven los movimientos rivales pendientes (con su
+    // ActiveMove) y se cierra el turno. ---
     if (pivotPending) {
         const int ps = pivotSide;
         if (ps < 0 || ps > 1 || chosen[ps].kind != ChoiceKind::Switch || !IsValidSwitchChoice(ps, chosen[ps].index, true)) return;
@@ -8822,29 +9685,63 @@ void Battle::Step() {
         pendingGimmick[1] = GimmickChoice{};
         pivotPending = false;
         pivotSide = -1;
+        const std::string kind = pivotKind;
+        const std::string moveId = pivotMoveId;
+        pivotKind.clear();
+        pivotMoveId.clear();
         std::vector<PendingMove> remaining = pivotRemaining;
         pivotRemaining.clear();
-        SwitchIn(ps, to, true, true, true);
+        if (kind == "revival") {
+            // Accion revivalblessing (Showdown order 6): revive al debilitado elegido con floor(maxPS/2), sin cambio
+            // de activo (no hay |switch|); el turno continua con las acciones pendientes y el residual.
+            BattlePokemon& rev = team[ps][to];
+            rev.fainted = false;
+            rev.status = Status::None;
+            rev.statusCounter = 0;
+            rev.hp = rev.stats[StatHp] / 2;
+            if (rev.hp < 1) rev.hp = 1;
+            Event h;
+            h.type = EventType::Heal;
+            h.side = ps;
+            h.moveId = "revivalblessing";
+            h.text = rev.speciesId;
+            h.value = rev.hp;
+            Emit(h);
+        } else {
+            // M1l-e: Baton Pass ("copyvolatile") y Shed Tail ("shedtail") copian volatiles al entrante en SwitchIn.
+            const std::string copyKind = (kind == "copyvolatile" || kind == "shedtail") ? kind : "";
+            SwitchIn(ps, to, true, true, true, moveId, copyKind);
+        }
         for (size_t i = 0; i < remaining.size(); ++i) {
             if (winner >= 0) break;
             const int s = remaining[i].side;
-            if (team[s][active[s]].fainted) {
+            const int idx = remaining[i].index;
+            if (team[s][active[s]].fainted || !pendingMove[s] || pendingMoveIdx[s] != idx) {
                 pendingMove[s] = false;
+                pendingMoveIdx[s] = -1;
                 continue;
             }
+            queueWillAct = (i + 1 < remaining.size()); // queue.willAct() para Mat Block
+            pendingMoveIdx[s] = idx;
             actionSelfSwitch = false;
-            ResolveAction(s, remaining[i].index, remaining[i].am);
+            ResolveAction(s, idx, remaining[i].am);
             pendingMove[s] = false;
+            pendingMoveIdx[s] = -1;
             // selfdestruct: "always" puede debilitar al usuario en un camino de fallo (inmunidad/miss) sin pasar por
             // el CheckWinner del dano: se evalua el ganador tras la accion.
             if (winner < 0 && (team[0][active[0]].fainted || team[1][active[1]].fainted)) CheckWinner();
+            // AfterMove (White/Mirror Herb), drag de phazing (si lo hubo) y eachEvent("Update") tras cada accion.
             if (winner < 0) {
                 ApplyAfterMoveItems();
-                RunUpdate();
+                ResolveForceSwitches();
+                if (winner < 0) RunUpdate();
             }
-            if (winner < 0 && actionSelfSwitch && !team[s][active[s]].fainted && AnyAliveBench(s)) {
+            if (winner < 0 && actionSelfSwitch && !team[s][active[s]].fainted &&
+                (actionSelfSwitchKind == "revival" || AnyAliveBench(s))) {
                 pivotPending = true;
                 pivotSide = s;
+                pivotKind = actionSelfSwitchKind;
+                pivotMoveId = actionSelfSwitchMoveId;
                 pivotRemaining.assign(remaining.begin() + static_cast<long>(i) + 1, remaining.end());
                 return;
             }
@@ -8862,6 +9759,7 @@ void Battle::Step() {
         pendingGimmick[0] = GimmickChoice{};
         pendingGimmick[1] = GimmickChoice{};
         pendingMove[0] = pendingMove[1] = false;
+        pendingMoveIdx[0] = pendingMoveIdx[1] = -1;
         // Primero cambian todos los reemplazos (sin trampas ni habilidades) y despues se procesan trampas + habilidad
         // de entrada de cada reemplazo en orden de la velocidad que tenian ANTES de las trampas (Showdown: switchIn
         // inserta runSwitch y updateSpeed se calcula antes de aplicar Sticky Web; fieldEvent("SwitchIn") ordena los
@@ -8873,9 +9771,11 @@ void Battle::Step() {
             if (NeedsReplacement(s)) {
                 preSpeed[s] = EffectiveSpeed(data, team[s][c[s].index], EffectiveWeather());
                 SwitchIn(s, c[s].index, false, false, false);
-                // En Showdown el reemplazo ocurre antes del endTurn, que limpia newlySwitched: en el turno
-                // siguiente el que entro por reemplazo NO cuenta como recien cambiado (sonda payback_after_replacement).
+                // En Showdown el reemplazo ocurre antes del endTurn, que limpia newlySwitched e incrementa
+                // activeTurns: en su primer turno de movimiento el entrante tiene activeTurns == 1 (revision M1l-b:
+                // antes quedaba en 0 y Taunt/trampas parciales calculaban mal duracion y fuente activa).
                 team[s][active[s]].newlySwitched = false;
+                team[s][active[s]].activeTurns = 1;
                 entered.push_back(s);
             }
         }
@@ -8883,6 +9783,12 @@ void Battle::Step() {
             const int sp0 = preSpeed[entered[0]];
             const int sp1 = preSpeed[entered[1]];
             if (sp1 > sp0) std::swap(entered[0], entered[1]);
+        }
+        // slotConditions onSwitchIn (healreplacement M1k + Healing Wish/Lunar Dance M1l-c) en orden de insercion,
+        // antes de trampas/Primal/habilidad/semilla.
+        for (int s : entered) {
+            if (winner >= 0) break;
+            ApplyEntrySlotCondition(s);
         }
         for (int s : entered) {
             if (winner >= 0) break;
@@ -8896,11 +9802,6 @@ void Battle::Step() {
         for (int s : entered) {
             if (winner >= 0) break;
             ApplyEntrySeed(s);
-        }
-        // M1k: slot condition healreplacement (Z-Parting Shot / Z-Memento) tras habilidad/semilla y antes del Update.
-        for (int s : entered) {
-            if (winner >= 0) break;
-            ApplyHealReplacement(s);
         }
         // eachEvent("Update") tras runSwitch: bayas despues del lote de trampas + habilidades.
         if (winner < 0) {
@@ -8916,6 +9817,7 @@ void Battle::Step() {
     pendingGimmick[0] = GimmickChoice{};
     pendingGimmick[1] = GimmickChoice{};
     pendingMove[0] = pendingMove[1] = false;
+    pendingMoveIdx[0] = pendingMoveIdx[1] = -1;
     turnMoveResult[0] = turnMoveResult[1] = 0;
 
     // FractionalPriority de Showdown (al construir la cola del turno, antes de cambios y movimientos), en orden de
@@ -9037,6 +9939,49 @@ void Battle::Step() {
         else if (ga.order == 106) RunTerastallize(ga.side, c[ga.side].teraType);
     }
 
+    // --- M1l-e: priorityChargeMove (Showdown order 107, despues de Mega/Dynamax/Tera 104-106 y antes de los
+    // movimientos 200): Focus Punch y Chilly Reception anaden su volatil al inicio del turno (tambien si luego
+    // duermen/paralizan), por velocidad. Focus Punch emite -singleturn (Prepare text="focuspunch"); Chilly Reception
+    // marca chillyPrepare para emitir -prepare [premajor] en su BeforeMove. Si el movimiento elegido se convierte en
+    // Z/Max (Dynamax declarado o activo; Z declarado) no hay priorityCharge (Showdown: action.maxMove/zmove).
+    // Beak Blast/Shell Trap (priorityCharge) no modelados. ---
+    int chargeOrder[2] = {0, 1};
+    int chargeCount = 0;
+    for (int s = 0; s < 2; ++s) {
+        if (c[s].kind != ChoiceKind::Move || !IsValidChoice(s, c[s])) continue;
+        const BattlePokemon& p = team[s][active[s]];
+        if (p.fainted) continue;
+        const bool willBeMax = p.dynamaxed || c[s].dynamax;
+        const bool willBeZ = c[s].zmove;
+        if (willBeMax || willBeZ) continue;
+        const MoveData& chmv = data.Move(p.moveIds[c[s].index]);
+        if (!chmv.priorityCharge) continue;
+        chargeOrder[chargeCount++] = s;
+    }
+    if (chargeCount == 2) {
+        const int sp0 = EffectiveSpeed(data, Get(chargeOrder[0]), weather);
+        const int sp1 = EffectiveSpeed(data, Get(chargeOrder[1]), weather);
+        if (sp1 > sp0) std::swap(chargeOrder[0], chargeOrder[1]);
+    }
+    for (int ci = 0; ci < chargeCount; ++ci) {
+        const int s = chargeOrder[ci];
+        BattlePokemon& p = team[s][active[s]];
+        const std::string& mid = p.moveIds[c[s].index];
+        if (mid == "focuspunch") {
+            p.focusPunch = true;
+            p.focusPunchLost = false;
+            Event e;
+            e.type = EventType::Prepare;
+            e.side = s;
+            e.moveId = mid;
+            e.text = "focuspunch";
+            e.value = 1;
+            Emit(e);
+        } else if (mid == "chillyreception") {
+            p.chillyPrepare = true;
+        }
+    }
+
     // --- Fase 2: movimientos por prioridad de accion (Z/Max/Tera) y velocidad post-gimmick ---
     // (empate: Random(2), 1 -> actua primero el bando 1)
     ActiveMove ams[2];
@@ -9049,6 +9994,7 @@ void Battle::Step() {
         if (team[s].empty() || team[s][active[s]].fainted) continue;
         acts[s] = true;
         pendingMove[s] = true; // aun tiene su movimiento por resolver (queue.willMove)
+        pendingMoveIdx[s] = c[s].index;
         ams[s] = BuildActiveMove(s, c[s], c[s].index);
         prio[s] = ams[s].actionPriority;
         speed[s] = EffectiveSpeed(data, team[s][active[s]], EffectiveWeather());
@@ -9073,20 +10019,33 @@ void Battle::Step() {
     for (int k = 0; k < n; ++k) {
         if (winner >= 0) break;
         const int s = order[k];
+        // M1l-e: la accion pudo quedar cancelada al arrastrar (phazing) al activo de ese bando (Showdown cancelAction).
+        if (!pendingMove[s] || pendingMoveIdx[s] != c[s].index || team[s][active[s]].fainted) {
+            pendingMove[s] = false;
+            pendingMoveIdx[s] = -1;
+            continue;
+        }
+        queueWillAct = (k + 1 < n); // M1l-e: queue.willAct() para Mat Block (acciones restantes tras esta)
         actionSelfSwitch = false;
         ResolveAction(s, c[s].index, ams[s]);
         pendingMove[s] = false;
+        pendingMoveIdx[s] = -1;
         if (winner < 0 && (team[0][active[0]].fainted || team[1][active[1]].fainted)) CheckWinner();
-        // AfterMove (White/Mirror Herb) y eachEvent("Update") tras cada accion de la cola (battle.js).
+        // AfterMove (White/Mirror Herb), drag de phazing (M1l-e: forceSwitchFlag) y eachEvent("Update") tras cada accion.
         if (winner < 0) {
             ApplyAfterMoveItems();
-            RunUpdate();
+            ResolveForceSwitches();
+            if (winner < 0) RunUpdate();
         }
-        if (winner < 0 && actionSelfSwitch && !team[s][active[s]].fainted && AnyAliveBench(s)) {
-            // Autoconmutacion (Chilly Reception / Z-Parting Shot): se pausa el turno y se pide cambio solo al
-            // bando que pivota; los movimientos rivales pendientes conservan su ActiveMove.
+        if (winner < 0 && actionSelfSwitch && !team[s][active[s]].fainted &&
+            (actionSelfSwitchKind == "revival" || AnyAliveBench(s))) {
+            // Autoconmutacion (selfSwitch): se pausa el turno y se pide cambio solo al bando que pivota; los
+            // movimientos rivales pendientes conservan su ActiveMove. Revival Blessing no exige banca viva: pide un
+            // debilitado.
             pivotPending = true;
             pivotSide = s;
+            pivotKind = actionSelfSwitchKind;
+            pivotMoveId = actionSelfSwitchMoveId;
             pivotRemaining.clear();
             for (int j = k + 1; j < n; ++j) {
                 PendingMove pm;
@@ -9138,6 +10097,7 @@ void Battle::FinishTurn() {
         p.lastTurnMoveSucceeded = (turnMoveResult[s] == 1); // Metronome (item): solo exito real; NOT_FAIL reinicia
         turnMoveResult[s] = 0;
         pendingMove[s] = false;
+        pendingMoveIdx[s] = -1;
         // Duracion 1: counter/mirrorcoat y lastDamagedBy.thisTurn caducan al final del turno.
         p.counterArmed = false;
         p.counterDamage = 0;
@@ -9149,6 +10109,12 @@ void Battle::FinishTurn() {
         p.lastDamagedByThisTurn = false;
         // M1k: followMe (redirect Z) dura el turno; escudos/stall caducan en ApplyEndOfTurn.
         p.followMe = false;
+        // M1l-e: focuspunch (duracion 1), prepare de Chilly Reception, phazing pendiente y Mat Block del lado.
+        p.focusPunch = false;
+        p.focusPunchLost = false;
+        p.chillyPrepare = false;
+        p.forceSwitchFlag = false;
+        sides[s].matBlock = false;
         // endTurn de Showdown: activeTurns++ para los activos no debilitados tras el residual (0 en el turno de entrada).
         if (!p.fainted) p.activeTurns++;
     }
@@ -9166,3 +10132,4 @@ void Battle::FinishTurn() {
 }
 
 } // namespace cc
+
